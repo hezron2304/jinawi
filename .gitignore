@@ -1,0 +1,10 @@
+jinawi_app/build/
+jinawi_app/.dart_tool/
+jinawi_app/.flutter-plugins-dependencies
+jinawi_app/.idea/
+jinawi_app/*.iml
+jinawi_app/android/app/debug/
+jinawi_app/android/app/profile/
+jinawi_app/android/app/release/
+*.log
+.DS_Store
