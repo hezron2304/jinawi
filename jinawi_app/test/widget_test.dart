@@ -5,6 +5,6 @@ void main() {
   testWidgets('App renders shell', (WidgetTester tester) async {
     await tester.pumpWidget(const JinawiApp());
     expect(find.text('Beranda'), findsOneWidget);
-    expect(find.text('Pengadaan'), findsOneWidget);
+    expect(find.text('Asisten'), findsOneWidget);
   });
 }

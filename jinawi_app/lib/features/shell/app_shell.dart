@@ -56,9 +56,9 @@ class _AppShellState extends State<AppShell> {
               label: 'Beranda',
             ),
             NavigationDestination(
-              icon: Icon(Icons.shopping_cart_outlined),
-              selectedIcon: Icon(Icons.shopping_cart_rounded, color: AppColors.primary),
-              label: 'Pengadaan',
+              icon: Icon(Icons.auto_awesome_outlined),
+              selectedIcon: Icon(Icons.auto_awesome_rounded, color: AppColors.primary),
+              label: 'Asisten',
             ),
             NavigationDestination(
               icon: Icon(Icons.bar_chart_outlined),

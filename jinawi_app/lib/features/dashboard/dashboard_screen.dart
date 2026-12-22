@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import '../../core/agent/jinawi_agent.dart';
 import '../../core/models/models.dart';
 import '../../core/theme/app_theme.dart';
+import '../procurement/agent_sheets.dart';
 import '../widgets/jinawi_widgets.dart';
 
 class DashboardScreen extends StatefulWidget {
@@ -25,7 +26,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
     final text = _promptController.text.trim().isEmpty
         ? 'Besok 150 nasi kotak, menu ayam goreng, antar sebelum jam 06.00'
         : _promptController.text.trim();
-    agent.runProcurementPipeline(text);
+    agent.runOrder(text);
     widget.onNavigateTab(1);
   }
 
@@ -140,6 +141,25 @@ class _DashboardScreenState extends State<DashboardScreen> {
               ],
             ),
           ),
+          const SizedBox(height: 10),
+          Wrap(
+            spacing: 8,
+            runSpacing: 6,
+            children: const [
+              '150 nasi kotak besok jam 06.00',
+              '80 nasi kotak jam 07.00',
+            ]
+                .map(
+                  (example) => ActionChip(
+                    label: Text(example, style: const TextStyle(fontSize: 11)),
+                    onPressed: () {
+                      _promptController.text = example;
+                      _submitOrderPrompt(agent);
+                    },
+                  ),
+                )
+                .toList(),
+          ),
           const SizedBox(height: 16),
 
           // 4 Quick Actions
@@ -147,8 +167,8 @@ class _DashboardScreenState extends State<DashboardScreen> {
             children: [
               Expanded(
                 child: _QuickActionTile(
-                  icon: Icons.shopping_cart_rounded,
-                  label: 'Belanja\nCerdas',
+                  icon: Icons.restaurant_menu_rounded,
+                  label: 'Pesan\nBahan',
                   onTap: () => widget.onNavigateTab(1),
                 ),
               ),
@@ -163,16 +183,16 @@ class _DashboardScreenState extends State<DashboardScreen> {
               const SizedBox(width: 10),
               Expanded(
                 child: _QuickActionTile(
-                  icon: Icons.verified_user_rounded,
-                  label: 'Bandingkan\nHarga',
-                  onTap: () => widget.onNavigateTab(1),
+                  icon: Icons.menu_book_rounded,
+                  label: 'Katalog\nHarga',
+                  onTap: () => showIngredientCatalogSheet(context),
                 ),
               ),
               const SizedBox(width: 10),
               Expanded(
                 child: _QuickActionTile(
-                  icon: Icons.receipt_long_rounded,
-                  label: 'Agent\nTrace',
+                  icon: Icons.timeline_rounded,
+                  label: 'Aktivitas\nAsisten',
                   onTap: () => showAgentTraceSheet(context),
                 ),
               ),
@@ -216,8 +236,8 @@ class _DashboardScreenState extends State<DashboardScreen> {
                       const SizedBox(height: 8),
                       Text(
                         margin != null && margin.isOverTarget
-                            ? 'Rasio modal ${(margin.costRatio * 100).toStringAsFixed(1)}% (batas ${(margin.targetRatio * 100).toStringAsFixed(0)}%). Ada 3 opsi penyelamatan.'
-                            : 'Dapatkan rekomendasi terbaik agar keuntungan tetap terjaga.',
+                            ? 'Modal ${(margin.costRatio * 100).toStringAsFixed(1)}% melewati batas ${(margin.targetRatio * 100).toStringAsFixed(0)}%. Asisten sudah menyiapkan opsi penyelamatan.'
+                            : 'Asisten bisa bantu cari harga, hitung modal, dan siapkan pesanan.',
                         style: TextStyle(
                           color: Colors.white.withValues(alpha: 0.9),
                           fontSize: 12.5,
@@ -241,7 +261,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
                             mainAxisSize: MainAxisSize.min,
                             children: [
                               Text(
-                                'Lihat Detail',
+                                'Buka Asisten',
                                 style: TextStyle(
                                   color: AppColors.primaryDark,
                                   fontWeight: FontWeight.w700,

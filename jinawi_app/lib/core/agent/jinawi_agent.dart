@@ -27,6 +27,7 @@ class JinawiAgentController extends ChangeNotifier {
   String? _selectedRescueId;
   ApprovalRecord? _approval;
   ConfirmationMismatch? _mismatch;
+  int? _acceptedDifference;
   String? _lastPolicyMessage;
 
   final List<AgentTraceEntry> _trace = [];
@@ -40,6 +41,9 @@ class JinawiAgentController extends ChangeNotifier {
   bool _darkMode = false;
   String _language = 'Bahasa Indonesia';
   String _selectedAnalyticsRange = '7 Hari';
+
+  /// True saat pesanan contoh dimuat otomatis agar demo bisa langsung dicoba.
+  bool _exampleLoaded = true;
 
   BusinessConfig get config => _config;
   MenuRecipe get activeRecipe => _activeRecipe;
@@ -55,6 +59,9 @@ class JinawiAgentController extends ChangeNotifier {
   String? get selectedRescueId => _selectedRescueId;
   ApprovalRecord? get approval => _approval;
   ConfirmationMismatch? get mismatch => _mismatch;
+
+  /// Selisih harga toko yang sudah diterima pemilik pada skenario C.
+  int? get acceptedDifference => _acceptedDifference;
   String? get lastPolicyMessage => _lastPolicyMessage;
   List<AgentTraceEntry> get trace => List.unmodifiable(_trace);
   List<ActivityFeedItem> get activityFeed => List.unmodifiable(_activityFeed);
@@ -62,10 +69,17 @@ class JinawiAgentController extends ChangeNotifier {
   bool get darkMode => _darkMode;
   String get language => _language;
   String get selectedAnalyticsRange => _selectedAnalyticsRange;
+  bool get exampleLoaded => _exampleLoaded;
 
   JinawiAgentController() {
     // Initialize with the flagship scenario so Pengadaan & Margin Guard are ready immediately
     runProcurementPipeline('Besok 150 nasi kotak, menu ayam goreng, antar sebelum jam 06.00');
+  }
+
+  /// Dipakai UI saat pemilik mengetik pesanan sendiri (bukan contoh demo).
+  void runOrder(String rawOrderText) {
+    _exampleLoaded = false;
+    runProcurementPipeline(rawOrderText);
   }
 
   void setDarkMode(bool value) {
@@ -104,6 +118,7 @@ class JinawiAgentController extends ChangeNotifier {
 
   void setScenario(AgentScenario newScenario) {
     _scenario = newScenario;
+    if (_parsedOrder == null) _exampleLoaded = true;
     final raw = _parsedOrder?.rawText ??
         'Besok 150 nasi kotak, menu ayam goreng, antar sebelum jam 06.00';
     runProcurementPipeline(raw);
@@ -115,6 +130,7 @@ class JinawiAgentController extends ChangeNotifier {
     _traceCounter = 0;
     _approval = null;
     _mismatch = null;
+    _acceptedDifference = null;
     _selectedRescueId = null;
     _lastPolicyMessage = null;
     _activeRecipe = _baseRecipe;
@@ -203,7 +219,7 @@ class JinawiAgentController extends ChangeNotifier {
     }
 
     // 7. build_basket (L1)
-    _rebuildBasketAndMargin(applyCombo12: false, applyPriceHike: false);
+    _rebuildBasketAndMargin();
 
     _stage = OrderStage.awaitingApproval;
     _activityFeed.insert(
@@ -538,21 +554,13 @@ class JinawiAgentController extends ChangeNotifier {
   }
 
   void _rebuildBasketAndMargin({
-    required bool applyCombo12,
-    required bool applyPriceHike,
+    double ayamGrams = 80,
+    double rawitGrams = 20,
+    double keritingGrams = 0,
+    bool priceHike = false,
   }) {
     final order = _parsedOrder!;
     final portions = order.portions;
-
-    // Determine recipe quantities based on rescue selection
-    final ayamGrams = applyCombo12 ? 70.0 : 80.0;
-    final rawitGrams = (applyCombo12 || _selectedRescueId == 'opt_1' || _selectedRescueId == 'combo_1_3')
-        ? 10.0
-        : 20.0;
-    final keritingGrams =
-        (applyCombo12 || _selectedRescueId == 'opt_1' || _selectedRescueId == 'combo_1_3')
-            ? 10.0
-            : 0.0;
 
     final ayamNeedKg = (ayamGrams * portions) / 1000.0;
     final berasNeedKg = (100.0 * portions) / 1000.0;
@@ -676,7 +684,7 @@ class JinawiAgentController extends ChangeNotifier {
     final fixed = _activeRecipe.fixedCostPerPortion;
 
     final costPerPortion = ayamPerPortion + berasPerPortion + cabaiPerPortion + fixed;
-    final sellingPrice = (applyPriceHike || _selectedRescueId == 'opt_3' || _selectedRescueId == 'combo_1_3')
+    final sellingPrice = priceHike
         ? _config.sellingPricePerPortion + 1000
         : _config.sellingPricePerPortion;
     final ratio = costPerPortion / sellingPrice;
@@ -695,7 +703,9 @@ class JinawiAgentController extends ChangeNotifier {
         PortionCostBreakdown('Ayam (${ayamGrams.toStringAsFixed(0)}g)', ayamPerPortion),
         PortionCostBreakdown('Beras (100g)', berasPerPortion),
         PortionCostBreakdown(
-          keritingNeedKg > 0 ? 'Cabai campur (20g)' : 'Cabai rawit (20g)',
+          keritingNeedKg > 0
+              ? 'Cabai campur (${(rawitGrams + keritingGrams).toStringAsFixed(0)}g)'
+              : 'Cabai rawit (${rawitGrams.toStringAsFixed(0)}g)',
           cabaiPerPortion,
         ),
         PortionCostBreakdown('Bumbu, minyak, kemasan', fixed),
@@ -713,69 +723,109 @@ class JinawiAgentController extends ChangeNotifier {
     );
   }
 
+  /// Menghitung opsi penyelamatan dari harga bahan yang benar-benar dipakai
+  /// keranjang, supaya angka tetap konsisten di semua skenario.
   void _buildRescueOptions(int portions, int baseCostPerPortion) {
     final sell = _config.sellingPricePerPortion;
-    final opt1Cost = baseCostPerPortion - 530;
-    final opt2Cost = baseCostPerPortion - 380;
-    final combo12Cost = baseCostPerPortion - 910;
+
+    final ayamUnit = _weightedUnitPrice('ayam', fallback: 38000);
+    final rawitUnit = _weightedUnitPrice('cabai_rawit', fallback: 98000);
+    final keritingUnit = _weightedUnitPrice('cabai_keriting', fallback: 45000);
+
+    // 10g rawit diganti 10g keriting.
+    final opt1Saving = ((rawitUnit - keritingUnit) * 0.010).round();
+    // 10g ayam per porsi dikurangi.
+    final opt2Saving = (ayamUnit * 0.010).round();
+    final combo12Saving = opt1Saving + opt2Saving;
+    const priceHike = 1000;
+
+    final opt1Cost = baseCostPerPortion - opt1Saving;
+    final opt2Cost = baseCostPerPortion - opt2Saving;
+    final combo12Cost = baseCostPerPortion - combo12Saving;
+
+    final combo12Ratio = combo12Cost / sell;
+    final combo12UnderTarget = combo12Ratio <= _config.maxCostRatio;
 
     _rescueOptions = [
       RescueOption(
         id: 'opt_1',
-        title: 'Opsi 1: Sambal Campur (10g Rawit + 10g Keriting)',
-        description: 'Pak Joko punya cabai keriting Rp45.000/kg. Hemat Rp530/porsi.',
+        title: 'Campur cabai: 10g rawit + 10g keriting',
+        description:
+            'Keriting ${rupiah(keritingUnit)}/kg lebih murah dari rawit ${rupiah(rawitUnit)}/kg. Rasa pedas tetap.',
         newCostPerPortion: opt1Cost,
         newSellingPrice: sell,
         newRatio: opt1Cost / sell,
-        dailySaving: 530 * portions,
+        dailySaving: opt1Saving * portions,
+        savingPerPortion: opt1Saving,
         tag: 'Ganti bahan',
         changesRecipe: true,
       ),
       RescueOption(
         id: 'opt_2',
-        title: 'Opsi 2: Takaran Ayam 80g → 70g',
-        description: 'Kurangi gramasi ayam 10g per kotak. Hemat Rp380/porsi.',
+        title: 'Kurangi ayam 80g → 70g',
+        description: 'Porsi ayam berkurang 10g per kotak. Hemat ${rupiah(opt2Saving)}/porsi.',
         newCostPerPortion: opt2Cost,
         newSellingPrice: sell,
         newRatio: opt2Cost / sell,
-        dailySaving: 380 * portions,
+        dailySaving: opt2Saving * portions,
+        savingPerPortion: opt2Saving,
         tag: 'Ubah takaran',
         changesRecipe: true,
       ),
       RescueOption(
         id: 'opt_3',
-        title: 'Opsi 3: Naikkan Harga Jual → ${rupiah(sell + 1000)}',
-        description: 'Takaran tetap, harga jual naik Rp1.000/kotak.',
+        title: 'Naikkan harga jual Rp1.000',
+        description:
+            'Resep dan porsi tetap. Harga jual menjadi ${rupiah(sell + priceHike)}/kotak.',
         newCostPerPortion: baseCostPerPortion,
-        newSellingPrice: sell + 1000,
-        newRatio: baseCostPerPortion / (sell + 1000),
-        dailySaving: 1000 * portions,
+        newSellingPrice: sell + priceHike,
+        newRatio: baseCostPerPortion / (sell + priceHike),
+        dailySaving: priceHike * portions,
+        revenuePerPortion: priceHike,
         tag: 'Ubah harga jual',
       ),
       RescueOption(
         id: 'combo_1_2',
-        title: 'Kombinasi Disarankan: Opsi 1 + Opsi 2',
-        description: 'Satu-satunya opsi yang menekan rasio di bawah 40% tanpa menaikkan harga jual.',
+        title: 'Campur cabai + kurangi ayam',
+        description: combo12UnderTarget
+            ? 'Kombinasi paling aman: modal turun ke ${(combo12Ratio * 100).toStringAsFixed(1)}%, '
+                'di bawah batas ${(_config.maxCostRatio * 100).toStringAsFixed(0)}% tanpa menaikkan harga jual.'
+            : 'Kombinasi hemat: modal turun ke ${(combo12Ratio * 100).toStringAsFixed(1)}% '
+                'tanpa menaikkan harga jual.',
         newCostPerPortion: combo12Cost,
         newSellingPrice: sell,
-        newRatio: combo12Cost / sell,
-        dailySaving: 910 * portions,
-        tag: 'Terbaik (≤ 40%)',
-        isRecommendedCombo: true,
+        newRatio: combo12Ratio,
+        dailySaving: combo12Saving * portions,
+        savingPerPortion: combo12Saving,
+        tag: combo12UnderTarget ? 'Disarankan' : 'Hemat',
+        isRecommendedCombo: combo12UnderTarget,
         changesRecipe: true,
       ),
       RescueOption(
         id: 'combo_1_3',
-        title: 'Alternatif: Opsi 1 + Opsi 3',
-        description: 'Sambal campur + naikkan harga jual Rp1.000, porsi ayam tetap 80g.',
+        title: 'Campur cabai + naikkan harga jual',
+        description:
+            'Porsi ayam tetap 80g. Hemat ${rupiah(opt1Saving)}/porsi dan tambah Rp1.000 dari harga jual.',
         newCostPerPortion: opt1Cost,
-        newSellingPrice: sell + 1000,
-        newRatio: opt1Cost / (sell + 1000),
-        dailySaving: (530 + 1000) * portions,
+        newSellingPrice: sell + priceHike,
+        newRatio: opt1Cost / (sell + priceHike),
+        dailySaving: (opt1Saving + priceHike) * portions,
+        savingPerPortion: opt1Saving,
+        revenuePerPortion: priceHike,
         tag: 'Jaga porsi',
         changesRecipe: true,
       ),
     ];
+  }
+
+  int _weightedUnitPrice(String ingredientId, {required int fallback}) {
+    final lines = _basket?.lines.where((l) => l.ingredientId == ingredientId).toList() ??
+        const <BasketLine>[];
+    if (lines.isEmpty) return fallback;
+    final qty = lines.fold<double>(0, (s, l) => s + l.qtyKg);
+    if (qty <= 0) return fallback;
+    final weighted = lines.fold<double>(0, (s, l) => s + l.qtyKg * l.unitPricePerKg);
+    return (weighted / qty).round();
   }
 
   /// Applies or clears a rescue option; invalidates any prior L2 approval because basketHash changes.
@@ -784,14 +834,34 @@ class JinawiAgentController extends ChangeNotifier {
     _approval = null; // Basket changes invalidate prior approval!
     _lastPolicyMessage = null;
 
-    if (optionId == 'combo_1_2') {
-      _rebuildBasketAndMargin(applyCombo12: true, applyPriceHike: false);
-    } else if (optionId == 'opt_2') {
-      _rebuildBasketAndMargin(applyCombo12: true, applyPriceHike: false);
-    } else if (optionId == 'opt_3' || optionId == 'combo_1_3') {
-      _rebuildBasketAndMargin(applyCombo12: false, applyPriceHike: true);
-    } else {
-      _rebuildBasketAndMargin(applyCombo12: false, applyPriceHike: false);
+    switch (optionId) {
+      case 'opt_1':
+        _rebuildBasketAndMargin(rawitGrams: 10, keritingGrams: 10);
+        break;
+      case 'opt_2':
+        _rebuildBasketAndMargin(ayamGrams: 70);
+        break;
+      case 'opt_3':
+        _rebuildBasketAndMargin(priceHike: true);
+        break;
+      case 'combo_1_2':
+        _rebuildBasketAndMargin(ayamGrams: 70, rawitGrams: 10, keritingGrams: 10);
+        break;
+      case 'combo_1_3':
+        _rebuildBasketAndMargin(rawitGrams: 10, keritingGrams: 10, priceHike: true);
+        break;
+      default:
+        _rebuildBasketAndMargin();
+    }
+
+    String? optionTitle;
+    if (optionId != null) {
+      for (final o in _rescueOptions) {
+        if (o.id == optionId) {
+          optionTitle = o.title;
+          break;
+        }
+      }
     }
 
     _addTrace(
@@ -799,7 +869,7 @@ class JinawiAgentController extends ChangeNotifier {
       ToolAutonomy.l2NeedsApproval,
       optionId == null
           ? 'Opsi penyelamatan direset ke resep awal.'
-          : 'Opsi penyelamatan "$optionId" dipilih. Menunggu Setujui pemilik untuk keranjang ${_basket!.hash}.',
+          : 'Opsi "${optionTitle ?? optionId}" dipilih. Menunggu persetujuanmu untuk keranjang ${_basket!.hash}.',
     );
     _stage = OrderStage.awaitingApproval;
     notifyListeners();
@@ -912,6 +982,7 @@ class JinawiAgentController extends ChangeNotifier {
     if (_mismatch == null) return;
     if (acceptDifference) {
       _stage = OrderStage.confirmed;
+      _acceptedDifference = _mismatch!.totalDifference;
       _addTrace(
         'verify_confirmation',
         ToolAutonomy.l2NeedsApproval,
@@ -920,6 +991,7 @@ class JinawiAgentController extends ChangeNotifier {
       _mismatch = null;
     } else {
       _stage = OrderStage.rejected;
+      _acceptedDifference = null;
       _addTrace(
         'verify_confirmation',
         ToolAutonomy.l2NeedsApproval,
@@ -928,6 +1000,52 @@ class JinawiAgentController extends ChangeNotifier {
       );
       _mismatch = null;
     }
+    notifyListeners();
+  }
+
+  /// Pemilik menolak pesanan. Tidak ada aksi eksternal yang dijalankan.
+  void rejectOrder() {
+    if (_stage == OrderStage.rejected) return;
+    _approval = null;
+    _stage = OrderStage.rejected;
+    _addTrace(
+      'confirm_order',
+      ToolAutonomy.l2NeedsApproval,
+      'Pemilik menolak pesanan. Tidak ada pesanan yang dikirim ke toko.',
+      isWarning: true,
+    );
+    _activityFeed.insert(
+      0,
+      ActivityFeedItem(
+        timeAgo: 'Baru saja',
+        title: 'Pesanan ditolak pemilik',
+        detail: 'Tidak ada pesanan yang dikirim. Kamu bisa mulai dari awal.',
+        icon: Icons.cancel_rounded,
+        color: AppColors.danger,
+        isUnread: true,
+      ),
+    );
+    notifyListeners();
+  }
+
+  /// Mengosongkan alur agar pemilik bisa mengetik pesanan baru dari nol.
+  void resetFlow() {
+    _parsedOrder = null;
+    _needs = [];
+    _quoteGroups = [];
+    _basket = null;
+    _marginReport = null;
+    _rescueOptions = [];
+    _selectedRescueId = null;
+    _approval = null;
+    _mismatch = null;
+    _acceptedDifference = null;
+    _lastPolicyMessage = null;
+    _stage = OrderStage.idle;
+    _trace.clear();
+    _traceCounter = 0;
+    _exampleLoaded = false;
+    policy.resetIdempotency();
     notifyListeners();
   }
 
