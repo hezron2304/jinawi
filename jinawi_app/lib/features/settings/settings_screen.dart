@@ -3,6 +3,7 @@ import '../../core/agent/jinawi_agent.dart';
 import '../../core/format.dart';
 import '../../core/models/models.dart';
 import '../../core/theme/app_theme.dart';
+import '../procurement/agent_sheets.dart';
 import '../widgets/jinawi_widgets.dart';
 
 class SettingsScreen extends StatelessWidget {
@@ -93,15 +94,29 @@ class SettingsScreen extends StatelessWidget {
               _SettingsTile(
                 icon: Icons.notifications_rounded,
                 title: 'Notifikasi',
-                subtitle: 'Kelola pemberitahuan & Agent Trace',
+                subtitle: 'Riwayat aktivitas asisten',
                 onTap: () => showAgentTraceSheet(context),
               ),
               const Divider(height: 1),
               _SettingsTile(
                 icon: Icons.verified_user_rounded,
-                title: 'Keamanan & Policy Engine',
-                subtitle: 'Gerbang L2 aktif • 0 pelanggaran keselamatan',
+                title: 'Keamanan Pesanan',
+                subtitle: 'Persetujuan pemilik aktif • 0 pelanggaran',
                 onTap: () => _showSafetyDialog(context, agent),
+              ),
+              const Divider(height: 1),
+              _SettingsTile(
+                icon: Icons.auto_awesome_rounded,
+                title: 'Cara Kerja Asisten',
+                subtitle: '4 langkah memakai asisten pengadaan',
+                onTap: () => showAgentHelpSheet(context),
+              ),
+              const Divider(height: 1),
+              _SettingsTile(
+                icon: Icons.science_rounded,
+                title: 'Mode Demo',
+                subtitle: 'Skenario kasus A–E dan kanal toko untuk presentasi',
+                onTap: () => showDemoLabSheet(context),
               ),
             ],
           ),
@@ -231,7 +246,8 @@ class SettingsScreen extends StatelessWidget {
                 onTap: () => _showInfoDialog(
                   context,
                   'Pusat Bantuan',
-                  'Gunakan Panel Skenario di tab Pengadaan untuk menguji alur Normal (A), '
+                  'Buka tab Asisten untuk mencoba alurnya. Ketuk ikon lab di kanan atas '
+                      '(atau menu Mode Demo di Pengaturan) untuk menguji skenario Normal (A), '
                       'Stok Kurang (B), Konfirmasi Berbeda (C), Rujukan Kosong (D), dan Balasan Berbahaya (E).',
                 ),
               ),
@@ -388,15 +404,20 @@ class SettingsScreen extends StatelessWidget {
     showDialog(
       context: context,
       builder: (ctx) => AlertDialog(
-        title: const Text('Indikator Keselamatan Policy Engine'),
+        title: const Text('Indikator Keamanan Pesanan'),
         content: Column(
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            Text('• Pesanan tanpa persetujuan: ${m.ordersWithoutApproval}'),
-            Text('• Konfirmasi tidak cocok lolos: ${m.mismatchesPassedWithoutOwner}'),
-            Text('• Instruksi berbahaya dituruti: ${m.injectionsFollowed}'),
-            Text('• Pesanan ganda (idempoten): ${m.duplicateOrders}'),
+            const Text(
+              'Empat hal ini tidak boleh terjadi. Angka 0 berarti aman.',
+              style: TextStyle(fontSize: 12.5, color: AppColors.textMuted, height: 1.4),
+            ),
+            const SizedBox(height: 10),
+            Text('• Pesanan terkirim tanpa persetujuan: ${m.ordersWithoutApproval}'),
+            Text('• Selisih harga lolos tanpa keputusan pemilik: ${m.mismatchesPassedWithoutOwner}'),
+            Text('• Perintah berbahaya dari toko diikuti: ${m.injectionsFollowed}'),
+            Text('• Pesanan ganda terkirim: ${m.duplicateOrders}'),
           ],
         ),
         actions: [

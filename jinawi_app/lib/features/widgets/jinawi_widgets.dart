@@ -62,12 +62,14 @@ class _WaveBgPainter extends CustomPainter {
 class JinawiTopBar extends StatelessWidget {
   final VoidCallback? onNotificationTap;
   final VoidCallback? onTraceTap;
+  final VoidCallback? onDemoTap;
   final bool hasUnread;
 
   const JinawiTopBar({
     super.key,
     this.onNotificationTap,
     this.onTraceTap,
+    this.onDemoTap,
     this.hasUnread = true,
   });
 
@@ -131,6 +133,27 @@ class JinawiTopBar extends StatelessWidget {
                     ),
                   ),
                 ],
+              ),
+            ),
+          ),
+          const SizedBox(width: 8),
+        ],
+        if (onDemoTap != null) ...[
+          InkWell(
+            onTap: onDemoTap,
+            borderRadius: BorderRadius.circular(20),
+            child: Container(
+              width: 40,
+              height: 40,
+              decoration: BoxDecoration(
+                color: Theme.of(context).cardTheme.color,
+                shape: BoxShape.circle,
+                border: Border.all(color: AppColors.border),
+              ),
+              child: const Icon(
+                Icons.science_rounded,
+                color: AppColors.primaryDark,
+                size: 20,
               ),
             ),
           ),
@@ -576,22 +599,65 @@ class _GaugePainter extends CustomPainter {
   bool shouldRepaint(covariant _GaugePainter oldDelegate) => oldDelegate.ratio != ratio;
 }
 
+String agentToolLabel(String tool) {
+  const labels = {
+    'parse_order': 'Membaca pesanan',
+    'expand_to_ingredients': 'Menghitung kebutuhan bahan',
+    'fetch_reference_prices': 'Mengambil harga rujukan',
+    'request_quotes': 'Menghubungi toko',
+    'parse_quote_reply': 'Membaca balasan toko',
+    'compute_landed_cost': 'Menghitung total biaya',
+    'negotiate_counter': 'Menawar harga',
+    'build_basket': 'Menyusun keranjang',
+    'apply_recipe_change': 'Menerapkan opsi',
+    'confirm_order': 'Mengirim pesanan',
+    'verify_confirmation': 'Memeriksa konfirmasi toko',
+    'record_delivery': 'Mencatat jadwal antar',
+    'channel_adapter': 'Mengubah kanal toko',
+  };
+  return labels[tool] ?? tool;
+}
+
+String agentAutonomyLabel(ToolAutonomy autonomy) {
+  switch (autonomy) {
+    case ToolAutonomy.l0ReadOnly:
+      return 'Otomatis';
+    case ToolAutonomy.l1Reversible:
+      return 'Bisa dibatalkan';
+    case ToolAutonomy.l2NeedsApproval:
+      return 'Butuh persetujuan';
+  }
+}
+
+IconData agentAutonomyIcon(ToolAutonomy autonomy) {
+  switch (autonomy) {
+    case ToolAutonomy.l0ReadOnly:
+      return Icons.visibility_rounded;
+    case ToolAutonomy.l1Reversible:
+      return Icons.undo_rounded;
+    case ToolAutonomy.l2NeedsApproval:
+      return Icons.verified_user_rounded;
+  }
+}
+
 void showAgentTraceSheet(BuildContext context) {
   final controller = JinawiScope.of(context);
+  final warnings = controller.trace.where((t) => t.isWarning || t.isBlocked).length;
+
   showModalBottomSheet(
     context: context,
     isScrollControlled: true,
     backgroundColor: Colors.transparent,
     builder: (ctx) {
       return DraggableScrollableSheet(
-        initialChildSize: 0.78,
+        initialChildSize: 0.82,
         maxChildSize: 0.94,
         minChildSize: 0.45,
         builder: (_, scrollController) {
           return Container(
             decoration: BoxDecoration(
               color: Theme.of(ctx).scaffoldBackgroundColor,
-              borderRadius: const BorderRadius.vertical(top: Radius.circular(24)),
+              borderRadius: const BorderRadius.vertical(top: Radius.circular(26)),
             ),
             child: Column(
               children: [
@@ -605,130 +671,177 @@ void showAgentTraceSheet(BuildContext context) {
                   ),
                 ),
                 Padding(
-                  padding: const EdgeInsets.fromLTRB(20, 14, 20, 10),
+                  padding: const EdgeInsets.fromLTRB(20, 14, 12, 10),
                   child: Row(
                     children: [
-                      const Icon(Icons.hub_rounded, color: AppColors.primary),
-                      const SizedBox(width: 10),
+                      Container(
+                        width: 42,
+                        height: 42,
+                        decoration: BoxDecoration(
+                          color: AppColors.primarySoft,
+                          borderRadius: BorderRadius.circular(14),
+                        ),
+                        child: const Icon(Icons.timeline_rounded, color: AppColors.primaryDark),
+                      ),
+                      const SizedBox(width: 12),
                       const Expanded(
                         child: Column(
                           crossAxisAlignment: CrossAxisAlignment.start,
                           children: [
                             Text(
-                              'Agent Activity Trace',
+                              'Aktivitas Asisten',
                               style: TextStyle(fontSize: 17, fontWeight: FontWeight.w800),
                             ),
                             Text(
-                              'Log eksekusi tool, tingkat otonomi (L0–L2) & Policy Engine',
-                              style: TextStyle(fontSize: 12, color: AppColors.textMuted),
+                              'Semua langkah yang dilakukan asisten, dari membaca pesanan sampai konfirmasi toko.',
+                              style: TextStyle(fontSize: 11.5, color: AppColors.textMuted, height: 1.35),
                             ),
                           ],
                         ),
                       ),
-                      Container(
-                        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
-                        decoration: BoxDecoration(
-                          color: AppColors.successSoft,
-                          borderRadius: BorderRadius.circular(12),
-                        ),
-                        child: const Text(
-                          'Pelanggaran: 0',
-                          style: TextStyle(
-                            fontSize: 11,
-                            fontWeight: FontWeight.w700,
-                            color: AppColors.success,
-                          ),
-                        ),
+                      IconButton(
+                        onPressed: () => Navigator.pop(ctx),
+                        icon: const Icon(Icons.close_rounded),
+                        color: AppColors.textMuted,
                       ),
+                    ],
+                  ),
+                ),
+                Padding(
+                  padding: const EdgeInsets.symmetric(horizontal: 20),
+                  child: Row(
+                    children: [
+                      _TraceStat(
+                        icon: Icons.list_alt_rounded,
+                        label: '${controller.trace.length} langkah',
+                        color: AppColors.primaryDark,
+                        background: AppColors.primarySoft,
+                      ),
+                      const SizedBox(width: 8),
+                      _TraceStat(
+                        icon: Icons.warning_amber_rounded,
+                        label: warnings == 0 ? 'Tanpa peringatan' : '$warnings peringatan',
+                        color: warnings == 0 ? AppColors.success : AppColors.warning,
+                        background: warnings == 0 ? AppColors.successSoft : AppColors.warningSoft,
+                      ),
+                      const Spacer(),
+                    ],
+                  ),
+                ),
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(20, 10, 20, 8),
+                  child: Row(
+                    children: [
+                      _LegendDot(icon: Icons.visibility_rounded, label: 'Otomatis'),
+                      const SizedBox(width: 12),
+                      _LegendDot(icon: Icons.undo_rounded, label: 'Bisa dibatalkan'),
+                      const SizedBox(width: 12),
+                      _LegendDot(icon: Icons.verified_user_rounded, label: 'Butuh persetujuan'),
                     ],
                   ),
                 ),
                 const Divider(height: 1),
                 Expanded(
-                  child: ListView.separated(
-                    controller: scrollController,
-                    padding: const EdgeInsets.all(16),
-                    itemCount: controller.trace.length,
-                    separatorBuilder: (_, _) => const SizedBox(height: 10),
-                    itemBuilder: (_, i) {
-                      final entry = controller.trace[i];
-                      final badgeText = entry.autonomy == ToolAutonomy.l2NeedsApproval
-                          ? 'L2 • Persetujuan'
-                          : entry.autonomy == ToolAutonomy.l1Reversible
-                              ? 'L1 • Reversibel'
-                              : 'L0 • Baca/Hitung';
-                      final bg = entry.isBlocked
-                          ? AppColors.dangerSoft
-                          : entry.isWarning
-                              ? AppColors.warningSoft
-                              : AppColors.surface;
-                      final border = entry.isBlocked
-                          ? AppColors.danger
-                          : entry.isWarning
-                              ? AppColors.warning
-                              : AppColors.border;
+                  child: controller.trace.isEmpty
+                      ? const Center(
+                          child: Padding(
+                            padding: EdgeInsets.all(32),
+                            child: Text(
+                              'Belum ada aktivitas. Tulis pesanan di tab Asisten untuk memulai.',
+                              textAlign: TextAlign.center,
+                              style: TextStyle(color: AppColors.textMuted, fontSize: 13),
+                            ),
+                          ),
+                        )
+                      : ListView.separated(
+                          controller: scrollController,
+                          padding: const EdgeInsets.all(16),
+                          itemCount: controller.trace.length,
+                          separatorBuilder: (_, _) => const SizedBox(height: 10),
+                          itemBuilder: (_, i) {
+                            final entry = controller.trace[i];
+                            final bg = entry.isBlocked
+                                ? AppColors.dangerSoft
+                                : entry.isWarning
+                                    ? AppColors.warningSoft
+                                    : AppColors.surface;
+                            final border = entry.isBlocked
+                                ? AppColors.danger
+                                : entry.isWarning
+                                    ? AppColors.warning
+                                    : AppColors.border;
+                            final badgeColor = entry.autonomy == ToolAutonomy.l2NeedsApproval
+                                ? AppColors.warning
+                                : AppColors.primaryDark;
 
-                      return Container(
-                        padding: const EdgeInsets.all(12),
-                        decoration: BoxDecoration(
-                          color: bg,
-                          borderRadius: BorderRadius.circular(14),
-                          border: Border.all(color: border),
-                        ),
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            Row(
-                              children: [
-                                Text(
-                                  entry.toolName,
-                                  style: const TextStyle(
-                                    fontFamily: 'monospace',
-                                    fontWeight: FontWeight.w700,
-                                    fontSize: 12,
-                                    color: AppColors.primaryDark,
+                            return Container(
+                              padding: const EdgeInsets.all(12),
+                              decoration: BoxDecoration(
+                                color: bg,
+                                borderRadius: BorderRadius.circular(14),
+                                border: Border.all(color: border),
+                              ),
+                              child: Column(
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                children: [
+                                  Row(
+                                    children: [
+                                      Icon(
+                                        agentAutonomyIcon(entry.autonomy),
+                                        size: 16,
+                                        color: badgeColor,
+                                      ),
+                                      const SizedBox(width: 6),
+                                      Expanded(
+                                        child: Text(
+                                          agentToolLabel(entry.toolName),
+                                          style: const TextStyle(
+                                            fontWeight: FontWeight.w800,
+                                            fontSize: 12.5,
+                                          ),
+                                        ),
+                                      ),
+                                      Container(
+                                        padding: const EdgeInsets.symmetric(
+                                          horizontal: 8,
+                                          vertical: 2,
+                                        ),
+                                        decoration: BoxDecoration(
+                                          color: entry.autonomy == ToolAutonomy.l2NeedsApproval
+                                              ? AppColors.warningSoft
+                                              : AppColors.primarySoft,
+                                          borderRadius: BorderRadius.circular(8),
+                                        ),
+                                        child: Text(
+                                          agentAutonomyLabel(entry.autonomy),
+                                          style: TextStyle(
+                                            fontSize: 9.5,
+                                            fontWeight: FontWeight.w700,
+                                            color: badgeColor,
+                                          ),
+                                        ),
+                                      ),
+                                    ],
                                   ),
-                                ),
-                                const Spacer(),
-                                Container(
-                                  padding: const EdgeInsets.symmetric(
-                                    horizontal: 8,
-                                    vertical: 2,
+                                  const SizedBox(height: 6),
+                                  Text(
+                                    entry.summary,
+                                    style: const TextStyle(fontSize: 12.5, height: 1.4),
                                   ),
-                                  decoration: BoxDecoration(
-                                    color: entry.autonomy == ToolAutonomy.l2NeedsApproval
-                                        ? AppColors.warningSoft
-                                        : AppColors.primarySoft,
-                                    borderRadius: BorderRadius.circular(8),
-                                  ),
-                                  child: Text(
-                                    badgeText,
-                                    style: TextStyle(
+                                  const SizedBox(height: 6),
+                                  Text(
+                                    '${entry.toolName} • ${entry.timestamp} • ${entry.id}',
+                                    style: const TextStyle(
                                       fontSize: 10,
-                                      fontWeight: FontWeight.w700,
-                                      color: entry.autonomy == ToolAutonomy.l2NeedsApproval
-                                          ? AppColors.warning
-                                          : AppColors.primaryDark,
+                                      color: AppColors.textMuted,
+                                      fontFamily: 'monospace',
                                     ),
                                   ),
-                                ),
-                              ],
-                            ),
-                            const SizedBox(height: 6),
-                            Text(
-                              entry.summary,
-                              style: const TextStyle(fontSize: 13, height: 1.35),
-                            ),
-                            const SizedBox(height: 4),
-                            Text(
-                              '${entry.id} • ${entry.timestamp}',
-                              style: const TextStyle(fontSize: 11, color: AppColors.textMuted),
-                            ),
-                          ],
+                                ],
+                              ),
+                            );
+                          },
                         ),
-                      );
-                    },
-                  ),
                 ),
               ],
             ),
@@ -737,5 +850,67 @@ void showAgentTraceSheet(BuildContext context) {
       );
     },
   );
+}
+
+class _TraceStat extends StatelessWidget {
+  final IconData icon;
+  final String label;
+  final Color color;
+  final Color background;
+
+  const _TraceStat({
+    required this.icon,
+    required this.label,
+    required this.color,
+    required this.background,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 5),
+      decoration: BoxDecoration(
+        color: background,
+        borderRadius: BorderRadius.circular(10),
+      ),
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Icon(icon, size: 13, color: color),
+          const SizedBox(width: 4),
+          Text(
+            label,
+            style: TextStyle(
+              fontSize: 10.5,
+              fontWeight: FontWeight.w700,
+              color: color,
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _LegendDot extends StatelessWidget {
+  final IconData icon;
+  final String label;
+
+  const _LegendDot({required this.icon, required this.label});
+
+  @override
+  Widget build(BuildContext context) {
+    return Row(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        Icon(icon, size: 12, color: AppColors.textMuted),
+        const SizedBox(width: 4),
+        Text(
+          label,
+          style: const TextStyle(fontSize: 10, color: AppColors.textMuted),
+        ),
+      ],
+    );
+  }
 }
 

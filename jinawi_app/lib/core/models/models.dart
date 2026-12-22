@@ -422,6 +422,12 @@ class RescueOption {
   final bool isRecommendedCombo;
   final bool changesRecipe;
 
+  /// Penghematan biaya bahan per porsi (angka positif = lebih murah).
+  final int savingPerPortion;
+
+  /// Tambahan pendapatan per porsi dari kenaikan harga jual.
+  final int revenuePerPortion;
+
   const RescueOption({
     required this.id,
     required this.title,
@@ -433,6 +439,8 @@ class RescueOption {
     required this.tag,
     this.isRecommendedCombo = false,
     this.changesRecipe = false,
+    this.savingPerPortion = 0,
+    this.revenuePerPortion = 0,
   });
 }
 
