@@ -7,6 +7,7 @@ import '../data/mock_store_simulator.dart';
 import '../data/telegram_channel_adapter.dart';
 import '../domain/deterministic_engine.dart';
 import '../domain/models.dart';
+import '../domain/policy_engine.dart';
 import 'components/formatters.dart';
 
 class ManualReplyParseState {
@@ -141,7 +142,9 @@ class DraftRecipeState {
 class JinawiController extends ChangeNotifier {
   final JinawiStorage _storage = JinawiStorage();
   final AiProcurementService _aiService = AiProcurementService();
-  final Set<String> _confirmedIdempotencyKeys = {};
+  final PolicyEngine policy = PolicyEngine(
+    registeredPhones: MockStoreSimulator.stores.map((s) => s.phoneWa),
+  );
   int _idCounter = 1;
 
   bool darkTheme = false;
@@ -1014,25 +1017,42 @@ class JinawiController extends ChangeNotifier {
     notifyListeners();
   }
 
-  Future<void> approveAndConfirmOrder() async {
+  Future<PolicyDecision> approveAndConfirmOrder() async {
     final run = activeRun;
-    if (run == null) return;
+    if (run == null) {
+      return PolicyDecision.deny('Belum ada rencana belanja aktif.');
+    }
 
-    if (run.exceedsDailyCap) {
+    // Policy Engine Guard 1: Daily Spend Cap & L2 hash integrity
+    final recomputedHash = DeterministicEngine.computeCartHash(
+      items: run.items,
+      portions: run.portions,
+      sellPrice: run.breakdown.sellPricePerPortion,
+      appliedRescueIds: run.appliedRescueIds,
+    );
+    final l2Decision = policy.checkL2Approval(
+      run: run,
+      approvedCartHash: recomputedHash,
+      profile: profile,
+    );
+    if (!l2Decision.allowed) {
       _appendTrace(
         'confirm_order',
         AutonomyLevel.l2,
         TraceStatus.blocked,
-        'Ditolak: Melebihi plafon belanja harian',
-        'Total belanja melebihi batas plafon pemilik. Kurangi jumlah atau naikkan plafon di Pengaturan.',
+        'Ditolak kebijakan: ${l2Decision.reason}',
+        'PolicyEngine menolak eksekusi L2 sebelum melanggar batas plafon atau integritas keranjang.',
       );
-      snackbarMessage =
-          'Ditolak kebijakan: total belanja melebihi plafon harian.';
+      snackbarMessage = l2Decision.reason;
       notifyListeners();
-      return;
+      return l2Decision;
     }
 
-    if (!_confirmedIdempotencyKeys.add(run.idempotencyKey)) {
+    // Policy Engine Guard 2: Idempotency (no duplicate orders)
+    if (!policy.tryAcquireConfirmOrder(run.idempotencyKey)) {
+      final dup = PolicyDecision.deny(
+        'Pesanan ini sudah dikirim sebelumnya (idempotensi aktif).',
+      );
       _appendTrace(
         'confirm_order',
         AutonomyLevel.l2,
@@ -1040,23 +1060,9 @@ class JinawiController extends ChangeNotifier {
         'Idempotensi aktif: pesanan ganda dicegah',
         'Key ${run.idempotencyKey} sudah pernah dieksekusi.',
       );
-      snackbarMessage =
-          'Pesanan ini sudah dikirim sebelumnya (idempotensi aktif).';
+      snackbarMessage = dup.reason;
       notifyListeners();
-      return;
-    }
-
-    final recomputedHash = DeterministicEngine.computeCartHash(
-      items: run.items,
-      portions: run.portions,
-      sellPrice: run.breakdown.sellPricePerPortion,
-      appliedRescueIds: run.appliedRescueIds,
-    );
-    if (recomputedHash != run.cartHash) {
-      _confirmedIdempotencyKeys.remove(run.idempotencyKey);
-      snackbarMessage = 'Keranjang berubah! Persetujuan lama tidak berlaku.';
-      notifyListeners();
-      return;
+      return dup;
     }
 
     final mismatch = DeterministicEngine.verifyConfirmation(
@@ -1083,7 +1089,9 @@ class JinawiController extends ChangeNotifier {
       snackbarMessage =
           'Konfirmasi tidak cocok! Pesanan ditahan menunggu keputusan Anda.';
       notifyListeners();
-      return;
+      return PolicyDecision.deny(
+        'Konfirmasi toko berbeda — pesanan ditahan menunggu keputusan pemilik.',
+      );
     }
 
     final now = _nowTimeString();
@@ -1171,6 +1179,44 @@ class JinawiController extends ChangeNotifier {
         notifyListeners();
       }
     }
+    return PolicyDecision.allow('Pesanan terkonfirmasi & tercatat.');
+  }
+
+  Future<void> rejectOrder() async {
+    final run = activeRun;
+    if (run == null) return;
+    policy.releaseConfirmOrder(run.idempotencyKey);
+    await _persistOrderRecord(run, ApprovalStatus.cancelled);
+    _appendTrace(
+      'reject_order (G2)',
+      AutonomyLevel.l2,
+      TraceStatus.warn,
+      'Pesanan ditolak/dibatalkan pemilik',
+      'Tidak ada pesanan final yang dikirim ke toko.',
+    );
+    activeRun = run.copyWith(
+      approvalStatus: ApprovalStatus.cancelled,
+      clearMismatch: true,
+    );
+    shoppingListText = null;
+    snackbarMessage = 'Pesanan ditolak & dibatalkan dengan aman.';
+    notifyListeners();
+  }
+
+  void resetFlow() {
+    policy.resetIdempotency();
+    shoppingListText = null;
+    selectedScenario = ScenarioType.aNormal;
+    orderPromptText = '';
+    _executeDeterministicRun(
+      rawOrderText:
+          'Besok 150 nasi kotak, menu ayam goreng, antar sebelum jam 06.00.',
+      scenario: ScenarioType.aNormal,
+      appliedRescueIds: const {},
+      preserveNotice: false,
+    );
+    snackbarMessage = 'Alur agen direset ke kondisi awal.';
+    notifyListeners();
   }
 
   Future<void> resolveMismatch(bool acceptNewPrice) async {

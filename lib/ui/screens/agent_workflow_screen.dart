@@ -72,6 +72,11 @@ class _AgentWorkflowScreenState extends State<AgentWorkflowScreen> {
             title: 'Penjaga Margin & Agen',
             subtitle: 'Alur 2 gerbang • G1 hubungi toko • G2 pesan final',
             onBack: widget.onBack,
+            trailing: IconButton(
+              onPressed: c.resetFlow,
+              icon: Icon(Icons.refresh_rounded, color: cs.primary),
+              tooltip: 'Reset Alur',
+            ),
           ),
           Expanded(
             child: ListView(
@@ -1142,6 +1147,22 @@ class _AgentWorkflowScreenState extends State<AgentWorkflowScreen> {
                 ),
               ),
             ),
+            if (run.approvalStatus == ApprovalStatus.draft) ...[
+              const SizedBox(height: 8),
+              SizedBox(
+                width: double.infinity,
+                height: 46,
+                child: OutlinedButton.icon(
+                  onPressed: c.rejectOrder,
+                  style: OutlinedButton.styleFrom(
+                    foregroundColor: cs.error,
+                    side: BorderSide(color: cs.error.withValues(alpha: 0.45)),
+                  ),
+                  icon: const Icon(Icons.close_rounded, size: 17),
+                  label: const Text('Tolak / Batalkan Pesanan'),
+                ),
+              ),
+            ],
           ],
 
           // Shopping List Checklist
