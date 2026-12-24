@@ -1,0 +1,29 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">Jinawi</string>
+    <string name="nav_home">Beranda</string>
+    <string name="nav_procurement">Pengadaan</string>
+    <string name="nav_analytics">Analitik</string>
+    <string name="nav_settings">Pengaturan</string>
+    <string name="home_greeting">Selamat pagi,\nPemilik Warung!</string>
+    <string name="home_subtitle">Mari wujudkan usaha yang lebih untung bersama Jinawi.</string>
+    <string name="home_prompt_hint">Coba ketik: “150 nasi kotak besok”</string>
+    <string name="action_smart_shop">Belanja\nCerdas</string>
+    <string name="action_margin_watch">Pantau\nMargin</string>
+    <string name="action_compare_price">Bandingkan\nHarga</string>
+    <string name="action_history">Riwayat\nTransaksi</string>
+    <string name="margin_banner_title">Penjaga Margin\nuntuk Usaha Anda</string>
+    <string name="margin_banner_body">Dapatkan rekomendasi terbaik agar keuntungan tetap terjaga.</string>
+    <string name="cta_see_detail">Lihat Detail</string>
+    <string name="cta_see_all">Lihat Semua</string>
+    <string name="recent_activity">Aktivitas Terbaru</string>
+    <string name="procurement_search_hint">Cari bahan…</string>
+    <string name="procurement_categories">Kategori</string>
+    <string name="procurement_compare_cta">Bandingkan\nHarga Sekarang</string>
+    <string name="analytics_profit_title">Keuntungan Minggu Ini</string>
+    <string name="analytics_trend_title">Tren Keuntungan</string>
+    <string name="analytics_expense_title">Komposisi Pengeluaran</string>
+    <string name="analytics_margin_title">Penjaga Margin</string>
+    <string name="analytics_ai_title">Rekomendasi Jinawi</string>
+    <string name="settings_logout">Keluar Akun</string>
+</resources>
