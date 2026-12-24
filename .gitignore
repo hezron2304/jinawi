@@ -1,4 +1,4 @@
-# Miscellaneous
+v# Miscellaneous
 *.class
 *.log
 *.pyc
@@ -35,6 +35,7 @@ migrate_working_dir/
 local.properties
 debug.keystore
 .env
+.dart_defines.json
 .android-preview/
 
 # Symbolication related

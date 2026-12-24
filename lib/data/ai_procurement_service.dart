@@ -80,7 +80,7 @@ class AiError<T> extends AiResult<T> {
 class AiProcurementService {
   static const String _apiKey =
       String.fromEnvironment('GEMINI_API_KEY', defaultValue: '');
-  static const String _modelName = 'gemini-2.5-flash';
+  static const String _modelName = 'gemini-3.5-flash-lite';
 
   Future<AiResult<String>> _callGemini({
     required String systemInstruction,
