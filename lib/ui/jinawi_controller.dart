@@ -757,8 +757,31 @@ class JinawiController extends ChangeNotifier {
                     ),
                   ],
           );
+
+          // Auto-save newly AI-drafted menu into Menu & Resep so user doesn't have to retype it next time
+          final alreadyExists = recipes.any(
+            (r) =>
+                r.menuName.trim().toLowerCase() ==
+                resolvedRecipe!.menuName.trim().toLowerCase(),
+          );
+          if (!alreadyExists && ingList.isNotEmpty) {
+            recipes = [resolvedRecipe, ...recipes];
+            try {
+              await _storage.saveRecipes(recipes);
+            } catch (_) {}
+            _appendTrace(
+              'auto_save_recipe',
+              AutonomyLevel.l1,
+              TraceStatus.ok,
+              'Menu "${resolvedRecipe.menuName}" otomatis disimpan',
+              'Ditambahkan ke halaman Menu & Resep (${resolvedRecipe.ingredients.length} bahan).',
+            );
+            snackbarMessage =
+                'Menu "${resolvedRecipe.menuName}" otomatis ditambahkan ke daftar Menu!';
+          }
+
           aiNote =
-              'Menu "${resolvedRecipe.menuName}" disusun otomatis oleh Gemini ($modelUsed).';
+              'Menu "${resolvedRecipe.menuName}" disusun & disimpan otomatis oleh Gemini ($modelUsed).';
           break;
         case AiError<DraftRecipeAi>(:final message):
           resolvedRecipe = Recipe(
