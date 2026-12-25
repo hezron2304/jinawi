@@ -152,3 +152,4 @@ class PublicMarketPriceService {
     return pool.take(6).toList();
   }
 }
+
