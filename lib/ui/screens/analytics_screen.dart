@@ -348,7 +348,11 @@ class _AnalyticsScreenState extends State<AnalyticsScreen> {
                       ],
                     ),
                     InkWell(
-                      onTap: widget.onOpenAgentWorkflow,
+                      onTap: () => _showProfitTrendDetailSheet(
+                        context,
+                        snapshot,
+                        estRevenueLabel,
+                      ),
                       borderRadius: BorderRadius.circular(50),
                       child: Container(
                         padding: const EdgeInsets.symmetric(
@@ -860,6 +864,199 @@ class _AnalyticsScreenState extends State<AnalyticsScreen> {
           ),
         ),
       ],
+    );
+  }
+
+  void _showProfitTrendDetailSheet(
+    BuildContext context,
+    AnalyticsSnapshot snapshot,
+    String estRevenueLabel,
+  ) {
+    final cs = Theme.of(context).colorScheme;
+    final tt = Theme.of(context).textTheme;
+    final points = snapshot.trendPoints;
+    final maxVal = points.map((e) => e.value).fold<double>(0.0, math.max);
+
+    showModalBottomSheet<void>(
+      context: context,
+      isScrollControlled: true,
+      useSafeArea: true,
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(top: Radius.circular(28)),
+      ),
+      builder: (sheetCtx) {
+        return Padding(
+          padding: EdgeInsets.fromLTRB(
+            20,
+            16,
+            20,
+            20 + MediaQuery.of(sheetCtx).padding.bottom,
+          ),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Row(
+                mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                children: [
+                  Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        'Detail Tren Keuntungan',
+                        style: tt.titleLarge
+                            ?.copyWith(fontWeight: FontWeight.w800),
+                      ),
+                      Text(
+                        'Periode ${snapshot.range.label} • ${snapshot.growthLabel}',
+                        style: tt.bodySmall,
+                      ),
+                    ],
+                  ),
+                  IconButton(
+                    onPressed: () => Navigator.of(sheetCtx).pop(),
+                    icon: const Icon(Icons.close_rounded),
+                  ),
+                ],
+              ),
+              const SizedBox(height: 12),
+              Container(
+                padding: const EdgeInsets.all(14),
+                decoration: BoxDecoration(
+                  color: cs.primaryContainer.withValues(alpha: 0.55),
+                  borderRadius: BorderRadius.circular(18),
+                ),
+                child: Row(
+                  children: [
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text('Total Keuntungan', style: tt.labelSmall),
+                          Text(
+                            snapshot.totalProfitLabel,
+                            style: tt.titleLarge?.copyWith(
+                              fontWeight: FontWeight.w800,
+                              color: cs.primary,
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text('Estimasi Omzet', style: tt.labelSmall),
+                          Text(
+                            estRevenueLabel,
+                            style: tt.titleMedium
+                                ?.copyWith(fontWeight: FontWeight.w800),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+              const SizedBox(height: 12),
+              Flexible(
+                child: ListView.separated(
+                  shrinkWrap: true,
+                  itemCount: points.length,
+                  separatorBuilder: (_, _) => const SizedBox(height: 6),
+                  itemBuilder: (_, i) {
+                    final pt = points[i];
+                    final isPeak = pt.value == maxVal;
+                    final prev = i > 0 ? points[i - 1].value : pt.value;
+                    final deltaPct = prev > 0
+                        ? (((pt.value - prev) / prev) * 100).round()
+                        : 0;
+                    final valLabel = pt.value % 1.0 == 0.0
+                        ? 'Rp${pt.value.toInt()} jt'
+                        : 'Rp${pt.value.toStringAsFixed(1).replaceAll('.', ',')} jt';
+
+                    return Container(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 14,
+                        vertical: 10,
+                      ),
+                      decoration: BoxDecoration(
+                        color: cs.surface,
+                        borderRadius: BorderRadius.circular(14),
+                        border: Border.all(
+                          color: isPeak
+                              ? cs.primary.withValues(alpha: 0.6)
+                              : cs.outline.withValues(alpha: 0.7),
+                        ),
+                      ),
+                      child: Row(
+                        children: [
+                          SizedBox(
+                            width: 44,
+                            child: Text(
+                              pt.key,
+                              style: tt.titleSmall?.copyWith(
+                                fontWeight: FontWeight.w800,
+                                color: isPeak ? cs.primary : cs.onSurface,
+                              ),
+                            ),
+                          ),
+                          Expanded(
+                            child: Row(
+                              children: [
+                                Text(
+                                  valLabel,
+                                  style: tt.titleSmall?.copyWith(
+                                    fontWeight: FontWeight.w700,
+                                  ),
+                                ),
+                                if (isPeak) ...[
+                                  const SizedBox(width: 6),
+                                  Container(
+                                    padding: const EdgeInsets.symmetric(
+                                      horizontal: 7,
+                                      vertical: 2,
+                                    ),
+                                    decoration: BoxDecoration(
+                                      color: cs.primaryContainer,
+                                      borderRadius: BorderRadius.circular(50),
+                                    ),
+                                    child: Text(
+                                      'Tertinggi',
+                                      style: tt.labelSmall?.copyWith(
+                                        fontSize: 9.5,
+                                        fontWeight: FontWeight.w700,
+                                        color: cs.primary,
+                                      ),
+                                    ),
+                                  ),
+                                ],
+                              ],
+                            ),
+                          ),
+                          if (i > 0)
+                            Text(
+                              deltaPct >= 0 ? '+$deltaPct%' : '$deltaPct%',
+                              style: tt.labelSmall?.copyWith(
+                                fontWeight: FontWeight.w700,
+                                color: deltaPct >= 0
+                                    ? JinawiColors.emeraldPrimary
+                                    : cs.error,
+                              ),
+                            )
+                          else
+                            Text('Awal', style: tt.labelSmall),
+                        ],
+                      ),
+                    );
+                  },
+                ),
+              ),
+            ],
+          ),
+        );
+      },
     );
   }
 }
