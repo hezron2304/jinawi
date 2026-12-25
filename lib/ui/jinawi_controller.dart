@@ -140,6 +140,36 @@ class DraftRecipeState {
   }
 }
 
+class EditableNeedItem {
+  final String key;
+  final String name;
+  final IngredientCategory category;
+  final double quantityKg;
+  final bool selected;
+
+  const EditableNeedItem({
+    required this.key,
+    required this.name,
+    required this.category,
+    required this.quantityKg,
+    this.selected = true,
+  });
+
+  EditableNeedItem copyWith({
+    String? name,
+    double? quantityKg,
+    bool? selected,
+  }) {
+    return EditableNeedItem(
+      key: key,
+      name: name ?? this.name,
+      category: category,
+      quantityKg: quantityKg ?? this.quantityKg,
+      selected: selected ?? this.selected,
+    );
+  }
+}
+
 class JinawiController extends ChangeNotifier {
   final JinawiStorage _storage = JinawiStorage();
   final AiProcurementService _aiService = AiProcurementService();
@@ -187,7 +217,18 @@ class JinawiController extends ChangeNotifier {
   int liveReplyCount = 0;
   int liveNegotiationRound = 0;
   bool liveNegotiationFinished = false;
+  String? liveAgentEventBanner;
+  bool liveAgentEventIsAlert = false;
   final Map<String, StoreQuote> _liveQuotesByKey = {};
+  final Set<String> _finalizedLiveKeys = {};
+  final Set<String> _outOfStockLiveKeys = {};
+
+  // Dynamic menu + user-editable ingredients before Gate 1
+  Recipe? _activeOverrideRecipe;
+  int? _activeOverridePortions;
+  double? _activeOverrideDeadline;
+  List<EditableNeedItem> editableNeeds = [];
+  bool needsConfirmedByUser = false;
 
   JinawiController() {
     _executeDeterministicRun(
@@ -598,6 +639,55 @@ class JinawiController extends ChangeNotifier {
     }
   }
 
+  Recipe? _findStrictRecipeMatch(String text) {
+    final lower = text.toLowerCase();
+    final stopWords = {'besok', 'porsi', 'menu', 'antar', 'sebelum', 'jam', 'beli', 'pesan', 'mau', 'buat', 'untuk'};
+    final words = lower
+        .replaceAll(RegExp(r'[^a-z0-9\s]'), ' ')
+        .split(RegExp(r'\s+'))
+        .where((w) => w.length >= 3 && !stopWords.contains(w) && int.tryParse(w) == null)
+        .toList();
+    if (words.isEmpty) return null;
+
+    Recipe? best;
+    int bestScore = 0;
+    for (final r in recipes) {
+      final rLower = r.menuName.toLowerCase();
+      if (lower.contains(rLower)) return r;
+      int score = 0;
+      for (final w in words) {
+        if (rLower.contains(w)) score++;
+      }
+      if (score > bestScore) {
+        bestScore = score;
+        best = r;
+      }
+    }
+    return bestScore > 0 ? best : null;
+  }
+
+  int _extractPortionsOrDefault(String raw, int fallback) {
+    final m = RegExp(r'\b(\d{1,4})\b').firstMatch(raw);
+    if (m != null) {
+      final val = int.tryParse(m.group(1)!);
+      if (val != null && val > 0 && val <= 2000) return val;
+    }
+    return fallback;
+  }
+
+  String _cleanMenuNameFromText(String raw) {
+    var cleaned = raw
+        .replaceAll(RegExp(r'\b(besok|hari ini|porsi|antar|sebelum|jam|\d{1,2}[.:]\d{2}|\d+)\b', caseSensitive: false), ' ')
+        .replaceAll(RegExp(r'[,.]'), ' ')
+        .replaceAll(RegExp(r'\s+'), ' ')
+        .trim();
+    if (cleaned.isEmpty) return 'Pesanan Khusus';
+    return cleaned
+        .split(' ')
+        .map((w) => w.isEmpty ? '' : '${w[0].toUpperCase()}${w.substring(1)}')
+        .join(' ');
+  }
+
   Future<void> runProcurementFromPrompt([String? customText]) async {
     final raw = (customText ?? orderPromptText).trim();
     final query = raw.isEmpty
@@ -607,21 +697,97 @@ class JinawiController extends ChangeNotifier {
     orderPromptText = query;
     isAgentRunning = true;
     agentError = null;
+    needsConfirmedByUser = false;
+    _liveQuotesByKey.clear();
+    _finalizedLiveKeys.clear();
+    _outOfStockLiveKeys.clear();
+    liveNegotiationRound = 0;
+    liveNegotiationFinished = false;
+    liveAgentEventBanner = null;
+    liveAgentEventIsAlert = false;
+    stopTelegramPolling();
     notifyListeners();
 
     String? aiNote;
+    String menuKeyword = _cleanMenuNameFromText(query);
+    int parsedPortions = _extractPortionsOrDefault(query, 20);
+    double parsedDeadline = 6.0;
+
     final aiParsed = await _aiService.parseOrder(query);
     switch (aiParsed) {
       case AiSuccess<ParsedOrderAi>(:final data, :final modelUsed):
-        final rebuilt =
-            'Besok ${data.portions} ${data.menuKeyword}, antar sebelum jam ${data.deadlineHour.floor().toString().padLeft(2, '0')}.00';
+        if (data.menuKeyword.trim().isNotEmpty) {
+          menuKeyword = data.menuKeyword.trim();
+        }
+        // Respect explicit number typed by user if present
+        parsedPortions = _extractPortionsOrDefault(query, data.portions);
+        parsedDeadline = data.deadlineHour;
         aiNote =
-            'Gemini ($modelUsed): ${data.note.trim().isEmpty ? rebuilt : data.note}';
+            'Gemini ($modelUsed): ${data.note.trim().isEmpty ? '$parsedPortions porsi $menuKeyword' : data.note}';
         break;
       case AiError<ParsedOrderAi>(:final message):
-        aiNote = '$message • memakai parser deterministik.';
+        aiNote = '$message • memakai parser lokal.';
         break;
     }
+
+    // 1. Try strict match against saved recipes
+    Recipe? resolvedRecipe =
+        _findStrictRecipeMatch(query) ?? _findStrictRecipeMatch(menuKeyword);
+
+    // 2. If not in saved recipes (e.g. "jus mangga", "20 nasi uduk"), draft dynamically with Gemini!
+    if (resolvedRecipe == null) {
+      final drafted = await _aiService.draftRecipe(menuKeyword);
+      switch (drafted) {
+        case AiSuccess<DraftRecipeAi>(:final data, :final modelUsed):
+          final ingList = data.ingredients
+              .map((ing) => RecipeIngredient(
+                    key: DeterministicEngine.normalizeIngredientKey(ing.name),
+                    displayName: ing.name,
+                    category: IngredientCategory.fromName(ing.category),
+                    gramsPerPortion: ing.gramsPerPortion,
+                  ))
+              .toList();
+          resolvedRecipe = Recipe(
+            id: _nextId('dyn_recipe'),
+            menuName: data.menuName.isNotEmpty ? data.menuName : menuKeyword,
+            fixedCostPerPortion: data.fixedCostPerPortion,
+            ingredients: ingList.isNotEmpty
+                ? ingList
+                : [
+                    RecipeIngredient(
+                      key: DeterministicEngine.normalizeIngredientKey(menuKeyword),
+                      displayName: menuKeyword,
+                      category: IngredientCategory.lainnya,
+                      gramsPerPortion: 100.0,
+                    ),
+                  ],
+          );
+          aiNote =
+              'Menu baru "${resolvedRecipe.menuName}" disusun otomatis oleh Gemini ($modelUsed). Periksa & sesuaikan bahan di bawah!';
+          break;
+        case AiError<DraftRecipeAi>():
+          resolvedRecipe = Recipe(
+            id: _nextId('dyn_recipe'),
+            menuName: menuKeyword,
+            fixedCostPerPortion: 1500,
+            ingredients: [
+              RecipeIngredient(
+                key: DeterministicEngine.normalizeIngredientKey(menuKeyword),
+                displayName: 'Bahan Utama $menuKeyword',
+                category: IngredientCategory.lainnya,
+                gramsPerPortion: 120.0,
+              ),
+            ],
+          );
+          aiNote =
+              'Menu "$menuKeyword" belum ada di resep tersimpan. Sesuaikan daftar bahan di bawah sebelum ke toko.';
+          break;
+      }
+    }
+
+    _activeOverrideRecipe = resolvedRecipe;
+    _activeOverridePortions = parsedPortions;
+    _activeOverrideDeadline = parsedDeadline;
 
     _executeDeterministicRun(
       rawOrderText: query,
@@ -630,12 +796,123 @@ class JinawiController extends ChangeNotifier {
       preserveNotice: true,
       aiParserNote: aiNote,
     );
+
+    // Populate user-editable ingredient checklist so user decides what to buy
+    final run = activeRun;
+    if (run != null) {
+      editableNeeds = run.needs
+          .map((n) => EditableNeedItem(
+                key: n.key,
+                name: n.name,
+                category: n.category,
+                quantityKg: double.parse(n.quantityKg.toStringAsFixed(2)),
+                selected: true,
+              ))
+          .toList();
+    }
+
     hasUserRunAgent = true;
     lastAiOrderSummary = aiNote;
     isAgentRunning = false;
-    snackbarMessage =
-        'Analisis selesai! Tinjau hasil AI & setujui Gerbang 1 untuk menghubungi toko.';
     notifyListeners();
+  }
+
+  void toggleEditableNeed(String key) {
+    editableNeeds = editableNeeds
+        .map((e) => e.key == key ? e.copyWith(selected: !e.selected) : e)
+        .toList();
+    notifyListeners();
+  }
+
+  void updateEditableNeedQty(String key, double qtyKg) {
+    final safe = qtyKg.clamp(0.1, 500.0);
+    editableNeeds = editableNeeds
+        .map((e) => e.key == key
+            ? e.copyWith(quantityKg: double.parse(safe.toStringAsFixed(2)))
+            : e)
+        .toList();
+    notifyListeners();
+  }
+
+  void addCustomEditableNeed(String rawName, double qtyKg) {
+    final cleanName = rawName.trim();
+    if (cleanName.isEmpty) return;
+    final key = DeterministicEngine.normalizeIngredientKey(cleanName);
+    final safeQty = qtyKg.clamp(0.1, 500.0);
+    final existingIdx = editableNeeds.indexWhere((e) => e.key == key);
+    if (existingIdx >= 0) {
+      editableNeeds = editableNeeds
+          .map((e) => e.key == key
+              ? e.copyWith(
+                  quantityKg: double.parse(safeQty.toStringAsFixed(2)),
+                  selected: true,
+                )
+              : e)
+          .toList();
+    } else {
+      editableNeeds = [
+        ...editableNeeds,
+        EditableNeedItem(
+          key: key,
+          name: cleanName,
+          category: IngredientCategory.lainnya,
+          quantityKg: double.parse(safeQty.toStringAsFixed(2)),
+          selected: true,
+        ),
+      ];
+    }
+    notifyListeners();
+  }
+
+  void removeEditableNeed(String key) {
+    editableNeeds = editableNeeds.where((e) => e.key != key).toList();
+    notifyListeners();
+  }
+
+  bool confirmEditableNeeds() {
+    final chosen = editableNeeds.where((e) => e.selected && e.quantityKg > 0).toList();
+    if (chosen.isEmpty) {
+      snackbarMessage = 'Pilih minimal 1 bahan yang mau dibeli.';
+      notifyListeners();
+      return false;
+    }
+    final currentRun = activeRun;
+    if (currentRun == null) return false;
+
+    final portions = _activeOverridePortions ?? currentRun.portions;
+    final customRecipe = Recipe(
+      id: _activeOverrideRecipe?.id ?? _nextId('custom_recipe'),
+      menuName: _activeOverrideRecipe?.menuName ?? currentRun.menuName,
+      fixedCostPerPortion: _activeOverrideRecipe?.fixedCostPerPortion ??
+          currentRun.breakdown.fixedCostPerPortion,
+      ingredients: chosen
+          .map((e) => RecipeIngredient(
+                key: e.key,
+                displayName: e.name,
+                category: e.category,
+                gramsPerPortion: (e.quantityKg * 1000.0) / math.max(1, portions),
+              ))
+          .toList(),
+    );
+    _activeOverrideRecipe = customRecipe;
+    needsConfirmedByUser = true;
+    _liveQuotesByKey.clear();
+    _finalizedLiveKeys.clear();
+    _outOfStockLiveKeys.clear();
+    liveNegotiationRound = 0;
+    liveNegotiationFinished = false;
+    liveAgentEventBanner = null;
+    liveAgentEventIsAlert = false;
+
+    _executeDeterministicRun(
+      rawOrderText: currentRun.rawOrderText,
+      scenario: selectedScenario,
+      appliedRescueIds: const {},
+      preserveNotice: false,
+      preserveGate1: false,
+    );
+    notifyListeners();
+    return true;
   }
 
   void _executeDeterministicRun({
@@ -672,8 +949,11 @@ class JinawiController extends ChangeNotifier {
     }
 
     // 1. parse_order (L0)
-    final (recipe, portions, deadlineHour) =
+    final (detRecipe, detPortions, detDeadline) =
         DeterministicEngine.parseOrderDeterministic(rawOrderText, recipes);
+    final recipe = _activeOverrideRecipe ?? detRecipe;
+    final portions = _activeOverridePortions ?? detPortions;
+    final deadlineHour = _activeOverrideDeadline ?? detDeadline;
     addTrace(
       'parse_order',
       AutonomyLevel.l0,
@@ -1766,6 +2046,10 @@ class JinawiController extends ChangeNotifier {
     );
 
     final updatedNames = <String>[];
+    final outOfStockNames = <String>[];
+    final newlyFinalNames = <String>[];
+    final newlyNegotiableKeys = <String>{};
+
     for (final item in parsedItems) {
       final matchedNeed = run.needs
           .where((n) =>
@@ -1774,6 +2058,24 @@ class JinawiController extends ChangeNotifier {
                   DeterministicEngine.normalizeIngredientKey(item.ingredientKey))
           .firstOrNull;
       if (matchedNeed == null) continue;
+
+      if (item.outOfStock || item.availableKg <= 0) {
+        _liveQuotesByKey.remove(matchedNeed.key);
+        _finalizedLiveKeys.add(matchedNeed.key);
+        _outOfStockLiveKeys.add(matchedNeed.key);
+        outOfStockNames.add(matchedNeed.name);
+        continue;
+      }
+
+      _outOfStockLiveKeys.remove(matchedNeed.key);
+      if (item.isFinal) {
+        _finalizedLiveKeys.add(matchedNeed.key);
+        newlyFinalNames.add(matchedNeed.name);
+      } else {
+        // Store offered a new negotiable price -> keep negotiating this item!
+        _finalizedLiveKeys.remove(matchedNeed.key);
+        newlyNegotiableKeys.add(matchedNeed.key);
+      }
 
       final band = run.priceBands[matchedNeed.key];
       final status = DeterministicEngine.checkPriceBand(item.unitPrice, band);
@@ -1810,11 +2112,18 @@ class JinawiController extends ChangeNotifier {
       );
     }
 
+    // If the entire message was global final AND no item was explicitly marked negotiable
+    if (storeSaysFinal && newlyNegotiableKeys.isEmpty) {
+      for (final k in _liveQuotesByKey.keys) {
+        _finalizedLiveKeys.add(k);
+      }
+    }
+
     // Recalculate entire basket, portion cost, margin, and cartHash deterministically!
     activeRun = run.copyWith(
       chatTranscript: updatedTranscript,
       channelFallbackNotice:
-          'Harga live dari ${msg.senderName} diterima (${updatedNames.length} bahan).',
+          'Balasan dari ${msg.senderName} diproses (${updatedNames.length} harga, ${outOfStockNames.length} kosong).',
     );
     _executeDeterministicRun(
       rawOrderText: run.rawOrderText,
@@ -1825,6 +2134,31 @@ class JinawiController extends ChangeNotifier {
       formatOverrides: run.purchaseFormatOverrides,
     );
 
+    if (outOfStockNames.isNotEmpty) {
+      final rerouteNote =
+          '${outOfStockNames.join(', ')} kosong di ${msg.senderName} — agen otomatis alihkan ke toko alternatif & akumulasi margin.';
+      liveAgentEventBanner = rerouteNote;
+      liveAgentEventIsAlert = true;
+      _appendTrace(
+        'reroute_out_of_stock',
+        AutonomyLevel.l1,
+        TraceStatus.warn,
+        'Bahan habis dialihkan ke toko lain',
+        rerouteNote,
+      );
+      notifications = [
+        NotificationItem(
+          id: _nextId('notif'),
+          title: 'Bahan habis dialihkan ke toko lain',
+          subtitle: rerouteNote,
+          timeAgo: 'Baru saja',
+          isUnread: true,
+          category: 'Stok',
+        ),
+        ...notifications,
+      ];
+    }
+
     _appendTrace(
       'parse_telegram_reply (LIVE)',
       AutonomyLevel.l0,
@@ -1833,38 +2167,29 @@ class JinawiController extends ChangeNotifier {
       '${updatedNames.join(' • ')} • Ongkir ${formatRupiah(shippingFee)} • Antar ${formatHour(deliveryHour)} ($parserLabel).',
     );
 
-    notifications = [
-      NotificationItem(
-        id: _nextId('notif'),
-        title: 'Penawaran real-time dari ${msg.senderName}',
-        subtitle: updatedNames.join(' • '),
-        timeAgo: 'Baru saja',
-        isUnread: true,
-        category: 'Harga',
-      ),
-      ...notifications,
-    ];
-
-    // --- AUTONOMOUS AGENT NEGOTIATION DECISION ---
+    // --- AUTONOMOUS PER-ITEM NEGOTIATION LOOP ---
     final latestRun = activeRun;
     if (latestRun == null) return;
 
-    final needsCounter = latestRun.breakdown.isOverLimit ||
-        _liveQuotesByKey.values
-            .any((q) => q.priceBandStatus == PriceBandStatus.aboveBand);
+    final negotiableQuotes = _liveQuotesByKey.values
+        .where((q) => !_finalizedLiveKeys.contains(q.ingredientKey))
+        .toList();
 
-    if (storeSaysFinal ||
-        !needsCounter ||
-        liveNegotiationRound >= profile.maxCounterRounds) {
+    final maxLiveRounds = math.max(profile.maxCounterRounds, 4);
+    final allFinalized = negotiableQuotes.isEmpty ||
+        (storeSaysFinal && newlyNegotiableKeys.isEmpty);
+
+    if (allFinalized || liveNegotiationRound >= maxLiveRounds) {
       liveNegotiationFinished = true;
       stopTelegramPolling();
-      final statusNote = storeSaysFinal
-          ? 'Harga sudah FINAL dari ${msg.senderName} (tidak bisa kurang). Silakan lanjut ke Margin untuk keputusan Anda.'
-          : (!needsCounter
-              ? 'Harga dari ${msg.senderName} sudah masuk batas margin aman! Silakan lanjut ke Margin.'
-              : 'Batas tawar ${profile.maxCounterRounds} putaran tercapai. Harga terakhir dicatat — silakan lanjut ke Margin untuk keputusan Anda.');
+      final statusNote = allFinalized
+          ? 'Semua harga sudah FINAL dari ${msg.senderName} (tidak bisa kurang lagi). Silakan lanjut ke Margin untuk keputusan Anda!'
+          : 'Batas tawar ($maxLiveRounds putaran) tercapai. Harga terakhir dicatat — silakan lanjut ke Margin.';
+      liveAgentEventBanner = statusNote;
+      liveAgentEventIsAlert = false;
+
       const ackMsg =
-          'Terima kasih penawarannya. Harga sudah kami catat dan sedang diteruskan ke pemilik usaha untuk keputusan final.';
+          'Baik, terima kasih infonya. Harga final sudah kami catat dan sedang diteruskan ke pemilik usaha untuk keputusan akhir.';
       await TelegramChannelAdapter.sendMessage(
         chatId: _activeTelegramChatId,
         text: '✅ $ackMsg',
@@ -1883,38 +2208,47 @@ class JinawiController extends ChangeNotifier {
         chatTranscript: [...latestRun.chatTranscript, ackBubble],
         channelFallbackNotice: statusNote,
       );
-      _appendTrace(
-        'negotiate_live_complete',
-        AutonomyLevel.l1,
-        TraceStatus.ok,
-        'Negosiasi selesai — menunggu keputusan pemilik',
-        statusNote,
-      );
+      notifications = [
+        NotificationItem(
+          id: _nextId('notif'),
+          title: 'Harga final diterima dari ${msg.senderName}',
+          subtitle: statusNote,
+          timeAgo: 'Baru saja',
+          isUnread: true,
+          category: 'Negosiasi',
+        ),
+        ...notifications,
+      ];
+      snackbarMessage = 'Harga sudah final dari toko! Silakan lanjut ke Margin.';
       return;
     }
 
-    // Send automatic polite counter-offer (respecting maxCounterRounds & price band floor)
+    // Keep negotiating ONLY the non-final items!
     liveNegotiationRound += 1;
     final targetProposals = <String>[];
-    for (final q in _liveQuotesByKey.values.take(3)) {
+    for (final q in negotiableQuotes.take(4)) {
       final band = latestRun.priceBands[q.ingredientKey];
       final floor = (band != null && band.isAvailable)
           ? band.minPrice
-          : (q.unitPrice * 0.85).round();
-      final rawTarget = (q.unitPrice * 0.88).round();
+          : (q.unitPrice * 0.80).round();
+      // Gently ask 5-10% lower (smaller step on later rounds so haggling feels natural)
+      final discountFactor = liveNegotiationRound == 1 ? 0.90 : 0.94;
+      final rawTarget = ((q.unitPrice * discountFactor) / 500).round() * 500;
       final safeTarget = math.max(rawTarget, floor);
       if (safeTarget < q.unitPrice) {
         targetProposals.add('${q.ingredientName} ${formatRupiah(safeTarget)}/kg');
+      } else {
+        targetProposals.add('${q.ingredientName} kurang sedikit lagi');
       }
     }
 
-    final proposalText = targetProposals.isNotEmpty
-        ? targetProposals.join(', ')
-        : 'potongan sekitar 10%';
+    final fixedPrefix = newlyFinalNames.isNotEmpty
+        ? 'Baik, ${newlyFinalNames.join(', ')} kami catat fix ya. '
+        : '';
+    final proposalText = targetProposals.join(', ');
     final counterMsg =
-        'Halo ${msg.senderName}, terima kasih infonya. Tawar putaran $liveNegotiationRound/${profile.maxCounterRounds}: '
-        'apa bisa dibantu turun di kisaran $proposalText? '
-        'Kalau memang sudah harga fix/pas dan tidak bisa kurang, kabari saja ya.';
+        '${fixedPrefix}Untuk $proposalText apa masih bisa dibantu turun sedikit lagi? '
+        'Kalau memang sudah harga pas/fix dan tidak bisa kurang, kabari saja ya.';
 
     final sendRes = await TelegramChannelAdapter.sendMessage(
       chatId: _activeTelegramChatId,
@@ -1931,16 +2265,31 @@ class JinawiController extends ChangeNotifier {
         channelCode: 'telegram',
         timestampLabel: _nowTimeString(),
       );
+      final bannerMsg =
+          'Agen menawar (${negotiableQuotes.length} bahan belum fix, putaran $liveNegotiationRound): $proposalText';
+      liveAgentEventBanner = bannerMsg;
+      liveAgentEventIsAlert = false;
       activeRun = latestRun.copyWith(
         chatTranscript: [...latestRun.chatTranscript, counterBubble],
-        channelFallbackNotice:
-            'Agen otomatis menawar (putaran $liveNegotiationRound/${profile.maxCounterRounds}) ke ${msg.senderName}. Menunggu balasan...',
+        channelFallbackNotice: bannerMsg,
       );
+      notifications = [
+        NotificationItem(
+          id: _nextId('notif'),
+          title: 'Agen menawar ke ${msg.senderName} (Putaran $liveNegotiationRound)',
+          subtitle: proposalText,
+          timeAgo: 'Baru saja',
+          isUnread: true,
+          category: 'Negosiasi',
+        ),
+        ...notifications,
+      ];
+      snackbarMessage = 'Agen mengirim penawaran balik putaran $liveNegotiationRound!';
       _appendTrace(
         'negotiate_live_counter',
         AutonomyLevel.l1,
         TraceStatus.ok,
-        'Agen mengirim tawar putaran $liveNegotiationRound/${profile.maxCounterRounds}',
+        'Agen menawar putaran $liveNegotiationRound (${negotiableQuotes.length} bahan)',
         proposalText,
       );
     }
@@ -2093,9 +2442,18 @@ class JinawiController extends ChangeNotifier {
   void resetFlow() {
     stopTelegramPolling();
     _liveQuotesByKey.clear();
+    _finalizedLiveKeys.clear();
+    _outOfStockLiveKeys.clear();
+    _activeOverrideRecipe = null;
+    _activeOverridePortions = null;
+    _activeOverrideDeadline = null;
+    editableNeeds = [];
+    needsConfirmedByUser = false;
     liveReplyCount = 0;
     liveNegotiationRound = 0;
     liveNegotiationFinished = false;
+    liveAgentEventBanner = null;
+    liveAgentEventIsAlert = false;
     hasUserRunAgent = false;
     lastAiOrderSummary = null;
     policy.resetIdempotency();
@@ -2456,15 +2814,32 @@ class JinawiController extends ChangeNotifier {
     final prompt = 'Besok $portions ${recipe.menuName}, antar sebelum jam 06.00.';
     orderPromptText = prompt;
     shoppingListText = null;
+    _activeOverrideRecipe = recipe;
+    _activeOverridePortions = portions;
+    _activeOverrideDeadline = 6.0;
     hasUserRunAgent = true;
+    needsConfirmedByUser = false;
     lastAiOrderSummary =
-        'Resep "${recipe.menuName}" ($portions porsi) siap dihitung & dihubungi ke toko.';
+        'Resep "${recipe.menuName}" ($portions porsi) siap ditinjau bahannya.';
     _executeDeterministicRun(
       rawOrderText: prompt,
       scenario: selectedScenario,
       appliedRescueIds: const {},
       preserveNotice: false,
     );
+    final run = activeRun;
+    if (run != null) {
+      editableNeeds = run.needs
+          .map((n) => EditableNeedItem(
+                key: n.key,
+                name: n.name,
+                category: n.category,
+                quantityKg: double.parse(n.quantityKg.toStringAsFixed(2)),
+                selected: true,
+              ))
+          .toList();
+    }
+    notifyListeners();
   }
 
   Future<void> _persistOrderRecord(

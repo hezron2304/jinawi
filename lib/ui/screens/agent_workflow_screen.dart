@@ -2,14 +2,13 @@ import 'dart:math' as math;
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:share_plus/share_plus.dart';
-import 'package:url_launcher/url_launcher.dart';
-import '../../data/telegram_channel_adapter.dart';
 import '../../domain/deterministic_engine.dart';
 import '../../domain/models.dart';
 import '../components/formatters.dart';
 import '../components/jinawi_header.dart';
 import '../jinawi_controller.dart';
 import '../theme/jinawi_theme.dart';
+import 'store_chat_screen.dart';
 
 class AgentWorkflowScreen extends StatefulWidget {
   final JinawiController controller;
@@ -30,13 +29,11 @@ class AgentWorkflowScreen extends StatefulWidget {
 class _AgentWorkflowScreenState extends State<AgentWorkflowScreen> {
   late final TextEditingController _promptCtrl;
   late final TextEditingController _waReplyCtrl;
-  late final TextEditingController _liveChatCtrl;
 
-  /// 0 = Pesanan, 1 = Toko & Chat (G1), 2 = Hitung Margin, 3 = Pesan Final (G2)
+  /// 0 = Pesanan & Bahan, 1 = Toko (G1), 2 = Margin, 3 = Pesan Final (G2)
   int _step = 0;
   bool _ingredientsExpanded = false;
   bool _marginBreakdownExpanded = false;
-  bool _chatExpanded = true;
 
   @override
   void initState() {
@@ -44,13 +41,14 @@ class _AgentWorkflowScreenState extends State<AgentWorkflowScreen> {
     _promptCtrl = TextEditingController(text: widget.controller.orderPromptText);
     _waReplyCtrl =
         TextEditingController(text: widget.controller.manualReplyState.rawText);
-    _liveChatCtrl = TextEditingController();
     if (widget.controller.hasUserRunAgent) {
       final run = widget.controller.activeRun;
       if (run != null && run.approvalStatus == ApprovalStatus.confirmed) {
         _step = 3;
-      } else {
+      } else if (widget.controller.needsConfirmedByUser) {
         _step = 1;
+      } else {
+        _step = 0;
       }
     }
   }
@@ -67,23 +65,28 @@ class _AgentWorkflowScreenState extends State<AgentWorkflowScreen> {
   void dispose() {
     _promptCtrl.dispose();
     _waReplyCtrl.dispose();
-    _liveChatCtrl.dispose();
     super.dispose();
   }
 
   bool _canAccessStep(int index, JinawiController c) {
     if (index == 0) return true;
     if (!c.hasUserRunAgent || c.activeRun == null) return false;
-    if (index == 1) return true;
-    return c.activeRun!.gate1Approved;
+    if (index == 1) return c.needsConfirmedByUser;
+    return c.needsConfirmedByUser && c.activeRun!.gate1Approved;
   }
 
   Future<void> _handleRunAnalysis(JinawiController c) async {
     FocusScope.of(context).unfocus();
     await c.runProcurementFromPrompt(_promptCtrl.text);
-    if (mounted && c.hasUserRunAgent) {
-      setState(() => _step = 1);
-    }
+    // Stay on Page 0 so user can review/edit ingredients before contacting stores!
+  }
+
+  void _openStoreChatScreen(BuildContext context, [String? storeId]) {
+    Navigator.of(context).push(
+      MaterialPageRoute(
+        builder: (_) => StoreChatScreen(initialStoreId: storeId),
+      ),
+    );
   }
 
   @override
@@ -488,8 +491,199 @@ class _AgentWorkflowScreenState extends State<AgentWorkflowScreen> {
         if (c.isAgentRunning) ...[
           const SizedBox(height: 12),
           _buildAiWorkingCard(context),
+        ] else if (c.hasUserRunAgent && c.editableNeeds.isNotEmpty) ...[
+          const SizedBox(height: 12),
+          _buildEditableNeedsCard(context, c),
         ],
       ],
+    );
+  }
+
+  Widget _buildEditableNeedsCard(BuildContext context, JinawiController c) {
+    final cs = Theme.of(context).colorScheme;
+    final tt = Theme.of(context).textTheme;
+    final run = c.activeRun;
+    final selectedCount = c.editableNeeds.where((e) => e.selected).length;
+
+    return _SectionCard(
+      borderColor: cs.primary.withValues(alpha: 0.45),
+      borderWidth: 1.4,
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      run != null
+                          ? '${run.portions} porsi ${run.menuName}'
+                          : 'Daftar Bahan Dibutuhkan',
+                      style:
+                          tt.titleSmall?.copyWith(fontWeight: FontWeight.w800),
+                    ),
+                    Text(
+                      'Centang & sesuaikan jumlah bahan yang perlu dibeli',
+                      style: tt.labelSmall?.copyWith(color: cs.onSurfaceVariant),
+                    ),
+                  ],
+                ),
+              ),
+              TextButton.icon(
+                onPressed: () => _showAddIngredientDialog(context, c),
+                icon: const Icon(Icons.add_rounded, size: 16),
+                label: const Text('Tambah'),
+                style: TextButton.styleFrom(
+                  padding: const EdgeInsets.symmetric(horizontal: 8),
+                  visualDensity: VisualDensity.compact,
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 8),
+          ...c.editableNeeds.map((item) {
+            return Container(
+              margin: const EdgeInsets.only(bottom: 6),
+              padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 6),
+              decoration: BoxDecoration(
+                color: item.selected
+                    ? cs.surfaceContainerHighest.withValues(alpha: 0.35)
+                    : cs.surfaceContainerHighest.withValues(alpha: 0.14),
+                borderRadius: BorderRadius.circular(12),
+                border: Border.all(
+                  color: item.selected
+                      ? cs.outline.withValues(alpha: 0.6)
+                      : cs.outline.withValues(alpha: 0.25),
+                ),
+              ),
+              child: Row(
+                children: [
+                  SizedBox(
+                    width: 28,
+                    height: 28,
+                    child: Checkbox(
+                      value: item.selected,
+                      onChanged: (_) => c.toggleEditableNeed(item.key),
+                      visualDensity: VisualDensity.compact,
+                    ),
+                  ),
+                  const SizedBox(width: 6),
+                  Expanded(
+                    child: Text(
+                      item.name,
+                      style: tt.bodySmall?.copyWith(
+                        fontWeight: FontWeight.w700,
+                        decoration:
+                            item.selected ? null : TextDecoration.lineThrough,
+                        color: item.selected
+                            ? cs.onSurface
+                            : cs.onSurfaceVariant.withValues(alpha: 0.6),
+                      ),
+                      overflow: TextOverflow.ellipsis,
+                    ),
+                  ),
+                  if (item.selected) ...[
+                    _MiniQtyButton(
+                      icon: Icons.remove_rounded,
+                      onTap: () => c.updateEditableNeedQty(
+                        item.key,
+                        math.max(0.1, item.quantityKg - 0.5),
+                      ),
+                    ),
+                    Padding(
+                      padding: const EdgeInsets.symmetric(horizontal: 7),
+                      child: Text(
+                        formatKg(item.quantityKg),
+                        style: tt.labelMedium
+                            ?.copyWith(fontWeight: FontWeight.w800),
+                      ),
+                    ),
+                    _MiniQtyButton(
+                      icon: Icons.add_rounded,
+                      onTap: () => c.updateEditableNeedQty(
+                        item.key,
+                        item.quantityKg + 0.5,
+                      ),
+                    ),
+                  ] else
+                    Text(
+                      'Sudah ada',
+                      style: tt.labelSmall?.copyWith(
+                        color: cs.onSurfaceVariant,
+                        fontStyle: FontStyle.italic,
+                      ),
+                    ),
+                ],
+              ),
+            );
+          }),
+          const SizedBox(height: 10),
+          SizedBox(
+            width: double.infinity,
+            height: 48,
+            child: FilledButton.icon(
+              onPressed: selectedCount > 0
+                  ? () {
+                      if (c.confirmEditableNeeds()) {
+                        setState(() => _step = 1);
+                      }
+                    }
+                  : null,
+              iconAlignment: IconAlignment.end,
+              icon: const Icon(Icons.arrow_forward_rounded, size: 18),
+              label: Text('Konfirmasi $selectedCount Bahan & ke Toko'),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  void _showAddIngredientDialog(BuildContext context, JinawiController c) {
+    final nameCtrl = TextEditingController();
+    final qtyCtrl = TextEditingController(text: '1');
+    showDialog(
+      context: context,
+      builder: (dialogCtx) => AlertDialog(
+        title: const Text('Tambah Bahan'),
+        content: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            TextField(
+              controller: nameCtrl,
+              decoration: const InputDecoration(
+                labelText: 'Nama bahan (misal: Gula Pasir)',
+              ),
+            ),
+            const SizedBox(height: 10),
+            TextField(
+              controller: qtyCtrl,
+              keyboardType:
+                  const TextInputType.numberWithOptions(decimal: true),
+              decoration: const InputDecoration(
+                labelText: 'Jumlah (kg)',
+              ),
+            ),
+          ],
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(dialogCtx).pop(),
+            child: const Text('Batal'),
+          ),
+          FilledButton(
+            onPressed: () {
+              final qty =
+                  double.tryParse(qtyCtrl.text.replaceAll(',', '.')) ?? 1.0;
+              c.addCustomEditableNeed(nameCtrl.text, qty);
+              Navigator.of(dialogCtx).pop();
+            },
+            child: const Text('Tambah'),
+          ),
+        ],
+      ),
     );
   }
 
@@ -631,41 +825,273 @@ class _AgentWorkflowScreenState extends State<AgentWorkflowScreen> {
         ),
         const SizedBox(height: 12),
 
-        // Gate 1 Card (full before approval, compact banner after approval)
+        // Gate 1 Card (full before approval, clean multi-store cards after approval)
         if (!run.gate1Approved)
           _buildGate1Card(context, c, run)
         else ...[
-          Container(
-            padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
-            decoration: BoxDecoration(
-              color: cs.primaryContainer.withValues(alpha: 0.6),
-              borderRadius: BorderRadius.circular(16),
-              border: Border.all(color: cs.primary.withValues(alpha: 0.35)),
-            ),
-            child: Row(
-              children: [
-                Icon(Icons.verified_user_rounded, color: cs.primary, size: 18),
-                const SizedBox(width: 8),
-                Expanded(
-                  child: Text(
-                    'Gerbang 1 Disetujui (${run.selectedStoreIds.length} toko dihubungi)',
-                    style: tt.labelMedium?.copyWith(
-                      fontWeight: FontWeight.w700,
-                      color: cs.primary,
+          // Prominent Live Agent Status / Notification Banner
+          _buildLiveStatusBanner(context, c, run),
+          const SizedBox(height: 12),
+          _buildMultiStoreOverviewCard(context, c, run),
+        ],
+      ],
+    );
+  }
+
+  Widget _buildLiveStatusBanner(
+    BuildContext context,
+    JinawiController c,
+    ProcurementRun run,
+  ) {
+    final cs = Theme.of(context).colorScheme;
+    final tt = Theme.of(context).textTheme;
+    final isTelegramLive = run.activeChannelCode == 'telegram';
+    final bannerText = c.liveAgentEventBanner ??
+        run.channelFallbackNotice ??
+        'Agen sudah menghubungi ${run.selectedStoreIds.length} toko.';
+
+    final bgColor = c.liveAgentEventIsAlert
+        ? cs.errorContainer.withValues(alpha: 0.78)
+        : (c.liveNegotiationFinished
+            ? cs.primaryContainer.withValues(alpha: 0.85)
+            : cs.secondaryContainer.withValues(alpha: 0.8));
+    final fgColor = c.liveAgentEventIsAlert
+        ? cs.onErrorContainer
+        : (c.liveNegotiationFinished
+            ? cs.primary
+            : cs.onSecondaryContainer);
+
+    return Container(
+      padding: const EdgeInsets.all(12),
+      decoration: BoxDecoration(
+        color: bgColor,
+        borderRadius: BorderRadius.circular(18),
+        border: Border.all(color: fgColor.withValues(alpha: 0.25)),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
+              if (c.isPollingTelegram && !c.liveNegotiationFinished)
+                SizedBox(
+                  width: 15,
+                  height: 15,
+                  child: CircularProgressIndicator(
+                    strokeWidth: 2,
+                    color: fgColor,
+                  ),
+                )
+              else
+                Icon(
+                  c.liveNegotiationFinished
+                      ? Icons.check_circle_rounded
+                      : (c.liveAgentEventIsAlert
+                          ? Icons.swap_horiz_rounded
+                          : Icons.notifications_active_rounded),
+                  size: 17,
+                  color: fgColor,
+                ),
+              const SizedBox(width: 8),
+              Expanded(
+                child: Text(
+                  c.liveNegotiationFinished
+                      ? 'Negosiasi Selesai • Harga Final'
+                      : (c.liveNegotiationRound > 0
+                          ? 'Agen Sedang Negosiasi (Putaran ${c.liveNegotiationRound})'
+                          : 'Status Agen Real-Time'),
+                  style: tt.labelMedium?.copyWith(
+                    fontWeight: FontWeight.w800,
+                    color: fgColor,
+                  ),
+                ),
+              ),
+              if (isTelegramLive)
+                InkWell(
+                  onTap: c.isCheckingTelegram
+                      ? null
+                      : () => c.pollTelegramRepliesNow(silent: false),
+                  borderRadius: BorderRadius.circular(50),
+                  child: Container(
+                    padding:
+                        const EdgeInsets.symmetric(horizontal: 9, vertical: 4),
+                    decoration: BoxDecoration(
+                      color: cs.surface.withValues(alpha: 0.85),
+                      borderRadius: BorderRadius.circular(50),
+                    ),
+                    child: Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        Icon(Icons.sync_rounded, size: 13, color: cs.primary),
+                        const SizedBox(width: 4),
+                        Text(
+                          c.isCheckingTelegram ? 'Cek...' : 'Cek Balasan',
+                          style: tt.labelSmall?.copyWith(
+                            fontWeight: FontWeight.w700,
+                            color: cs.primary,
+                          ),
+                        ),
+                      ],
                     ),
                   ),
                 ),
-                Text(
-                  'Belum memesan',
-                  style: tt.labelSmall?.copyWith(color: cs.onSurfaceVariant),
-                ),
-              ],
+            ],
+          ),
+          const SizedBox(height: 6),
+          Text(
+            bannerText,
+            style: tt.bodySmall?.copyWith(
+              color: fgColor,
+              fontWeight: FontWeight.w600,
+              height: 1.35,
             ),
           ),
-          const SizedBox(height: 12),
-          _buildChatCard(context, c, run),
         ],
-      ],
+      ),
+    );
+  }
+
+  Widget _buildMultiStoreOverviewCard(
+    BuildContext context,
+    JinawiController c,
+    ProcurementRun run,
+  ) {
+    final cs = Theme.of(context).colorScheme;
+    final tt = Theme.of(context).textTheme;
+
+    // Group basket items by store so user sees all stores involved cleanly
+    final itemsByStore = <String, List<BasketItem>>{};
+    for (final it in run.items) {
+      itemsByStore.putIfAbsent(it.storeId, () => []).add(it);
+    }
+
+    // Also include stores present in chat transcript (e.g. Telegram live store before quotes arrive)
+    final storeDisplayNames = <String, String>{};
+    for (final m in run.chatTranscript) {
+      storeDisplayNames[m.storeId] = m.storeName;
+    }
+    for (final entry in itemsByStore.entries) {
+      storeDisplayNames[entry.key] = entry.value.first.storeName;
+    }
+
+    final storeIds = storeDisplayNames.keys.toList();
+
+    return _SectionCard(
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      'Toko yang Dihubungi (${storeIds.length})',
+                      style:
+                          tt.titleSmall?.copyWith(fontWeight: FontWeight.w800),
+                    ),
+                    Text(
+                      'Obrolan lengkap tersimpan di halaman Riwayat Chat',
+                      style: tt.labelSmall?.copyWith(color: cs.onSurfaceVariant),
+                    ),
+                  ],
+                ),
+              ),
+              FilledButton.tonalIcon(
+                onPressed: () => _openStoreChatScreen(context),
+                icon: const Icon(Icons.forum_rounded, size: 16),
+                label: Text('Chat (${run.chatTranscript.length})'),
+                style: FilledButton.styleFrom(
+                  padding: const EdgeInsets.symmetric(horizontal: 10),
+                  visualDensity: VisualDensity.compact,
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 10),
+          ...storeIds.map((sid) {
+            final name = storeDisplayNames[sid] ?? sid;
+            final storeItems = itemsByStore[sid] ?? const <BasketItem>[];
+            final subtotal = storeItems.fold<int>(
+              0,
+              (sum, e) => sum + e.lineTotalWithShipping,
+            );
+            final msgCount =
+                run.chatTranscript.where((m) => m.storeId == sid).length;
+            final isTelegramStore = sid == 'telegram_live';
+
+            return Container(
+              margin: const EdgeInsets.only(bottom: 8),
+              padding: const EdgeInsets.all(11),
+              decoration: BoxDecoration(
+                color: cs.surfaceContainerHighest.withValues(alpha: 0.35),
+                borderRadius: BorderRadius.circular(14),
+                border: Border.all(
+                  color: isTelegramStore
+                      ? cs.primary.withValues(alpha: 0.35)
+                      : cs.outline.withValues(alpha: 0.55),
+                ),
+              ),
+              child: Row(
+                children: [
+                  CircleAvatar(
+                    radius: 17,
+                    backgroundColor: cs.primaryContainer,
+                    child: Icon(
+                      isTelegramStore
+                          ? Icons.send_rounded
+                          : Icons.storefront_rounded,
+                      size: 16,
+                      color: cs.primary,
+                    ),
+                  ),
+                  const SizedBox(width: 10),
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          name,
+                          style: tt.bodyMedium
+                              ?.copyWith(fontWeight: FontWeight.w700),
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                        ),
+                        Text(
+                          storeItems.isNotEmpty
+                              ? '${storeItems.length} bahan • ${formatRupiah(subtotal)}'
+                              : 'Menunggu penawaran harga...',
+                          style: tt.labelSmall?.copyWith(
+                            color: cs.onSurfaceVariant,
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                  OutlinedButton(
+                    onPressed: () => _openStoreChatScreen(context, sid),
+                    style: OutlinedButton.styleFrom(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 10,
+                        vertical: 4,
+                      ),
+                      visualDensity: VisualDensity.compact,
+                    ),
+                    child: Text(
+                      msgCount > 0 ? 'Chat ($msgCount)' : 'Chat',
+                      style: tt.labelSmall?.copyWith(
+                        fontWeight: FontWeight.w700,
+                        color: cs.primary,
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+            );
+          }),
+        ],
+      ),
     );
   }
 
@@ -747,191 +1173,6 @@ class _AgentWorkflowScreenState extends State<AgentWorkflowScreen> {
               style: tt.labelSmall,
             ),
           ),
-        ],
-      ),
-    );
-  }
-
-  Widget _buildChatCard(
-    BuildContext context,
-    JinawiController c,
-    ProcurementRun run,
-  ) {
-    final cs = Theme.of(context).colorScheme;
-    final tt = Theme.of(context).textTheme;
-    final isTelegramLive = run.activeChannelCode == 'telegram';
-    final visible = (_chatExpanded || run.chatTranscript.length <= 4)
-        ? run.chatTranscript
-        : run.chatTranscript.take(4).toList();
-
-    return _SectionCard(
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          _StepHeader(
-            number: 2,
-            title: 'Obrolan & Penawaran',
-            subtitle: isTelegramLive
-                ? 'Telegram 2 arah aktif • balasan langsung hitung margin'
-                : 'Balasan toko dibaca sebagai DATA pasif',
-            trailing: _PillBadge(
-              text: isTelegramLive
-                  ? 'Telegram Live'
-                  : 'kanal: ${run.activeChannelCode}',
-              bg: cs.primaryContainer,
-              fg: cs.primary,
-            ),
-          ),
-          if (run.channelFallbackNotice != null) ...[
-            const SizedBox(height: 10),
-            Container(
-              width: double.infinity,
-              padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
-              decoration: BoxDecoration(
-                color: cs.secondaryContainer.withValues(alpha: 0.8),
-                borderRadius: BorderRadius.circular(12),
-              ),
-              child: Row(
-                children: [
-                  if (c.isPollingTelegram) ...[
-                    SizedBox(
-                      width: 13,
-                      height: 13,
-                      child: CircularProgressIndicator(
-                        strokeWidth: 2,
-                        color: cs.primary,
-                      ),
-                    ),
-                    const SizedBox(width: 8),
-                  ],
-                  Expanded(
-                    child: Text(
-                      run.channelFallbackNotice!,
-                      style: tt.labelSmall?.copyWith(
-                        fontWeight: FontWeight.w600,
-                        color: cs.onSecondaryContainer,
-                      ),
-                    ),
-                  ),
-                ],
-              ),
-            ),
-          ],
-          if (isTelegramLive) ...[
-            const SizedBox(height: 10),
-            Row(
-              children: [
-                Expanded(
-                  child: SizedBox(
-                    height: 38,
-                    child: OutlinedButton.icon(
-                      onPressed: c.isCheckingTelegram
-                          ? null
-                          : () => c.pollTelegramRepliesNow(silent: false),
-                      icon: c.isCheckingTelegram
-                          ? const SizedBox(
-                              width: 14,
-                              height: 14,
-                              child: CircularProgressIndicator(strokeWidth: 2),
-                            )
-                          : const Icon(Icons.sync_rounded, size: 16),
-                      label: Text(
-                        c.isCheckingTelegram
-                            ? 'Mengecek...'
-                            : 'Cek Balasan Telegram',
-                        style: tt.labelMedium?.copyWith(
-                          fontWeight: FontWeight.w700,
-                        ),
-                      ),
-                    ),
-                  ),
-                ),
-                if (c.isPollingTelegram) ...[
-                  const SizedBox(width: 8),
-                  SizedBox(
-                    height: 38,
-                    child: TextButton(
-                      onPressed: c.stopTelegramPolling,
-                      child: const Text('Jeda'),
-                    ),
-                  ),
-                ],
-              ],
-            ),
-          ],
-          const SizedBox(height: 10),
-          ...visible.map((m) => _ChatBubble(m)),
-          if (run.chatTranscript.length > 4) ...[
-            const SizedBox(height: 6),
-            SizedBox(
-              width: double.infinity,
-              height: 40,
-              child: OutlinedButton(
-                onPressed: () => setState(() => _chatExpanded = !_chatExpanded),
-                child: Text(
-                  _chatExpanded
-                      ? 'Ringkas Obrolan'
-                      : 'Lihat semua ${run.chatTranscript.length} pesan',
-                ),
-              ),
-            ),
-          ],
-          if (isTelegramLive) ...[
-            const SizedBox(height: 10),
-            Row(
-              children: [
-                Expanded(
-                  child: TextField(
-                    controller: _liveChatCtrl,
-                    minLines: 1,
-                    maxLines: 2,
-                    decoration: InputDecoration(
-                      hintText: 'Kirim nego / pesan ke Telegram...',
-                      isDense: true,
-                      contentPadding: const EdgeInsets.symmetric(
-                        horizontal: 12,
-                        vertical: 10,
-                      ),
-                      border: OutlineInputBorder(
-                        borderRadius: BorderRadius.circular(14),
-                      ),
-                    ),
-                  ),
-                ),
-                const SizedBox(width: 8),
-                SizedBox(
-                  height: 42,
-                  width: 42,
-                  child: FilledButton(
-                    style: FilledButton.styleFrom(
-                      padding: EdgeInsets.zero,
-                      shape: RoundedRectangleBorder(
-                        borderRadius: BorderRadius.circular(14),
-                      ),
-                    ),
-                    onPressed: c.isSendingTelegram
-                        ? null
-                        : () {
-                            final txt = _liveChatCtrl.text.trim();
-                            if (txt.isEmpty) return;
-                            _liveChatCtrl.clear();
-                            c.sendCustomTelegramMessage(txt);
-                          },
-                    child: c.isSendingTelegram
-                        ? SizedBox(
-                            width: 16,
-                            height: 16,
-                            child: CircularProgressIndicator(
-                              strokeWidth: 2,
-                              color: cs.onPrimary,
-                            ),
-                          )
-                        : const Icon(Icons.send_rounded, size: 18),
-                  ),
-                ),
-              ],
-            ),
-          ],
         ],
       ),
     );
@@ -1416,29 +1657,6 @@ class _AgentWorkflowScreenState extends State<AgentWorkflowScreen> {
                         formatRupiah(item.lineTotalWithShipping),
                         style:
                             tt.titleSmall?.copyWith(fontWeight: FontWeight.w800),
-                      ),
-                      IconButton(
-                        visualDensity: VisualDensity.compact,
-                        onPressed: () {
-                          final msg = c.buildQuoteMessageFor(item);
-                          if (c.profile.whatsappMode == WhatsAppMode.telegram ||
-                              TelegramChannelAdapter.isConfigured()) {
-                            c.sendCustomTelegramMessage(msg);
-                            return;
-                          }
-                          final store = run.quotes
-                              .where((q) => q.store.id == item.storeId)
-                              .firstOrNull
-                              ?.store;
-                          if (store != null) {
-                            launchUrl(
-                              c.buildWhatsAppQuoteUri(store, msg),
-                              mode: LaunchMode.externalApplication,
-                            );
-                          }
-                        },
-                        icon: Icon(Icons.chat_rounded,
-                            color: cs.primary, size: 17),
                       ),
                     ],
                   ),
@@ -1937,58 +2155,27 @@ class _PillBadge extends StatelessWidget {
   }
 }
 
-class _ChatBubble extends StatelessWidget {
-  final StoreChatMessage message;
-  const _ChatBubble(this.message);
+class _MiniQtyButton extends StatelessWidget {
+  final IconData icon;
+  final VoidCallback onTap;
+
+  const _MiniQtyButton({required this.icon, required this.onTap});
 
   @override
   Widget build(BuildContext context) {
     final cs = Theme.of(context).colorScheme;
-    final tt = Theme.of(context).textTheme;
-    final isAgent = message.fromAgent;
-    final bg = isAgent
-        ? (message.isBindingOrder
-            ? cs.primary
-            : cs.primaryContainer.withValues(alpha: 0.85))
-        : cs.surfaceContainerHighest.withValues(alpha: 0.65);
-    final fg = isAgent
-        ? (message.isBindingOrder ? cs.onPrimary : cs.onPrimaryContainer)
-        : cs.onSurface;
-
-    return Align(
-      alignment: isAgent ? Alignment.centerRight : Alignment.centerLeft,
+    return InkWell(
+      onTap: onTap,
+      borderRadius: BorderRadius.circular(8),
       child: Container(
-        margin: const EdgeInsets.only(bottom: 8),
-        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 9),
-        constraints: BoxConstraints(
-          maxWidth: MediaQuery.of(context).size.width * 0.82,
-        ),
+        width: 24,
+        height: 24,
         decoration: BoxDecoration(
-          color: bg,
-          borderRadius: BorderRadius.circular(16),
+          color: cs.surface,
+          borderRadius: BorderRadius.circular(8),
+          border: Border.all(color: cs.outline.withValues(alpha: 0.7)),
         ),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Text(
-              isAgent ? 'Agen → ${message.storeName}' : message.storeName,
-              style: tt.labelSmall?.copyWith(
-                fontWeight: FontWeight.w700,
-                color: fg.withValues(alpha: 0.85),
-              ),
-            ),
-            const SizedBox(height: 3),
-            Text(message.text, style: tt.bodySmall?.copyWith(color: fg)),
-            const SizedBox(height: 3),
-            Text(
-              '${message.timestampLabel} • kanal ${message.channelCode}',
-              style: tt.labelSmall?.copyWith(
-                fontSize: 9.5,
-                color: fg.withValues(alpha: 0.72),
-              ),
-            ),
-          ],
-        ),
+        child: Icon(icon, size: 14, color: cs.primary),
       ),
     );
   }
