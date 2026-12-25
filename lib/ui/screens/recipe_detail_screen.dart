@@ -30,6 +30,30 @@ class RecipeDetailScreen extends StatefulWidget {
 
 class _RecipeDetailScreenState extends State<RecipeDetailScreen> {
   int _portions = 150;
+  late final TextEditingController _portionCtrl;
+
+  @override
+  void initState() {
+    super.initState();
+    _portionCtrl = TextEditingController(text: '$_portions');
+  }
+
+  @override
+  void dispose() {
+    _portionCtrl.dispose();
+    super.dispose();
+  }
+
+  void _setPortions(int value) {
+    final clamped = value.clamp(1, 5000);
+    setState(() {
+      _portions = clamped;
+      _portionCtrl.text = '$clamped';
+      _portionCtrl.selection = TextSelection.collapsed(
+        offset: _portionCtrl.text.length,
+      );
+    });
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -251,52 +275,83 @@ class _RecipeDetailScreenState extends State<RecipeDetailScreen> {
                           Row(
                             mainAxisSize: MainAxisSize.min,
                             children: [
-                              SizedBox(
-                                width: 30,
-                                height: 30,
-                                child: Material(
-                                  color: cs.surface,
-                                  shape: CircleBorder(
-                                    side: BorderSide(color: cs.outline),
-                                  ),
-                                  child: IconButton(
-                                    padding: EdgeInsets.zero,
-                                    iconSize: 16,
-                                    onPressed: () => setState(() {
-                                      _portions =
-                                          (_portions - 25).clamp(25, 1000);
-                                    }),
-                                    icon: const Icon(Icons.remove_rounded),
+                              Material(
+                                color: cs.surface,
+                                shape: CircleBorder(
+                                  side: BorderSide(color: cs.outline),
+                                ),
+                                child: InkWell(
+                                  customBorder: const CircleBorder(),
+                                  onTap: () => _setPortions(_portions - 1),
+                                  child: const SizedBox(
+                                    width: 26,
+                                    height: 26,
+                                    child: Icon(Icons.remove_rounded, size: 15),
                                   ),
                                 ),
                               ),
-                              Padding(
-                                padding:
-                                    const EdgeInsets.symmetric(horizontal: 8),
-                                child: Text(
-                                  '$_portions',
-                                  style: tt.titleMedium?.copyWith(
-                                    fontSize: 16,
+                              const SizedBox(width: 6),
+                              SizedBox(
+                                width: 52,
+                                height: 30,
+                                child: TextField(
+                                  controller: _portionCtrl,
+                                  keyboardType: TextInputType.number,
+                                  textAlign: TextAlign.center,
+                                  style: tt.titleSmall?.copyWith(
+                                    fontSize: 15,
                                     fontWeight: FontWeight.w800,
                                     color: cs.primary,
                                   ),
+                                  decoration: InputDecoration(
+                                    isDense: true,
+                                    contentPadding: const EdgeInsets.symmetric(
+                                      horizontal: 4,
+                                      vertical: 5,
+                                    ),
+                                    filled: true,
+                                    fillColor: cs.surface.withValues(alpha: 0.7),
+                                    border: OutlineInputBorder(
+                                      borderRadius: BorderRadius.circular(8),
+                                      borderSide: BorderSide(
+                                        color: cs.outline.withValues(alpha: 0.7),
+                                      ),
+                                    ),
+                                    enabledBorder: OutlineInputBorder(
+                                      borderRadius: BorderRadius.circular(8),
+                                      borderSide: BorderSide(
+                                        color: cs.outline.withValues(alpha: 0.7),
+                                      ),
+                                    ),
+                                  ),
+                                  onChanged: (v) {
+                                    final parsed = int.tryParse(
+                                      v.replaceAll(RegExp(r'[^0-9]'), ''),
+                                    );
+                                    if (parsed != null && parsed >= 1) {
+                                      setState(() {
+                                        _portions = parsed.clamp(1, 5000);
+                                      });
+                                    }
+                                  },
+                                  onSubmitted: (_) => _setPortions(_portions),
                                 ),
                               ),
-                              SizedBox(
-                                width: 30,
-                                height: 30,
-                                child: Material(
-                                  color: cs.primary,
-                                  shape: const CircleBorder(),
-                                  child: IconButton(
-                                    padding: EdgeInsets.zero,
-                                    iconSize: 16,
-                                    onPressed: () => setState(() {
-                                      _portions =
-                                          (_portions + 25).clamp(25, 1000);
-                                    }),
-                                    icon: const Icon(Icons.add_rounded,
-                                        color: Colors.white),
+                              const SizedBox(width: 6),
+                              Material(
+                                color: cs.primary,
+                                shape: const CircleBorder(),
+                                child: InkWell(
+                                  customBorder: const CircleBorder(),
+                                  onTap: () => _setPortions(_portions + 1),
+                                  child: const SizedBox(
+                                    width: 26,
+                                    height: 26,
+                                    child: Icon(
+                                      Icons.add_rounded,
+                                      size: 15,
+                                      color: Colors.white,
+                                    ),
                                   ),
                                 ),
                               ),

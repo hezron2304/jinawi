@@ -264,7 +264,7 @@ class _ProcurementScreenState extends State<ProcurementScreen> {
                     .map((cat) => Expanded(
                           child: Padding(
                             padding: EdgeInsets.only(
-                              right: cat == IngredientCategory.telur ? 0 : 12,
+                              right: cat == IngredientCategory.telur ? 0 : 6,
                             ),
                             child: _CategoryTile(
                               category: cat,
@@ -274,7 +274,7 @@ class _ProcurementScreenState extends State<ProcurementScreen> {
                         ))
                     .toList(),
               ),
-              const SizedBox(height: 12),
+              const SizedBox(height: 6),
               Row(
                 children: [
                   IngredientCategory.beras,
@@ -284,7 +284,7 @@ class _ProcurementScreenState extends State<ProcurementScreen> {
                     .map((cat) => Expanded(
                           child: Padding(
                             padding: EdgeInsets.only(
-                              right: cat == IngredientCategory.lainnya ? 0 : 12,
+                              right: cat == IngredientCategory.lainnya ? 0 : 6,
                             ),
                             child: _CategoryTile(
                               category: cat,
@@ -423,11 +423,11 @@ class _CategoryTile extends StatelessWidget {
         onTap: onTap,
         borderRadius: BorderRadius.circular(22),
         child: Padding(
-          padding: const EdgeInsets.symmetric(vertical: 14, horizontal: 8),
+          padding: const EdgeInsets.symmetric(vertical: 10, horizontal: 6),
           child: Column(
             children: [
-              CategoryIllustration(category: category, size: 54),
-              const SizedBox(height: 6),
+              CategoryIllustration(category: category, size: 50),
+              const SizedBox(height: 4),
               Text(
                 category.label,
                 style: tt.labelLarge?.copyWith(

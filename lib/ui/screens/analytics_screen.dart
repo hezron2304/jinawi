@@ -484,53 +484,56 @@ class _AnalyticsScreenState extends State<AnalyticsScreen> {
         ),
         const SizedBox(height: 14),
 
-        // Side-by-side Komposisi Donut & Margin Semi-Circle Gauge
+        // Unified Single Container: Komposisi Donut + Margin Semi-Circle Gauge
         Padding(
           padding: const EdgeInsets.symmetric(horizontal: 20),
-          child: IntrinsicHeight(
-            child: Row(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                Expanded(
-                  child: Container(
-                    padding: const EdgeInsets.all(14),
-                    decoration: BoxDecoration(
-                      color: cs.surface,
-                      borderRadius: BorderRadius.circular(24),
-                      border: Border.all(color: cs.outline.withValues(alpha: 0.75)),
-                    ),
+          child: Container(
+            padding: const EdgeInsets.all(14),
+            decoration: BoxDecoration(
+              color: cs.surface,
+              borderRadius: BorderRadius.circular(24),
+              border: Border.all(color: cs.outline.withValues(alpha: 0.75)),
+            ),
+            child: IntrinsicHeight(
+              child: Row(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  Expanded(
                     child: Column(
                       mainAxisAlignment: MainAxisAlignment.spaceBetween,
                       children: [
                         Row(
                           children: [
                             Container(
-                              width: 28,
-                              height: 28,
+                              width: 26,
+                              height: 26,
                               decoration: BoxDecoration(
                                 color: cs.primaryContainer,
                                 borderRadius: BorderRadius.circular(8),
                               ),
                               child: Icon(Icons.pie_chart_rounded,
-                                  color: cs.primary, size: 16),
+                                  color: cs.primary, size: 15),
                             ),
-                            const SizedBox(width: 7),
-                            Text(
-                              'Komposisi',
-                              style: tt.titleSmall
-                                  ?.copyWith(fontWeight: FontWeight.w800),
+                            const SizedBox(width: 6),
+                            Flexible(
+                              child: Text(
+                                'Komposisi',
+                                style: tt.titleSmall
+                                    ?.copyWith(fontWeight: FontWeight.w800),
+                                overflow: TextOverflow.ellipsis,
+                              ),
                             ),
                           ],
                         ),
                         const SizedBox(height: 10),
                         SizedBox(
-                          width: 98,
-                          height: 98,
+                          width: 92,
+                          height: 92,
                           child: Stack(
                             alignment: Alignment.center,
                             children: [
                               CustomPaint(
-                                size: const Size(98, 98),
+                                size: const Size(92, 92),
                                 painter: _DonutChartPainter(
                                   rawPct: snapshot.rawMaterialPct,
                                   opPct: snapshot.operationalPct,
@@ -562,13 +565,13 @@ class _AnalyticsScreenState extends State<AnalyticsScreen> {
                               label: 'Bahan Baku',
                               value: '${snapshot.rawMaterialPct}%',
                             ),
-                            const SizedBox(height: 4),
+                            const SizedBox(height: 3),
                             _LegendRow(
                               color: JinawiColors.goldTertiary,
                               label: 'Operasional',
                               value: '${snapshot.operationalPct}%',
                             ),
-                            const SizedBox(height: 4),
+                            const SizedBox(height: 3),
                             _LegendRow(
                               color: JinawiColors.leafSecondary,
                               label: 'Lainnya',
@@ -579,27 +582,22 @@ class _AnalyticsScreenState extends State<AnalyticsScreen> {
                       ],
                     ),
                   ),
-                ),
-                const SizedBox(width: 12),
-                Expanded(
-                  child: GestureDetector(
-                    onTap: widget.onOpenAgentWorkflow,
-                    child: Container(
-                      padding: const EdgeInsets.all(14),
-                      decoration: BoxDecoration(
-                        color: cs.surface,
-                        borderRadius: BorderRadius.circular(24),
-                        border:
-                            Border.all(color: cs.outline.withValues(alpha: 0.75)),
-                      ),
+                  VerticalDivider(
+                    width: 20,
+                    thickness: 1,
+                    color: cs.outline.withValues(alpha: 0.65),
+                  ),
+                  Expanded(
+                    child: GestureDetector(
+                      onTap: widget.onOpenAgentWorkflow,
                       child: Column(
                         mainAxisAlignment: MainAxisAlignment.spaceBetween,
                         children: [
                           Row(
                             children: [
                               Container(
-                                width: 28,
-                                height: 28,
+                                width: 26,
+                                height: 26,
                                 decoration: BoxDecoration(
                                   color: onTarget
                                       ? cs.primaryContainer
@@ -609,14 +607,17 @@ class _AnalyticsScreenState extends State<AnalyticsScreen> {
                                 child: Icon(
                                   Icons.verified_user_rounded,
                                   color: onTarget ? cs.primary : cs.error,
-                                  size: 16,
+                                  size: 15,
                                 ),
                               ),
-                              const SizedBox(width: 7),
-                              Text(
-                                'Margin',
-                                style: tt.titleSmall
-                                    ?.copyWith(fontWeight: FontWeight.w800),
+                              const SizedBox(width: 6),
+                              Flexible(
+                                child: Text(
+                                  'Margin',
+                                  style: tt.titleSmall
+                                      ?.copyWith(fontWeight: FontWeight.w800),
+                                  overflow: TextOverflow.ellipsis,
+                                ),
                               ),
                             ],
                           ),
@@ -624,7 +625,7 @@ class _AnalyticsScreenState extends State<AnalyticsScreen> {
                           Column(
                             children: [
                               SizedBox(
-                                height: 82,
+                                height: 78,
                                 width: double.infinity,
                                 child: Stack(
                                   alignment: Alignment.bottomCenter,
@@ -650,7 +651,7 @@ class _AnalyticsScreenState extends State<AnalyticsScreen> {
                                         '${snapshot.currentMarginPct}%',
                                         style: tt.headlineSmall?.copyWith(
                                           fontWeight: FontWeight.w800,
-                                          fontSize: 26,
+                                          fontSize: 24,
                                           color: onTarget ? cs.primary : cs.error,
                                         ),
                                       ),
@@ -658,11 +659,11 @@ class _AnalyticsScreenState extends State<AnalyticsScreen> {
                                   ],
                                 ),
                               ),
-                              const SizedBox(height: 6),
+                              const SizedBox(height: 5),
                               Text(
                                 'Keuntungan bersih\nsaat ini',
                                 textAlign: TextAlign.center,
-                                style: tt.labelSmall?.copyWith(height: 1.3),
+                                style: tt.labelSmall?.copyWith(height: 1.25),
                               ),
                             ],
                           ),
@@ -670,8 +671,8 @@ class _AnalyticsScreenState extends State<AnalyticsScreen> {
                           Container(
                             width: double.infinity,
                             padding: const EdgeInsets.symmetric(
-                              horizontal: 9,
-                              vertical: 8,
+                              horizontal: 8,
+                              vertical: 7,
                             ),
                             decoration: BoxDecoration(
                               color: onTarget
@@ -687,9 +688,9 @@ class _AnalyticsScreenState extends State<AnalyticsScreen> {
                                       ? Icons.check_circle_rounded
                                       : Icons.warning_rounded,
                                   color: onTarget ? cs.primary : cs.error,
-                                  size: 14,
+                                  size: 13,
                                 ),
-                                const SizedBox(width: 5),
+                                const SizedBox(width: 4),
                                 Flexible(
                                   child: Text(
                                     onTarget
@@ -699,7 +700,7 @@ class _AnalyticsScreenState extends State<AnalyticsScreen> {
                                     overflow: TextOverflow.ellipsis,
                                     style: tt.labelSmall?.copyWith(
                                       fontWeight: FontWeight.w700,
-                                      fontSize: 10.5,
+                                      fontSize: 10,
                                       color: onTarget ? cs.primary : cs.error,
                                     ),
                                   ),
@@ -711,8 +712,8 @@ class _AnalyticsScreenState extends State<AnalyticsScreen> {
                       ),
                     ),
                   ),
-                ),
-              ],
+                ],
+              ),
             ),
           ),
         ),
@@ -766,11 +767,15 @@ class _AnalyticsScreenState extends State<AnalyticsScreen> {
                       children: [
                         Row(
                           children: [
-                            Text(
-                              snapshot.aiTipTitle,
-                              style: tt.titleSmall?.copyWith(
-                                fontWeight: FontWeight.w800,
-                                color: cs.primary,
+                            Flexible(
+                              child: Text(
+                                snapshot.aiTipTitle,
+                                style: tt.titleSmall?.copyWith(
+                                  fontWeight: FontWeight.w800,
+                                  color: cs.primary,
+                                ),
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
                               ),
                             ),
                             const SizedBox(width: 6),

@@ -319,12 +319,12 @@ class SettingsScreen extends StatelessWidget {
   void _showInfoDialog(BuildContext context, String title, String body) {
     showDialog<void>(
       context: context,
-      builder: (_) => AlertDialog(
+      builder: (dialogCtx) => AlertDialog(
         title: Text(title),
         content: Text(body),
         actions: [
           TextButton(
-            onPressed: () => Navigator.pop(context),
+            onPressed: () => Navigator.of(dialogCtx).pop(),
             child: const Text('Tutup'),
           ),
         ],

@@ -301,159 +301,153 @@ class _IngredientStoresScreenState extends State<IngredientStoresScreen> {
                             ),
                           ),
                         ),
-                        const SizedBox(width: 10),
-                        // Multi-select Checkbox Filter Dropdown with visible checkboxes
-                        Expanded(
-                          child: Builder(
-                            builder: (ctx) {
-                              final budgetActive = _showBudgetLimit ||
-                                  maxUnitPrice != null ||
-                                  maxShippingFee != null;
-                              final activeFilterCount =
-                                  (_onlyFreeShipping ? 1 : 0) +
-                                      (_onlyOnTime ? 1 : 0) +
-                                      (_onlyInStock ? 1 : 0) +
-                                      (budgetActive ? 1 : 0);
+                        const SizedBox(width: 8),
+                        // Compact natural-width Filter dropdown (doesn't stretch across screen)
+                        Builder(
+                          builder: (ctx) {
+                            final budgetActive = _showBudgetLimit ||
+                                maxUnitPrice != null ||
+                                maxShippingFee != null;
+                            final activeFilterCount =
+                                (_onlyFreeShipping ? 1 : 0) +
+                                    (_onlyOnTime ? 1 : 0) +
+                                    (_onlyInStock ? 1 : 0) +
+                                    (budgetActive ? 1 : 0);
 
-                              PopupMenuItem<String> checkItem(
-                                String val,
-                                String label,
-                                bool checked,
-                              ) {
-                                return PopupMenuItem<String>(
-                                  value: val,
-                                  child: Row(
-                                    children: [
-                                      Icon(
-                                        checked
-                                            ? Icons.check_box_rounded
-                                            : Icons
-                                                .check_box_outline_blank_rounded,
-                                        size: 20,
+                            PopupMenuItem<String> checkItem(
+                              String val,
+                              String label,
+                              bool checked,
+                            ) {
+                              return PopupMenuItem<String>(
+                                value: val,
+                                child: Row(
+                                  children: [
+                                    Icon(
+                                      checked
+                                          ? Icons.check_box_rounded
+                                          : Icons
+                                              .check_box_outline_blank_rounded,
+                                      size: 20,
+                                      color: checked
+                                          ? cs.primary
+                                          : cs.onSurfaceVariant,
+                                    ),
+                                    const SizedBox(width: 10),
+                                    Text(
+                                      label,
+                                      style: TextStyle(
+                                        fontWeight: checked
+                                            ? FontWeight.w700
+                                            : FontWeight.w500,
                                         color: checked
                                             ? cs.primary
-                                            : cs.onSurfaceVariant,
-                                      ),
-                                      const SizedBox(width: 10),
-                                      Text(
-                                        label,
-                                        style: TextStyle(
-                                          fontWeight: checked
-                                              ? FontWeight.w700
-                                              : FontWeight.w500,
-                                          color: checked
-                                              ? cs.primary
-                                              : cs.onSurface,
-                                        ),
-                                      ),
-                                    ],
-                                  ),
-                                );
-                              }
-
-                              return PopupMenuButton<String>(
-                                shape: RoundedRectangleBorder(
-                                  borderRadius: BorderRadius.circular(16),
-                                ),
-                                onSelected: (key) {
-                                  setState(() {
-                                    switch (key) {
-                                      case 'free_ship':
-                                        _onlyFreeShipping = !_onlyFreeShipping;
-                                        break;
-                                      case 'on_time':
-                                        _onlyOnTime = !_onlyOnTime;
-                                        break;
-                                      case 'in_stock':
-                                        _onlyInStock = !_onlyInStock;
-                                        break;
-                                      case 'budget':
-                                        _showBudgetLimit = !_showBudgetLimit;
-                                        break;
-                                      case 'reset':
-                                        _onlyFreeShipping = false;
-                                        _onlyOnTime = false;
-                                        _onlyInStock = false;
-                                        _showBudgetLimit = false;
-                                        _maxPriceInput = '';
-                                        _maxShippingInput = '';
-                                        break;
-                                    }
-                                  });
-                                },
-                                itemBuilder: (_) => [
-                                  checkItem('free_ship', 'Gratis Ongkir',
-                                      _onlyFreeShipping),
-                                  checkItem(
-                                    'on_time',
-                                    'Sebelum ${formatHour(widget.deadlineHour)}',
-                                    _onlyOnTime,
-                                  ),
-                                  checkItem(
-                                      'in_stock', 'Stok Ready', _onlyInStock),
-                                  checkItem(
-                                      'budget', 'Batas Rupiah', budgetActive),
-                                  if (activeFilterCount > 0) ...[
-                                    const PopupMenuDivider(),
-                                    const PopupMenuItem<String>(
-                                      value: 'reset',
-                                      child: Row(
-                                        children: [
-                                          Icon(Icons.refresh_rounded, size: 18),
-                                          SizedBox(width: 10),
-                                          Text('Reset Semua Filter'),
-                                        ],
+                                            : cs.onSurface,
                                       ),
                                     ),
                                   ],
-                                ],
-                                child: Container(
-                                  height: 42,
-                                  padding: const EdgeInsets.symmetric(
-                                    horizontal: 12,
-                                  ),
-                                  decoration: BoxDecoration(
-                                    color: activeFilterCount > 0
-                                        ? cs.primaryContainer
-                                            .withValues(alpha: 0.7)
-                                        : cs.surface,
-                                    borderRadius: BorderRadius.circular(14),
-                                    border: Border.all(
-                                      color: activeFilterCount > 0
-                                          ? cs.primary
-                                          : cs.outline.withValues(alpha: 0.9),
-                                    ),
-                                  ),
-                                  child: Row(
-                                    mainAxisAlignment:
-                                        MainAxisAlignment.spaceBetween,
-                                    children: [
-                                      Row(
-                                        children: [
-                                          Icon(Icons.filter_alt_outlined,
-                                              size: 18, color: cs.primary),
-                                          const SizedBox(width: 6),
-                                          Text(
-                                            activeFilterCount > 0
-                                                ? 'Filter ($activeFilterCount)'
-                                                : 'Filter',
-                                            style: tt.labelLarge?.copyWith(
-                                              fontWeight: FontWeight.w700,
-                                              color: activeFilterCount > 0
-                                                  ? cs.primary
-                                                  : cs.onSurface,
-                                            ),
-                                          ),
-                                        ],
-                                      ),
-                                      Icon(Icons.keyboard_arrow_down_rounded,
-                                          size: 18, color: cs.onSurfaceVariant),
-                                    ],
-                                  ),
                                 ),
                               );
-                            },
-                          ),
+                            }
+
+                            return PopupMenuButton<String>(
+                              shape: RoundedRectangleBorder(
+                                borderRadius: BorderRadius.circular(16),
+                              ),
+                              onSelected: (key) {
+                                setState(() {
+                                  switch (key) {
+                                    case 'free_ship':
+                                      _onlyFreeShipping = !_onlyFreeShipping;
+                                      break;
+                                    case 'on_time':
+                                      _onlyOnTime = !_onlyOnTime;
+                                      break;
+                                    case 'in_stock':
+                                      _onlyInStock = !_onlyInStock;
+                                      break;
+                                    case 'budget':
+                                      _showBudgetLimit = !_showBudgetLimit;
+                                      break;
+                                    case 'reset':
+                                      _onlyFreeShipping = false;
+                                      _onlyOnTime = false;
+                                      _onlyInStock = false;
+                                      _showBudgetLimit = false;
+                                      _maxPriceInput = '';
+                                      _maxShippingInput = '';
+                                      break;
+                                  }
+                                });
+                              },
+                              itemBuilder: (_) => [
+                                checkItem('free_ship', 'Gratis Ongkir',
+                                    _onlyFreeShipping),
+                                checkItem(
+                                  'on_time',
+                                  'Sebelum ${formatHour(widget.deadlineHour)}',
+                                  _onlyOnTime,
+                                ),
+                                checkItem(
+                                    'in_stock', 'Stok Ready', _onlyInStock),
+                                checkItem(
+                                    'budget', 'Batas Rupiah', budgetActive),
+                                if (activeFilterCount > 0) ...[
+                                  const PopupMenuDivider(),
+                                  const PopupMenuItem<String>(
+                                    value: 'reset',
+                                    child: Row(
+                                      children: [
+                                        Icon(Icons.refresh_rounded, size: 18),
+                                        SizedBox(width: 10),
+                                        Text('Reset Semua Filter'),
+                                      ],
+                                    ),
+                                  ),
+                                ],
+                              ],
+                              child: Container(
+                                height: 40,
+                                padding: const EdgeInsets.symmetric(
+                                  horizontal: 12,
+                                ),
+                                decoration: BoxDecoration(
+                                  color: activeFilterCount > 0
+                                      ? cs.primaryContainer
+                                          .withValues(alpha: 0.7)
+                                      : cs.surface,
+                                  borderRadius: BorderRadius.circular(14),
+                                  border: Border.all(
+                                    color: activeFilterCount > 0
+                                        ? cs.primary
+                                        : cs.outline.withValues(alpha: 0.9),
+                                  ),
+                                ),
+                                child: Row(
+                                  mainAxisSize: MainAxisSize.min,
+                                  children: [
+                                    Icon(Icons.filter_alt_outlined,
+                                        size: 17, color: cs.primary),
+                                    const SizedBox(width: 6),
+                                    Text(
+                                      activeFilterCount > 0
+                                          ? 'Filter ($activeFilterCount)'
+                                          : 'Filter',
+                                      style: tt.labelLarge?.copyWith(
+                                        fontWeight: FontWeight.w700,
+                                        color: activeFilterCount > 0
+                                            ? cs.primary
+                                            : cs.onSurface,
+                                      ),
+                                    ),
+                                    const SizedBox(width: 4),
+                                    Icon(Icons.keyboard_arrow_down_rounded,
+                                        size: 18, color: cs.onSurfaceVariant),
+                                  ],
+                                ),
+                              ),
+                            );
+                          },
                         ),
                       ],
                     ),
@@ -554,14 +548,17 @@ class _IngredientStoresScreenState extends State<IngredientStoresScreen> {
                   final isDown = offer.changePercent < 0;
 
                   return Padding(
-                    padding: const EdgeInsets.fromLTRB(16, 0, 16, 10),
+                    padding: const EdgeInsets.fromLTRB(16, 0, 16, 8),
                     child: Container(
-                      padding: const EdgeInsets.all(14),
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 12,
+                        vertical: 10,
+                      ),
                       decoration: BoxDecoration(
                         color: offer.inStock
                             ? cs.surface
                             : cs.surface.withValues(alpha: 0.65),
-                        borderRadius: BorderRadius.circular(20),
+                        borderRadius: BorderRadius.circular(18),
                         border: Border.all(
                           width: isCheapest ? 1.5 : 1,
                           color: isCheapest
@@ -572,23 +569,23 @@ class _IngredientStoresScreenState extends State<IngredientStoresScreen> {
                       child: Column(
                         children: [
                           Row(
-                            crossAxisAlignment: CrossAxisAlignment.start,
+                            crossAxisAlignment: CrossAxisAlignment.center,
                             children: [
                               Container(
-                                width: 40,
-                                height: 40,
+                                width: 36,
+                                height: 36,
                                 decoration: BoxDecoration(
                                   color: isCheapest
                                       ? cs.primaryContainer
                                       : cs.surfaceContainerHighest,
-                                  borderRadius: BorderRadius.circular(12),
+                                  borderRadius: BorderRadius.circular(10),
                                 ),
                                 child: Icon(
                                   Icons.storefront_rounded,
                                   color: isCheapest
                                       ? cs.primary
                                       : cs.onSurfaceVariant,
-                                  size: 21,
+                                  size: 19,
                                 ),
                               ),
                               const SizedBox(width: 10),
@@ -597,7 +594,7 @@ class _IngredientStoresScreenState extends State<IngredientStoresScreen> {
                                   crossAxisAlignment: CrossAxisAlignment.start,
                                   children: [
                                     Wrap(
-                                      spacing: 6,
+                                      spacing: 5,
                                       crossAxisAlignment:
                                           WrapCrossAlignment.center,
                                       children: [
@@ -610,8 +607,8 @@ class _IngredientStoresScreenState extends State<IngredientStoresScreen> {
                                         if (isCheapest)
                                           Container(
                                             padding: const EdgeInsets.symmetric(
-                                              horizontal: 7,
-                                              vertical: 2,
+                                              horizontal: 6,
+                                              vertical: 1.5,
                                             ),
                                             decoration: BoxDecoration(
                                               color: cs.primary,
@@ -629,7 +626,6 @@ class _IngredientStoresScreenState extends State<IngredientStoresScreen> {
                                           ),
                                       ],
                                     ),
-                                    const SizedBox(height: 3),
                                     Text(
                                       offer.stockLabel,
                                       style: tt.labelSmall?.copyWith(
@@ -647,18 +643,18 @@ class _IngredientStoresScreenState extends State<IngredientStoresScreen> {
                                 children: [
                                   Text(
                                     '${formatRupiah(offer.price)}/${widget.item.unit}',
-                                    style: tt.titleMedium?.copyWith(
+                                    style: tt.titleSmall?.copyWith(
                                       fontWeight: FontWeight.w800,
                                       color: isCheapest
                                           ? cs.primary
                                           : cs.onSurface,
                                     ),
                                   ),
-                                  const SizedBox(height: 3),
+                                  const SizedBox(height: 2),
                                   Container(
                                     padding: const EdgeInsets.symmetric(
-                                      horizontal: 8,
-                                      vertical: 2,
+                                      horizontal: 7,
+                                      vertical: 1.5,
                                     ),
                                     decoration: BoxDecoration(
                                       color: isUp
@@ -675,6 +671,7 @@ class _IngredientStoresScreenState extends State<IngredientStoresScreen> {
                                               ? 'Turun ${offer.changePercent}%'
                                               : 'Stabil',
                                       style: tt.labelSmall?.copyWith(
+                                        fontSize: 9.5,
                                         fontWeight: FontWeight.w700,
                                         color: isUp
                                             ? cs.error
@@ -688,12 +685,12 @@ class _IngredientStoresScreenState extends State<IngredientStoresScreen> {
                               ),
                             ],
                           ),
-                          const SizedBox(height: 10),
+                          const SizedBox(height: 7),
                           Divider(
                             height: 1,
-                            color: cs.outline.withValues(alpha: 0.55),
+                            color: cs.outline.withValues(alpha: 0.5),
                           ),
-                          const SizedBox(height: 8),
+                          const SizedBox(height: 6),
                           Row(
                             mainAxisAlignment: MainAxisAlignment.spaceBetween,
                             children: [
@@ -708,35 +705,37 @@ class _IngredientStoresScreenState extends State<IngredientStoresScreen> {
                                   ),
                                 ),
                               ),
-                              IconButton(
-                                onPressed: offer.inStock
-                                    ? () {
-                                        final msg =
-                                            'Halo ${offer.store.name}, saya mau tanya stok ${widget.item.name} harga ${formatRupiah(offer.price)}/${widget.item.unit} untuk besok pagi.';
-                                        final uri = Uri.parse(
-                                          'https://wa.me/${offer.store.phoneWa}?text=${Uri.encodeComponent(msg)}',
-                                        );
-                                        launchUrl(
-                                          uri,
-                                          mode: LaunchMode.externalApplication,
-                                        );
-                                      }
-                                    : null,
-                                icon: Container(
-                                  width: 36,
-                                  height: 36,
-                                  decoration: BoxDecoration(
-                                    color: offer.inStock
-                                        ? cs.primaryContainer
-                                        : cs.surfaceContainerHighest,
-                                    shape: BoxShape.circle,
-                                  ),
-                                  child: Icon(
-                                    Icons.chat_rounded,
-                                    size: 17,
-                                    color: offer.inStock
-                                        ? cs.primary
-                                        : cs.onSurfaceVariant,
+                              const SizedBox(width: 8),
+                              Material(
+                                color: offer.inStock
+                                    ? cs.primaryContainer
+                                    : cs.surfaceContainerHighest,
+                                shape: const CircleBorder(),
+                                child: InkWell(
+                                  customBorder: const CircleBorder(),
+                                  onTap: offer.inStock
+                                      ? () {
+                                          final msg =
+                                              'Halo ${offer.store.name}, saya mau tanya stok ${widget.item.name} harga ${formatRupiah(offer.price)}/${widget.item.unit} untuk besok pagi.';
+                                          final uri = Uri.parse(
+                                            'https://wa.me/${offer.store.phoneWa}?text=${Uri.encodeComponent(msg)}',
+                                          );
+                                          launchUrl(
+                                            uri,
+                                            mode: LaunchMode.externalApplication,
+                                          );
+                                        }
+                                      : null,
+                                  child: SizedBox(
+                                    width: 32,
+                                    height: 32,
+                                    child: Icon(
+                                      Icons.chat_rounded,
+                                      size: 16,
+                                      color: offer.inStock
+                                          ? cs.primary
+                                          : cs.onSurfaceVariant,
+                                    ),
                                   ),
                                 ),
                               ),

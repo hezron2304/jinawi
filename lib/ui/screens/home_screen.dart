@@ -250,7 +250,7 @@ class _HomeScreenState extends State<HomeScreen> {
                     onTap: widget.onOpenProcurement,
                   ),
                 ),
-                const SizedBox(width: 6),
+                const SizedBox(width: 4),
                 Expanded(
                   child: _QuickActionTile(
                     icon: Icons.trending_up_rounded,
@@ -258,7 +258,7 @@ class _HomeScreenState extends State<HomeScreen> {
                     onTap: widget.onOpenAgentWorkflow,
                   ),
                 ),
-                const SizedBox(width: 6),
+                const SizedBox(width: 4),
                 Expanded(
                   child: _QuickActionTile(
                     icon: Icons.verified_user_rounded,
@@ -266,7 +266,7 @@ class _HomeScreenState extends State<HomeScreen> {
                     onTap: widget.onOpenCompare,
                   ),
                 ),
-                const SizedBox(width: 6),
+                const SizedBox(width: 4),
                 Expanded(
                   child: _QuickActionTile(
                     icon: Icons.menu_book_rounded,
@@ -735,7 +735,7 @@ class _QuickActionTile extends StatelessWidget {
         onTap: onTap,
         borderRadius: BorderRadius.circular(20),
         child: Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 10),
+          padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 8),
           child: Column(
             children: [
               Container(
@@ -747,7 +747,7 @@ class _QuickActionTile extends StatelessWidget {
                 ),
                 child: Icon(icon, color: cs.primary, size: 26),
               ),
-              const SizedBox(height: 6),
+              const SizedBox(height: 2),
               Text(
                 label,
                 textAlign: TextAlign.center,
