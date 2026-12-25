@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:share_plus/share_plus.dart';
 import 'package:url_launcher/url_launcher.dart';
+import '../../data/telegram_channel_adapter.dart';
 import '../../domain/deterministic_engine.dart';
 import '../../domain/models.dart';
 import '../components/formatters.dart';
@@ -214,7 +215,15 @@ class _AgentWorkflowScreenState extends State<AgentWorkflowScreen> {
                   ),
                 ),
 
-                if (run != null) ...[
+                if (c.isAgentRunning) ...[
+                  const SizedBox(height: 14),
+                  _buildAiWorkingCard(context),
+                ] else if (!c.hasUserRunAgent) ...[
+                  const SizedBox(height: 14),
+                  _buildIdleGuideCard(context),
+                ] else if (run != null) ...[
+                  const SizedBox(height: 14),
+                  _buildAiResultSummaryCard(context, c, run),
                   const SizedBox(height: 14),
                   // STEP 2: GERBANG 1 (L1)
                   _buildGate1Card(context, c, run),
@@ -398,6 +407,168 @@ class _AgentWorkflowScreenState extends State<AgentWorkflowScreen> {
     );
   }
 
+  Widget _buildIdleGuideCard(BuildContext context) {
+    final cs = Theme.of(context).colorScheme;
+    final tt = Theme.of(context).textTheme;
+    return _SectionCard(
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Container(
+            width: 38,
+            height: 38,
+            decoration: BoxDecoration(
+              color: cs.primaryContainer.withValues(alpha: 0.7),
+              borderRadius: BorderRadius.circular(12),
+            ),
+            child: Icon(Icons.auto_awesome_rounded, color: cs.primary, size: 20),
+          ),
+          const SizedBox(width: 12),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  'Siap Menghitung Pesananmu',
+                  style: tt.titleSmall?.copyWith(fontWeight: FontWeight.w800),
+                ),
+                const SizedBox(height: 4),
+                Text(
+                  'Ketik pesanan di atas lalu tekan "Cari Harga & Hitung Margin". Agen Jinawi akan membaca resep, menghitung total bahan, lalu membuka Gerbang 1 untuk menghubungi toko.',
+                  style: tt.bodySmall?.copyWith(height: 1.35),
+                ),
+              ],
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildAiWorkingCard(BuildContext context) {
+    final cs = Theme.of(context).colorScheme;
+    final tt = Theme.of(context).textTheme;
+    return _SectionCard(
+      borderColor: cs.primary.withValues(alpha: 0.6),
+      borderWidth: 1.5,
+      child: Row(
+        children: [
+          SizedBox(
+            width: 28,
+            height: 28,
+            child: CircularProgressIndicator(strokeWidth: 3, color: cs.primary),
+          ),
+          const SizedBox(width: 14),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  'Jinawi AI sedang bekerja...',
+                  style: tt.titleSmall?.copyWith(
+                    fontWeight: FontWeight.w800,
+                    color: cs.primary,
+                  ),
+                ),
+                const SizedBox(height: 3),
+                Text(
+                  'Membaca pesanan dengan Gemini, menghitung kebutuhan bahan dari resep & menyiapkan rekomendasi toko...',
+                  style: tt.bodySmall?.copyWith(height: 1.3),
+                ),
+              ],
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildAiResultSummaryCard(
+    BuildContext context,
+    JinawiController c,
+    ProcurementRun run,
+  ) {
+    final cs = Theme.of(context).colorScheme;
+    final tt = Theme.of(context).textTheme;
+    return _SectionCard(
+      borderColor: JinawiColors.emeraldPrimary.withValues(alpha: 0.45),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
+              Container(
+                width: 30,
+                height: 30,
+                decoration: BoxDecoration(
+                  color: cs.primaryContainer,
+                  borderRadius: BorderRadius.circular(10),
+                ),
+                child: Icon(Icons.auto_awesome_rounded,
+                    color: cs.primary, size: 17),
+              ),
+              const SizedBox(width: 10),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      'Hasil Analisis Agen Jinawi',
+                      style:
+                          tt.titleSmall?.copyWith(fontWeight: FontWeight.w800),
+                    ),
+                    Text(
+                      '${run.portions} porsi ${run.menuName} • sebelum ${formatHour(run.deadlineHour)}',
+                      style: tt.labelSmall?.copyWith(
+                        color: cs.primary,
+                        fontWeight: FontWeight.w700,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+              _PillBadge(
+                text: '${run.needs.length} bahan',
+                bg: cs.primaryContainer,
+                fg: cs.primary,
+              ),
+            ],
+          ),
+          if (c.lastAiOrderSummary != null &&
+              c.lastAiOrderSummary!.trim().isNotEmpty) ...[
+            const SizedBox(height: 8),
+            Text(
+              c.lastAiOrderSummary!,
+              style: tt.bodySmall?.copyWith(
+                color: cs.onSurfaceVariant,
+                height: 1.35,
+              ),
+            ),
+          ],
+          const SizedBox(height: 10),
+          Wrap(
+            spacing: 6,
+            runSpacing: 6,
+            children: run.needs.map((n) {
+              return Container(
+                padding:
+                    const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
+                decoration: BoxDecoration(
+                  color: cs.surfaceContainerHighest.withValues(alpha: 0.55),
+                  borderRadius: BorderRadius.circular(50),
+                ),
+                child: Text(
+                  '${n.name}: ${formatKg(n.quantityKg)}',
+                  style: tt.labelSmall?.copyWith(fontWeight: FontWeight.w700),
+                ),
+              );
+            }).toList(),
+          ),
+        ],
+      ),
+    );
+  }
+
   Widget _buildGate1Card(
     BuildContext context,
     JinawiController c,
@@ -426,7 +597,9 @@ class _AgentWorkflowScreenState extends State<AgentWorkflowScreen> {
             trailing: _PillBadge(
               text: run.gate1Approved
                   ? 'G1 Disetujui'
-                  : 'Mode: ${c.profile.whatsappMode.code}',
+                  : (c.profile.whatsappMode == WhatsAppMode.telegram
+                      ? 'Telegram Live'
+                      : 'Mode: ${c.profile.whatsappMode.code}'),
               bg: run.gate1Approved
                   ? cs.primaryContainer
                   : cs.secondaryContainer,
@@ -1098,6 +1271,11 @@ class _AgentWorkflowScreenState extends State<AgentWorkflowScreen> {
                       IconButton(
                         onPressed: () {
                           final msg = c.buildQuoteMessageFor(item);
+                          if (c.profile.whatsappMode == WhatsAppMode.telegram ||
+                              TelegramChannelAdapter.isConfigured()) {
+                            c.sendCustomTelegramMessage(msg);
+                            return;
+                          }
                           final store = run.quotes
                               .where((q) => q.store.id == item.storeId)
                               .firstOrNull

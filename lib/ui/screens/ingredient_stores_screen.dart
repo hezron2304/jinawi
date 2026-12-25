@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:url_launcher/url_launcher.dart';
 import '../../data/mock_store_simulator.dart';
+import '../../data/telegram_channel_adapter.dart';
 import '../../domain/models.dart';
 import '../components/formatters.dart';
 import '../components/image_mappers.dart';
@@ -714,15 +715,41 @@ class _IngredientStoresScreenState extends State<IngredientStoresScreen> {
                                 child: InkWell(
                                   customBorder: const CircleBorder(),
                                   onTap: offer.inStock
-                                      ? () {
+                                      ? () async {
                                           final msg =
                                               'Halo ${offer.store.name}, saya mau tanya stok ${widget.item.name} harga ${formatRupiah(offer.price)}/${widget.item.unit} untuk besok pagi.';
+                                          if (TelegramChannelAdapter
+                                              .isConfigured()) {
+                                            final messenger =
+                                                ScaffoldMessenger.of(context);
+                                            messenger.showSnackBar(
+                                              const SnackBar(
+                                                content: Text(
+                                                  'Mengirim pertanyaan ke Telegram...',
+                                                ),
+                                                duration: Duration(seconds: 2),
+                                              ),
+                                            );
+                                            final res =
+                                                await TelegramChannelAdapter
+                                                    .sendMessage(text: msg);
+                                            final info = switch (res) {
+                                              SentTelegram(:final note) => note,
+                                              FallbackToSim(:final reason) =>
+                                                reason,
+                                            };
+                                            messenger.showSnackBar(
+                                              SnackBar(content: Text(info)),
+                                            );
+                                            return;
+                                          }
                                           final uri = Uri.parse(
                                             'https://wa.me/${offer.store.phoneWa}?text=${Uri.encodeComponent(msg)}',
                                           );
                                           launchUrl(
                                             uri,
-                                            mode: LaunchMode.externalApplication,
+                                            mode:
+                                                LaunchMode.externalApplication,
                                           );
                                         }
                                       : null,

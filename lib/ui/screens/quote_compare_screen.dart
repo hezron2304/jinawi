@@ -2,6 +2,7 @@ import 'dart:math' as math;
 import 'package:flutter/material.dart';
 import 'package:url_launcher/url_launcher.dart';
 import '../../data/mock_store_simulator.dart';
+import '../../data/telegram_channel_adapter.dart';
 import '../../domain/models.dart';
 import '../components/formatters.dart';
 import '../components/jinawi_header.dart';
@@ -590,19 +591,45 @@ class _QuoteCompareScreenState extends State<QuoteCompareScreen> {
                                 IconButton(
                                   onPressed: s.hasShortStock
                                       ? null
-                                      : () {
+                                      : () async {
                                           final summary = s.lines
                                               .map((l) =>
                                                   '${l.ingredientName} ${formatKg(l.quantityKg)}')
                                               .join(', ');
                                           final msg =
                                               'Halo, saya mau pesan kebutuhan $_portions ${activeRecipe.menuName}: $summary untuk besok pagi.';
+                                          if (TelegramChannelAdapter
+                                              .isConfigured()) {
+                                            final messenger =
+                                                ScaffoldMessenger.of(context);
+                                            messenger.showSnackBar(
+                                              const SnackBar(
+                                                content: Text(
+                                                  'Mengirim pertanyaan paket ke Telegram...',
+                                                ),
+                                                duration: Duration(seconds: 2),
+                                              ),
+                                            );
+                                            final res =
+                                                await TelegramChannelAdapter
+                                                    .sendMessage(text: msg);
+                                            final info = switch (res) {
+                                              SentTelegram(:final note) => note,
+                                              FallbackToSim(:final reason) =>
+                                                reason,
+                                            };
+                                            messenger.showSnackBar(
+                                              SnackBar(content: Text(info)),
+                                            );
+                                            return;
+                                          }
                                           final uri = Uri.parse(
                                             'https://wa.me/${s.primaryPhoneWa}?text=${Uri.encodeComponent(msg)}',
                                           );
                                           launchUrl(
                                             uri,
-                                            mode: LaunchMode.externalApplication,
+                                            mode:
+                                                LaunchMode.externalApplication,
                                           );
                                         },
                                   icon: Icon(Icons.chat_rounded,

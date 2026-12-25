@@ -160,6 +160,8 @@ class JinawiController extends ChangeNotifier {
   String orderPromptText = '';
   ScenarioType selectedScenario = ScenarioType.aNormal;
   ProcurementRun? activeRun;
+  bool hasUserRunAgent = false;
+  String? lastAiOrderSummary;
   bool isAgentRunning = false;
   String? agentError;
   List<AgentTraceStep> traceSteps = [];
@@ -474,6 +476,7 @@ class JinawiController extends ChangeNotifier {
 
   void selectScenario(ScenarioType scenario) {
     selectedScenario = scenario;
+    hasUserRunAgent = true;
     final text = activeRun?.rawOrderText ??
         'Besok 150 nasi kotak, menu ayam goreng, antar sebelum jam 06.00.';
     _executeDeterministicRun(
@@ -625,7 +628,11 @@ class JinawiController extends ChangeNotifier {
       preserveNotice: true,
       aiParserNote: aiNote,
     );
+    hasUserRunAgent = true;
+    lastAiOrderSummary = aiNote;
     isAgentRunning = false;
+    snackbarMessage =
+        'Analisis selesai! Tinjau hasil AI & setujui Gerbang 1 untuk menghubungi toko.';
     notifyListeners();
   }
 
@@ -1911,6 +1918,8 @@ class JinawiController extends ChangeNotifier {
     stopTelegramPolling();
     _liveQuotesByKey.clear();
     liveReplyCount = 0;
+    hasUserRunAgent = false;
+    lastAiOrderSummary = null;
     policy.resetIdempotency();
     shoppingListText = null;
     selectedScenario = ScenarioType.aNormal;
@@ -2269,6 +2278,9 @@ class JinawiController extends ChangeNotifier {
     final prompt = 'Besok $portions ${recipe.menuName}, antar sebelum jam 06.00.';
     orderPromptText = prompt;
     shoppingListText = null;
+    hasUserRunAgent = true;
+    lastAiOrderSummary =
+        'Resep "${recipe.menuName}" ($portions porsi) siap dihitung & dihubungi ke toko.';
     _executeDeterministicRun(
       rawOrderText: prompt,
       scenario: selectedScenario,
