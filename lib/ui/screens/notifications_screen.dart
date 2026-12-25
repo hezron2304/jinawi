@@ -39,9 +39,9 @@ class NotificationsScreen extends StatelessWidget {
           ),
           Expanded(
             child: ListView.separated(
-              padding: const EdgeInsets.fromLTRB(20, 10, 20, 28),
+              padding: const EdgeInsets.fromLTRB(20, 8, 20, 28),
               itemCount: controller.notifications.length,
-              separatorBuilder: (_, _) => const SizedBox(height: 12),
+              separatorBuilder: (_, _) => const SizedBox(height: 8),
               itemBuilder: (context, index) {
                 final notif = controller.notifications[index];
                 final isMarginAlert = notif.category == 'Margin';
@@ -65,99 +65,97 @@ class NotificationsScreen extends StatelessWidget {
                       ? cs.surface
                       : cs.surface.withValues(alpha: 0.94),
                   shape: RoundedRectangleBorder(
-                    borderRadius: BorderRadius.circular(20),
+                    borderRadius: BorderRadius.circular(18),
                     side: BorderSide(color: borderTint),
                   ),
                   child: InkWell(
-                    borderRadius: BorderRadius.circular(20),
+                    borderRadius: BorderRadius.circular(18),
                     onTap: () {
                       controller.markNotificationRead(notif.id);
                       onOpenNotificationDetail(notif.copyWith(isUnread: false));
                     },
                     child: Padding(
                       padding: const EdgeInsets.symmetric(
-                        horizontal: 16,
-                        vertical: 14,
+                        horizontal: 14,
+                        vertical: 12,
                       ),
-                      child: Column(
+                      child: Row(
                         children: [
-                          Row(
-                            mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                            children: [
-                              Container(
-                                padding: const EdgeInsets.symmetric(
-                                  horizontal: 10,
-                                  vertical: 3,
-                                ),
-                                decoration: BoxDecoration(
-                                  color: iconBg,
-                                  borderRadius: BorderRadius.circular(50),
-                                ),
-                                child: Text(
-                                  notif.category,
-                                  style: tt.labelSmall?.copyWith(
-                                    fontWeight: FontWeight.w700,
-                                    color: iconTint,
-                                  ),
-                                ),
-                              ),
-                              Row(
-                                children: [
-                                  Text(notif.timeAgo, style: tt.labelSmall),
-                                  const SizedBox(width: 6),
-                                  if (notif.isUnread)
-                                    Container(
-                                      width: 8,
-                                      height: 8,
-                                      decoration: BoxDecoration(
-                                        color: iconTint,
-                                        shape: BoxShape.circle,
-                                      ),
-                                    )
-                                  else
-                                    Icon(
-                                      Icons.arrow_forward_rounded,
-                                      size: 13,
-                                      color: cs.onSurfaceVariant
-                                          .withValues(alpha: 0.55),
-                                    ),
-                                ],
-                              ),
-                            ],
+                          Container(
+                            width: 38,
+                            height: 38,
+                            decoration: BoxDecoration(
+                              color: iconBg,
+                              shape: BoxShape.circle,
+                            ),
+                            child: Icon(icon, color: iconTint, size: 19),
                           ),
-                          const SizedBox(height: 10),
-                          Row(
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            children: [
-                              Container(
-                                width: 44,
-                                height: 44,
-                                decoration: BoxDecoration(
-                                  color: iconBg,
-                                  shape: BoxShape.circle,
+                          const SizedBox(width: 12),
+                          Expanded(
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                Text(
+                                  notif.title,
+                                  style: tt.titleSmall?.copyWith(
+                                    fontWeight: notif.isUnread
+                                        ? FontWeight.w700
+                                        : FontWeight.w600,
+                                  ),
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
                                 ),
-                                child: Icon(icon, color: iconTint, size: 22),
-                              ),
-                              const SizedBox(width: 12),
-                              Expanded(
-                                child: Column(
-                                  crossAxisAlignment: CrossAxisAlignment.start,
+                                const SizedBox(height: 4),
+                                Row(
                                   children: [
-                                    Text(
-                                      notif.title,
-                                      style: tt.titleSmall?.copyWith(
-                                        fontWeight: notif.isUnread
-                                            ? FontWeight.w700
-                                            : FontWeight.w600,
+                                    Container(
+                                      padding: const EdgeInsets.symmetric(
+                                        horizontal: 7,
+                                        vertical: 2,
+                                      ),
+                                      decoration: BoxDecoration(
+                                        color: iconBg,
+                                        borderRadius: BorderRadius.circular(50),
+                                      ),
+                                      child: Text(
+                                        notif.category,
+                                        style: tt.labelSmall?.copyWith(
+                                          fontSize: 9.5,
+                                          fontWeight: FontWeight.w700,
+                                          color: iconTint,
+                                        ),
                                       ),
                                     ),
-                                    const SizedBox(height: 4),
-                                    Text(notif.subtitle, style: tt.bodySmall),
+                                    const SizedBox(width: 6),
+                                    Flexible(
+                                      child: Text(
+                                        notif.timeAgo,
+                                        style: tt.labelSmall,
+                                        maxLines: 1,
+                                        overflow: TextOverflow.ellipsis,
+                                      ),
+                                    ),
                                   ],
                                 ),
-                              ),
-                            ],
+                              ],
+                            ),
                           ),
+                          const SizedBox(width: 8),
+                          if (notif.isUnread)
+                            Container(
+                              width: 8,
+                              height: 8,
+                              decoration: BoxDecoration(
+                                color: iconTint,
+                                shape: BoxShape.circle,
+                              ),
+                            )
+                          else
+                            Icon(
+                              Icons.chevron_right_rounded,
+                              size: 18,
+                              color: cs.onSurfaceVariant.withValues(alpha: 0.65),
+                            ),
                         ],
                       ),
                     ),

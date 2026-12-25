@@ -41,12 +41,23 @@ class JinawiApp extends StatefulWidget {
 class _JinawiAppState extends State<JinawiApp> {
   final GlobalKey<ScaffoldMessengerState> _messengerKey =
       GlobalKey<ScaffoldMessengerState>();
+  final List<String> _tabHistory = ['/home'];
   late final GoRouter _router;
 
   @override
   void initState() {
     super.initState();
     _router = _buildRouter();
+  }
+
+  void _navigateToTab(BuildContext context, String route) {
+    if (_tabHistory.isEmpty || _tabHistory.last != route) {
+      _tabHistory.add(route);
+      if (_tabHistory.length > 25) {
+        _tabHistory.removeAt(0);
+      }
+    }
+    context.go(route);
   }
 
   GoRouter _buildRouter() {
@@ -56,12 +67,27 @@ class _JinawiAppState extends State<JinawiApp> {
         ShellRoute(
           builder: (context, state, child) {
             final currentRoute = state.matchedLocation;
-            return Scaffold(
-              extendBody: true,
-              body: child,
-              bottomNavigationBar: JinawiBottomNav(
-                currentRoute: currentRoute,
-                onTabSelected: (tab) => context.go(tab.route),
+            if (_tabHistory.isEmpty) {
+              _tabHistory.add(currentRoute);
+            }
+            return PopScope(
+              canPop: _tabHistory.length <= 1,
+              onPopInvokedWithResult: (didPop, _) {
+                if (didPop) return;
+                if (_tabHistory.length > 1) {
+                  setState(() {
+                    _tabHistory.removeLast();
+                  });
+                  context.go(_tabHistory.last);
+                }
+              },
+              child: Scaffold(
+                extendBody: true,
+                body: child,
+                bottomNavigationBar: JinawiBottomNav(
+                  currentRoute: currentRoute,
+                  onTabSelected: (tab) => _navigateToTab(context, tab.route),
+                ),
               ),
             );
           },
@@ -77,7 +103,8 @@ class _JinawiAppState extends State<JinawiApp> {
                   onOpenMenuRecipes: () => context.push('/menu_recipes'),
                   onOpenRecipeDetail: (r) =>
                       context.push('/recipe_detail/${r.id}'),
-                  onOpenProcurement: () => context.go('/procurement'),
+                  onOpenProcurement: () =>
+                      _navigateToTab(context, '/procurement'),
                   onOpenNotifications: () => context.push('/notifications'),
                 );
               },
@@ -132,7 +159,7 @@ class _JinawiAppState extends State<JinawiApp> {
                   controller: c,
                   onOpenNotifications: () => context.push('/notifications'),
                   onOpenAgentWorkflow: () => context.push('/agent_workflow'),
-                  onOpenHistory: () => context.go('/history'),
+                  onOpenHistory: () => _navigateToTab(context, '/history'),
                 );
               },
             ),
@@ -269,7 +296,7 @@ class _JinawiAppState extends State<JinawiApp> {
               onOpenIngredientStores: (key) =>
                   context.push('/ingredient_stores/$key'),
               onOpenAgentWorkflow: () => context.push('/agent_workflow'),
-              onOpenHistory: () => context.go('/history'),
+              onOpenHistory: () => _navigateToTab(context, '/history'),
             );
           },
         ),

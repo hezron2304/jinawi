@@ -242,77 +242,115 @@ class _IngredientStoresScreenState extends State<IngredientStoresScreen> {
                       ],
                     ),
                     const SizedBox(height: 10),
-                    // Compact Sort + Checkbox Filter Dropdown Row
+                    // Compact Shopee-style Sort (↑↓) + Checkbox Filter Dropdown Row
                     Row(
                       children: [
-                        // Sort dropdown
-                        Expanded(
-                          child: PopupMenuButton<_StoreSortMode>(
-                            initialValue: _sortMode,
-                            onSelected: (mode) =>
-                                setState(() => _sortMode = mode),
-                            shape: RoundedRectangleBorder(
-                              borderRadius: BorderRadius.circular(16),
-                            ),
-                            itemBuilder: (_) => _StoreSortMode.values
-                                .map(
-                                  (mode) => CheckedPopupMenuItem<_StoreSortMode>(
-                                    value: mode,
-                                    checked: _sortMode == mode,
-                                    child: Text(mode.label),
-                                  ),
-                                )
-                                .toList(),
-                            child: Container(
-                              padding: const EdgeInsets.symmetric(
-                                horizontal: 12,
-                                vertical: 10,
-                              ),
-                              decoration: BoxDecoration(
-                                color: cs.surface,
-                                borderRadius: BorderRadius.circular(14),
-                                border: Border.all(
-                                  color: cs.outline.withValues(alpha: 0.9),
-                                ),
-                              ),
+                        // Shopee-style ↑↓ icon-only Sort dropdown with visible checkmarks
+                        PopupMenuButton<_StoreSortMode>(
+                          tooltip: 'Urutkan (${_sortMode.label})',
+                          onSelected: (mode) =>
+                              setState(() => _sortMode = mode),
+                          shape: RoundedRectangleBorder(
+                            borderRadius: BorderRadius.circular(16),
+                          ),
+                          itemBuilder: (_) => _StoreSortMode.values.map((mode) {
+                            final selected = _sortMode == mode;
+                            return PopupMenuItem<_StoreSortMode>(
+                              value: mode,
                               child: Row(
-                                mainAxisAlignment:
-                                    MainAxisAlignment.spaceBetween,
                                 children: [
-                                  Row(
-                                    children: [
-                                      Icon(Icons.sort_rounded,
-                                          size: 17, color: cs.primary),
-                                      const SizedBox(width: 6),
-                                      Text(
-                                        _sortMode.label,
-                                        style: tt.labelLarge?.copyWith(
-                                          fontWeight: FontWeight.w700,
-                                        ),
-                                      ),
-                                    ],
+                                  Icon(
+                                    selected
+                                        ? Icons.check_box_rounded
+                                        : Icons.check_box_outline_blank_rounded,
+                                    size: 20,
+                                    color: selected
+                                        ? cs.primary
+                                        : cs.onSurfaceVariant,
                                   ),
-                                  Icon(Icons.keyboard_arrow_down_rounded,
-                                      size: 18, color: cs.onSurfaceVariant),
+                                  const SizedBox(width: 10),
+                                  Text(
+                                    mode.label,
+                                    style: TextStyle(
+                                      fontWeight: selected
+                                          ? FontWeight.w700
+                                          : FontWeight.w500,
+                                      color: selected
+                                          ? cs.primary
+                                          : cs.onSurface,
+                                    ),
+                                  ),
                                 ],
                               ),
+                            );
+                          }).toList(),
+                          child: Container(
+                            width: 44,
+                            height: 42,
+                            decoration: BoxDecoration(
+                              color: cs.surface,
+                              borderRadius: BorderRadius.circular(14),
+                              border: Border.all(
+                                color: cs.outline.withValues(alpha: 0.9),
+                              ),
+                            ),
+                            child: Icon(
+                              Icons.swap_vert_rounded,
+                              size: 22,
+                              color: cs.primary,
                             ),
                           ),
                         ),
                         const SizedBox(width: 10),
-                        // Multi-select Checkbox Filter Dropdown
+                        // Multi-select Checkbox Filter Dropdown with visible checkboxes
                         Expanded(
                           child: Builder(
                             builder: (ctx) {
+                              final budgetActive = _showBudgetLimit ||
+                                  maxUnitPrice != null ||
+                                  maxShippingFee != null;
                               final activeFilterCount =
                                   (_onlyFreeShipping ? 1 : 0) +
                                       (_onlyOnTime ? 1 : 0) +
                                       (_onlyInStock ? 1 : 0) +
-                                      ((_showBudgetLimit ||
-                                              maxUnitPrice != null ||
-                                              maxShippingFee != null)
-                                          ? 1
-                                          : 0);
+                                      (budgetActive ? 1 : 0);
+
+                              PopupMenuItem<String> checkItem(
+                                String val,
+                                String label,
+                                bool checked,
+                              ) {
+                                return PopupMenuItem<String>(
+                                  value: val,
+                                  child: Row(
+                                    children: [
+                                      Icon(
+                                        checked
+                                            ? Icons.check_box_rounded
+                                            : Icons
+                                                .check_box_outline_blank_rounded,
+                                        size: 20,
+                                        color: checked
+                                            ? cs.primary
+                                            : cs.onSurfaceVariant,
+                                      ),
+                                      const SizedBox(width: 10),
+                                      Text(
+                                        label,
+                                        style: TextStyle(
+                                          fontWeight: checked
+                                              ? FontWeight.w700
+                                              : FontWeight.w500,
+                                          color: checked
+                                              ? cs.primary
+                                              : cs.onSurface,
+                                        ),
+                                      ),
+                                    ],
+                                  ),
+                                );
+                              }
+
                               return PopupMenuButton<String>(
                                 shape: RoundedRectangleBorder(
                                   borderRadius: BorderRadius.circular(16),
@@ -344,38 +382,25 @@ class _IngredientStoresScreenState extends State<IngredientStoresScreen> {
                                   });
                                 },
                                 itemBuilder: (_) => [
-                                  CheckedPopupMenuItem<String>(
-                                    value: 'free_ship',
-                                    checked: _onlyFreeShipping,
-                                    child: const Text('Gratis Ongkir'),
+                                  checkItem('free_ship', 'Gratis Ongkir',
+                                      _onlyFreeShipping),
+                                  checkItem(
+                                    'on_time',
+                                    'Sebelum ${formatHour(widget.deadlineHour)}',
+                                    _onlyOnTime,
                                   ),
-                                  CheckedPopupMenuItem<String>(
-                                    value: 'on_time',
-                                    checked: _onlyOnTime,
-                                    child: Text(
-                                      'Sebelum ${formatHour(widget.deadlineHour)}',
-                                    ),
-                                  ),
-                                  CheckedPopupMenuItem<String>(
-                                    value: 'in_stock',
-                                    checked: _onlyInStock,
-                                    child: const Text('Stok Ready'),
-                                  ),
-                                  CheckedPopupMenuItem<String>(
-                                    value: 'budget',
-                                    checked: _showBudgetLimit ||
-                                        maxUnitPrice != null ||
-                                        maxShippingFee != null,
-                                    child: const Text('Batas Rupiah'),
-                                  ),
+                                  checkItem(
+                                      'in_stock', 'Stok Ready', _onlyInStock),
+                                  checkItem(
+                                      'budget', 'Batas Rupiah', budgetActive),
                                   if (activeFilterCount > 0) ...[
                                     const PopupMenuDivider(),
                                     const PopupMenuItem<String>(
                                       value: 'reset',
                                       child: Row(
                                         children: [
-                                          Icon(Icons.refresh_rounded, size: 16),
-                                          SizedBox(width: 8),
+                                          Icon(Icons.refresh_rounded, size: 18),
+                                          SizedBox(width: 10),
                                           Text('Reset Semua Filter'),
                                         ],
                                       ),
@@ -383,9 +408,9 @@ class _IngredientStoresScreenState extends State<IngredientStoresScreen> {
                                   ],
                                 ],
                                 child: Container(
+                                  height: 42,
                                   padding: const EdgeInsets.symmetric(
                                     horizontal: 12,
-                                    vertical: 10,
                                   ),
                                   decoration: BoxDecoration(
                                     color: activeFilterCount > 0
@@ -405,8 +430,8 @@ class _IngredientStoresScreenState extends State<IngredientStoresScreen> {
                                     children: [
                                       Row(
                                         children: [
-                                          Icon(Icons.tune_rounded,
-                                              size: 17, color: cs.primary),
+                                          Icon(Icons.filter_alt_outlined,
+                                              size: 18, color: cs.primary),
                                           const SizedBox(width: 6),
                                           Text(
                                             activeFilterCount > 0

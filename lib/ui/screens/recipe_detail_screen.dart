@@ -252,8 +252,8 @@ class _RecipeDetailScreenState extends State<RecipeDetailScreen> {
                             mainAxisSize: MainAxisSize.min,
                             children: [
                               SizedBox(
-                                width: 38,
-                                height: 38,
+                                width: 30,
+                                height: 30,
                                 child: Material(
                                   color: cs.surface,
                                   shape: CircleBorder(
@@ -261,7 +261,7 @@ class _RecipeDetailScreenState extends State<RecipeDetailScreen> {
                                   ),
                                   child: IconButton(
                                     padding: EdgeInsets.zero,
-                                    iconSize: 20,
+                                    iconSize: 16,
                                     onPressed: () => setState(() {
                                       _portions =
                                           (_portions - 25).clamp(25, 1000);
@@ -272,24 +272,25 @@ class _RecipeDetailScreenState extends State<RecipeDetailScreen> {
                               ),
                               Padding(
                                 padding:
-                                    const EdgeInsets.symmetric(horizontal: 10),
+                                    const EdgeInsets.symmetric(horizontal: 8),
                                 child: Text(
                                   '$_portions',
-                                  style: tt.titleLarge?.copyWith(
+                                  style: tt.titleMedium?.copyWith(
+                                    fontSize: 16,
                                     fontWeight: FontWeight.w800,
                                     color: cs.primary,
                                   ),
                                 ),
                               ),
                               SizedBox(
-                                width: 38,
-                                height: 38,
+                                width: 30,
+                                height: 30,
                                 child: Material(
                                   color: cs.primary,
                                   shape: const CircleBorder(),
                                   child: IconButton(
                                     padding: EdgeInsets.zero,
-                                    iconSize: 20,
+                                    iconSize: 16,
                                     onPressed: () => setState(() {
                                       _portions =
                                           (_portions + 25).clamp(25, 1000);

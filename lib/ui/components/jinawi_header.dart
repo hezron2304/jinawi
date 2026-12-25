@@ -8,14 +8,11 @@ class JinawiBrandMark extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return ClipRRect(
-      borderRadius: BorderRadius.circular(size * 0.28),
-      child: Image.asset(
-        JinawiAssets.logo,
-        width: size,
-        height: size,
-        fit: BoxFit.cover,
-      ),
+    return Image.asset(
+      JinawiAssets.logo,
+      width: size,
+      height: size,
+      fit: BoxFit.contain,
     );
   }
 }

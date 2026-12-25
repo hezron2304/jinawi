@@ -71,7 +71,7 @@ class HistoryScreen extends StatelessWidget {
               isTopLevelTab ? 132 : 36,
             ),
             itemCount: controller.orderHistory.length,
-            separatorBuilder: (_, _) => const SizedBox(height: 14),
+            separatorBuilder: (_, _) => const SizedBox(height: 8),
             itemBuilder: (context, index) {
               final order = controller.orderHistory[index];
               return _OrderHistoryCard(
@@ -155,9 +155,13 @@ class _OrderHistoryCard extends StatelessWidget {
                     const SizedBox(height: 4),
                     Row(
                       children: [
-                        Text(
-                          order.dateLabel,
-                          style: tt.labelSmall,
+                        Flexible(
+                          child: Text(
+                            order.dateLabel,
+                            style: tt.labelSmall,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                          ),
                         ),
                         const SizedBox(width: 6),
                         Container(
@@ -176,6 +180,7 @@ class _OrderHistoryCard extends StatelessWidget {
                               fontWeight: FontWeight.w700,
                               color: fg,
                             ),
+                            maxLines: 1,
                           ),
                         ),
                       ],
