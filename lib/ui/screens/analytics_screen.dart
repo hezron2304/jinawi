@@ -417,10 +417,18 @@ class _AnalyticsScreenState extends State<AnalyticsScreen> {
                           mainAxisAlignment: MainAxisAlignment.spaceBetween,
                           crossAxisAlignment: CrossAxisAlignment.end,
                           children: [
-                            Text('${maxChartVal.toInt()} jt',
-                                style: tt.labelSmall?.copyWith(fontSize: 9.5)),
-                            Text('${(maxChartVal / 2).toInt()} jt',
-                                style: tt.labelSmall?.copyWith(fontSize: 9.5)),
+                            Text(
+                              maxChartVal >= 5
+                                  ? '${maxChartVal.toInt()} jt'
+                                  : '${maxChartVal.toStringAsFixed(1).replaceAll('.', ',')} jt',
+                              style: tt.labelSmall?.copyWith(fontSize: 9.5),
+                            ),
+                            Text(
+                              maxChartVal >= 5
+                                  ? '${(maxChartVal / 2).toInt()} jt'
+                                  : '${(maxChartVal / 2).toStringAsFixed(1).replaceAll('.', ',')} jt',
+                              style: tt.labelSmall?.copyWith(fontSize: 9.5),
+                            ),
                             Text('0',
                                 style: tt.labelSmall?.copyWith(fontSize: 9.5)),
                           ],

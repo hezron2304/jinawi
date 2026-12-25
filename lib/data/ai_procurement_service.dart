@@ -1,5 +1,6 @@
 import 'dart:convert';
 import 'package:http/http.dart' as http;
+import 'local_secrets.dart';
 
 class ParsedOrderAi {
   final String menuKeyword;
@@ -106,8 +107,7 @@ class AiError<T> extends AiResult<T> {
 /// Reads GEMINI_API_KEY only from --dart-define (never hardcoded in source).
 /// When unset or offline, returns AiError so the app seamlessly uses the deterministic engine.
 class AiProcurementService {
-  static const String _apiKey =
-      String.fromEnvironment('GEMINI_API_KEY', defaultValue: '');
+  static String get _apiKey => LocalSecrets.geminiApiKey;
   static const String _modelName = 'gemini-3.5-flash-lite';
 
   Future<AiResult<String>> _callGemini({

@@ -1,5 +1,6 @@
 import 'dart:convert';
 import 'package:http/http.dart' as http;
+import 'local_secrets.dart';
 
 sealed class ChannelSendResult {
   const ChannelSendResult();
@@ -38,23 +39,19 @@ class TelegramIncomingMessage {
 class TelegramChannelAdapter {
   TelegramChannelAdapter._();
 
-  static const String _envToken =
-      String.fromEnvironment('TELEGRAM_BOT_TOKEN', defaultValue: '');
-  static const String _envChatId =
-      String.fromEnvironment('TELEGRAM_CHAT_ID', defaultValue: '');
   static const String _placeholder = 'TELEGRAM_BOT_TOKEN_DEFAULT_VALUE';
   static final RegExp _validChatIdRegex = RegExp(r'^-?\d{5,20}$');
 
   static String? _cachedAutoChatId;
 
   static String _normalizedToken() {
-    final raw = _envToken.trim().replaceAll('"', '');
+    final raw = LocalSecrets.telegramBotToken.trim().replaceAll('"', '');
     return (raw.isEmpty || raw == _placeholder) ? '' : raw;
   }
 
   static String get defaultChatId =>
-      _envChatId.trim().replaceAll('"', '').isNotEmpty
-          ? _envChatId.trim().replaceAll('"', '')
+      LocalSecrets.telegramChatId.trim().replaceAll('"', '').isNotEmpty
+          ? LocalSecrets.telegramChatId.trim().replaceAll('"', '')
           : (_cachedAutoChatId ?? '');
 
   static bool isConfigured() => _normalizedToken().isNotEmpty;

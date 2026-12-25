@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
 import 'package:provider/provider.dart';
+import 'data/local_secrets.dart';
 import 'data/mock_store_simulator.dart';
 import 'domain/models.dart';
 import 'ui/components/jinawi_bottom_nav.dart';
@@ -21,8 +22,9 @@ import 'ui/screens/recipe_detail_screen.dart';
 import 'ui/screens/settings_screen.dart';
 import 'ui/theme/jinawi_theme.dart';
 
-void main() {
+Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
+  await LocalSecrets.load();
   runApp(
     ChangeNotifierProvider(
       create: (_) => JinawiController(),

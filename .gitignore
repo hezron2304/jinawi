@@ -36,6 +36,7 @@ local.properties
 debug.keystore
 .env
 .dart_defines.json
+assets/config/local_secrets.json
 .android-preview/
 
 # Symbolication related
