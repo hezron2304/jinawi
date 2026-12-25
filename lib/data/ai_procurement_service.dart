@@ -328,43 +328,60 @@ class AiProcurementService {
   }
 
   Future<AiResult<DraftRecipeAi>> draftRecipe(String menuPrompt) async {
-    final res = await _callGemini(
+    AiResult<String> res = await _callGemini(
       systemInstruction:
-          'Susun draf resep awal warung makan Indonesia per 1 porsi dalam JSON: menuName (string), fixedCostPerPortion (int), note (string), ingredients (array of {name, category (SAYUR|DAGING|TELUR|BERAS|MINYAK|LAINNYA), gramsPerPortion}).',
+          'Susun draf resep awal warung makan/minuman Indonesia per 1 porsi dalam 1 objek JSON murni: '
+          '{ "menuName": string, "fixedCostPerPortion": int, "note": string, '
+          '"ingredients": [{"name": string, "category": "SAYUR"|"DAGING"|"TELUR"|"BERAS"|"MINYAK"|"LAINNYA", "gramsPerPortion": number}] }. '
+          'Sertakan 4 sampai 8 bahan utama yang nyata dan akurat untuk menu tersebut. Jawab HANYA JSON murni.',
       userPrompt: 'Susun draf resep awal per 1 porsi untuk menu: "$menuPrompt"',
       expectJson: true,
     );
+
+    // Retry once cleanly on transient HTTP/rate-limit error
+    if (res is AiError<String>) {
+      await Future<void>.delayed(const Duration(milliseconds: 1200));
+      res = await _callGemini(
+        systemInstruction:
+            'Susun draf resep awal warung makan/minuman Indonesia per 1 porsi dalam 1 objek JSON murni: '
+            '{ "menuName": string, "fixedCostPerPortion": int, "note": string, '
+            '"ingredients": [{"name": string, "category": "SAYUR"|"DAGING"|"TELUR"|"BERAS"|"MINYAK"|"LAINNYA", "gramsPerPortion": number}] }. '
+            'Sertakan 4 sampai 8 bahan utama yang nyata. Jawab HANYA JSON murni.',
+        userPrompt: 'Susun draf resep awal per 1 porsi untuk menu: "$menuPrompt"',
+        expectJson: true,
+      );
+    }
+
     switch (res) {
       case AiError<String>(:final message):
         return AiError(message);
       case AiSuccess<String>(:final data, :final modelUsed):
-        try {
-          final json = jsonDecode(data) as Map<String, dynamic>;
-          final arr = json['ingredients'] as List<dynamic>? ?? const [];
-          final ingredients = arr.whereType<Map<String, dynamic>>().map((o) {
-            return DraftRecipeIngredientAi(
-              name: (o['name'] as String? ?? '').trim(),
-              category: o['category'] as String? ?? 'LAINNYA',
-              gramsPerPortion:
-                  ((o['gramsPerPortion'] as num?)?.toDouble() ?? 20.0)
-                      .clamp(1.0, 1500.0),
-            );
-          }).where((e) => e.name.isNotEmpty).toList();
-          return AiSuccess(
-            DraftRecipeAi(
-              menuName: (json['menuName'] as String? ?? menuPrompt).trim(),
-              fixedCostPerPortion:
-                  ((json['fixedCostPerPortion'] as num?)?.toInt() ?? 1500)
-                      .clamp(0, 50000),
-              ingredients: ingredients,
-              note: json['note'] as String? ??
-                  'Perkiraan awal AI — sesuaikan takaran dengan racikan Anda.',
-            ),
-            modelUsed: modelUsed,
-          );
-        } catch (_) {
+        final json = _extractJsonMap(data);
+        if (json == null) {
           return const AiError('Format JSON draf resep AI tidak valid.');
         }
+        final arr = json['ingredients'] as List<dynamic>? ?? const [];
+        final ingredients = arr.whereType<Map<String, dynamic>>().map((o) {
+          return DraftRecipeIngredientAi(
+            name: (o['name'] as String? ?? '').trim(),
+            category: o['category'] as String? ?? 'LAINNYA',
+            gramsPerPortion:
+                ((o['gramsPerPortion'] as num?)?.toDouble() ?? 20.0)
+                    .clamp(1.0, 1500.0),
+          );
+        }).where((e) => e.name.isNotEmpty).toList();
+        return AiSuccess(
+          DraftRecipeAi(
+            menuName: (json['menuName'] as String? ?? menuPrompt).trim(),
+            fixedCostPerPortion:
+                ((json['fixedCostPerPortion'] as num?)?.toInt() ?? 1500)
+                    .clamp(0, 50000),
+            ingredients: ingredients,
+            note: json['note'] as String? ??
+                'Perkiraan awal AI — sesuaikan takaran dengan racikan Anda.',
+          ),
+          modelUsed: modelUsed,
+        );
     }
   }
 

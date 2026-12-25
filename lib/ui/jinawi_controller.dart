@@ -722,29 +722,15 @@ class JinawiController extends ChangeNotifier {
     int parsedPortions = _extractPortionsOrDefault(query, 20);
     double parsedDeadline = 6.0;
 
-    final aiParsed = await _aiService.parseOrder(query);
-    switch (aiParsed) {
-      case AiSuccess<ParsedOrderAi>(:final data, :final modelUsed):
-        if (data.menuKeyword.trim().isNotEmpty) {
-          menuKeyword = data.menuKeyword.trim();
-        }
-        // Respect explicit number typed by user if present
-        parsedPortions = _extractPortionsOrDefault(query, data.portions);
-        parsedDeadline = data.deadlineHour;
-        aiNote =
-            'Gemini ($modelUsed): ${data.note.trim().isEmpty ? '$parsedPortions porsi $menuKeyword' : data.note}';
-        break;
-      case AiError<ParsedOrderAi>(:final message):
-        aiNote = '$message • memakai parser lokal.';
-        break;
-    }
-
-    // 1. Try strict match against saved recipes
+    // 1. Try strict match against saved recipes first (0ms, no redundant API call!)
     Recipe? resolvedRecipe =
         _findStrictRecipeMatch(query) ?? _findStrictRecipeMatch(menuKeyword);
 
-    // 2. If not in saved recipes (e.g. "jus mangga", "20 nasi uduk"), draft dynamically with Gemini!
-    if (resolvedRecipe == null) {
+    if (resolvedRecipe != null) {
+      aiNote =
+          'Resep tersimpan "${resolvedRecipe.menuName}" ($parsedPortions porsi) dimuat otomatis.';
+    } else {
+      // 2. Menu not in saved recipes (e.g. "30 Taucho Cumi", "Jus Mangga") -> 1 clean Gemini draftRecipe call!
       final drafted = await _aiService.draftRecipe(menuKeyword);
       switch (drafted) {
         case AiSuccess<DraftRecipeAi>(:final data, :final modelUsed):
@@ -772,9 +758,9 @@ class JinawiController extends ChangeNotifier {
                   ],
           );
           aiNote =
-              'Menu baru "${resolvedRecipe.menuName}" disusun otomatis oleh Gemini ($modelUsed). Periksa & sesuaikan bahan di bawah!';
+              'Menu "${resolvedRecipe.menuName}" disusun otomatis oleh Gemini ($modelUsed).';
           break;
-        case AiError<DraftRecipeAi>():
+        case AiError<DraftRecipeAi>(:final message):
           resolvedRecipe = Recipe(
             id: _nextId('dyn_recipe'),
             menuName: menuKeyword,
@@ -788,8 +774,8 @@ class JinawiController extends ChangeNotifier {
               ),
             ],
           );
-          aiNote =
-              'Menu "$menuKeyword" belum ada di resep tersimpan. Sesuaikan daftar bahan di bawah sebelum ke toko.';
+          aiNote = 'Gagal memuat resep AI ($message). Silakan tambah bahan manual.';
+          snackbarMessage = 'AI gagal menyusun resep ($message). Coba tekan lagi.';
           break;
       }
     }
