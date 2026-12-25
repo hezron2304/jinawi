@@ -847,13 +847,25 @@ class JinawiController extends ChangeNotifier {
     }
 
     // 7. build_basket + purchase format options
+    // When live Telegram quotes exist, prioritize them over simulated fallback stores
+    final effectiveQuotesForBasket = _liveQuotesByKey.isNotEmpty
+        ? [
+            ..._liveQuotesByKey.values,
+            ...quotes.where(
+              (q) =>
+                  q.store.id != 'telegram_live' &&
+                  !_liveQuotesByKey.containsKey(q.ingredientKey),
+            ),
+          ]
+        : quotes;
+
     final effectiveFormatOverrides = formatOverrides ??
         (preserveGate1 && previousRun != null
             ? previousRun.purchaseFormatOverrides
             : const <String, String>{});
     var basketItems = DeterministicEngine.buildOptimalBasket(
       needs: needs,
-      quotes: quotes,
+      quotes: effectiveQuotesForBasket,
       deadlineHour: deadlineHour,
       weights: profile.weights,
     );

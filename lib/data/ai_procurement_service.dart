@@ -173,10 +173,31 @@ class AiProcurementService {
     }
   }
 
+  Map<String, dynamic>? _extractJsonMap(String raw) {
+    final trimmed = raw.trim();
+    try {
+      final decoded = jsonDecode(trimmed);
+      if (decoded is Map<String, dynamic>) return decoded;
+      if (decoded is List && decoded.isNotEmpty && decoded.first is Map<String, dynamic>) {
+        return decoded.first as Map<String, dynamic>;
+      }
+    } catch (_) {}
+    // Strip markdown fences or surrounding prose if present
+    final start = trimmed.indexOf('{');
+    final end = trimmed.lastIndexOf('}');
+    if (start != -1 && end > start) {
+      try {
+        final decoded = jsonDecode(trimmed.substring(start, end + 1));
+        if (decoded is Map<String, dynamic>) return decoded;
+      } catch (_) {}
+    }
+    return null;
+  }
+
   Future<AiResult<ParsedOrderAi>> parseOrder(String rawText) async {
     final res = await _callGemini(
       systemInstruction:
-          'Ekstrak pesanan bahan baku warung makan Indonesia menjadi JSON dengan key: menuKeyword (string), portions (int), deadlineHour (double), note (string).',
+          'Ekstrak pesanan bahan baku warung makan Indonesia menjadi 1 objek JSON dengan key: menuKeyword (string), portions (int), deadlineHour (double), note (string). Jawab HANYA JSON murni.',
       userPrompt: 'Pesanan pemilik: $rawText',
       expectJson: true,
     );
@@ -184,21 +205,20 @@ class AiProcurementService {
       case AiError<String>(:final message):
         return AiError(message);
       case AiSuccess<String>(:final data, :final modelUsed):
-        try {
-          final json = jsonDecode(data) as Map<String, dynamic>;
-          return AiSuccess(
-            ParsedOrderAi(
-              menuKeyword: json['menuKeyword'] as String? ?? 'ayam goreng',
-              portions: ((json['portions'] as num?)?.toInt() ?? 150).clamp(1, 2000),
-              deadlineHour:
-                  ((json['deadlineHour'] as num?)?.toDouble() ?? 6.0).clamp(0.0, 23.9),
-              note: json['note'] as String? ?? '',
-            ),
-            modelUsed: modelUsed,
-          );
-        } catch (_) {
+        final json = _extractJsonMap(data);
+        if (json == null) {
           return const AiError('Format JSON pesanan AI tidak valid.');
         }
+        return AiSuccess(
+          ParsedOrderAi(
+            menuKeyword: json['menuKeyword'] as String? ?? 'ayam goreng',
+            portions: ((json['portions'] as num?)?.toInt() ?? 150).clamp(1, 2000),
+            deadlineHour:
+                ((json['deadlineHour'] as num?)?.toDouble() ?? 6.0).clamp(0.0, 23.9),
+            note: json['note'] as String? ?? '',
+          ),
+          modelUsed: modelUsed,
+        );
     }
   }
 
@@ -254,35 +274,34 @@ class AiProcurementService {
       case AiError<String>(:final message):
         return AiError(message);
       case AiSuccess<String>(:final data, :final modelUsed):
-        try {
-          final json = jsonDecode(data) as Map<String, dynamic>;
-          final rawItems = json['items'] as List<dynamic>? ?? const [];
-          final parsedItems = rawItems
-              .whereType<Map<String, dynamic>>()
-              .map((m) => LiveStoreQuoteItemAi(
-                    ingredientKey: (m['ingredientKey'] as String? ?? '').trim(),
-                    unitPrice: (m['unitPrice'] as num?)?.toInt() ?? 0,
-                    availableKg:
-                        ((m['availableKg'] as num?)?.toDouble() ?? 999.0)
-                            .clamp(0.0, 9999.0),
-                  ))
-              .where((it) => it.ingredientKey.isNotEmpty && it.unitPrice > 0)
-              .toList();
-          return AiSuccess(
-            ParsedLiveStoreReplyAi(
-              items: parsedItems,
-              shippingFee:
-                  ((json['shippingFee'] as num?)?.toInt() ?? 0).clamp(0, 500000),
-              deliveryHour: ((json['deliveryHour'] as num?)?.toDouble() ?? 5.5)
-                  .clamp(0.0, 23.9),
-              securityFlag: json['securityFlag'] as bool? ?? false,
-              summary: json['summary'] as String? ?? '',
-            ),
-            modelUsed: modelUsed,
-          );
-        } catch (_) {
+        final json = _extractJsonMap(data);
+        if (json == null) {
           return const AiError('Format JSON balasan live tidak valid.');
         }
+        final rawItems = json['items'] as List<dynamic>? ?? const [];
+        final parsedItems = rawItems
+            .whereType<Map<String, dynamic>>()
+            .map((m) => LiveStoreQuoteItemAi(
+                  ingredientKey: (m['ingredientKey'] as String? ?? '').trim(),
+                  unitPrice: (m['unitPrice'] as num?)?.toInt() ?? 0,
+                  availableKg:
+                      ((m['availableKg'] as num?)?.toDouble() ?? 999.0)
+                          .clamp(0.0, 9999.0),
+                ))
+            .where((it) => it.ingredientKey.isNotEmpty && it.unitPrice > 0)
+            .toList();
+        return AiSuccess(
+          ParsedLiveStoreReplyAi(
+            items: parsedItems,
+            shippingFee:
+                ((json['shippingFee'] as num?)?.toInt() ?? 0).clamp(0, 500000),
+            deliveryHour: ((json['deliveryHour'] as num?)?.toDouble() ?? 5.5)
+                .clamp(0.0, 23.9),
+            securityFlag: json['securityFlag'] as bool? ?? false,
+            summary: json['summary'] as String? ?? '',
+          ),
+          modelUsed: modelUsed,
+        );
     }
   }
 
