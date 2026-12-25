@@ -29,6 +29,7 @@ class AgentWorkflowScreen extends StatefulWidget {
 class _AgentWorkflowScreenState extends State<AgentWorkflowScreen> {
   late final TextEditingController _promptCtrl;
   late final TextEditingController _waReplyCtrl;
+  late final TextEditingController _liveChatCtrl;
   bool _scenarioExpanded = false;
   bool _waParserExpanded = false;
   bool _traceExpanded = false;
@@ -40,6 +41,7 @@ class _AgentWorkflowScreenState extends State<AgentWorkflowScreen> {
     _promptCtrl = TextEditingController(text: widget.controller.orderPromptText);
     _waReplyCtrl =
         TextEditingController(text: widget.controller.manualReplyState.rawText);
+    _liveChatCtrl = TextEditingController();
   }
 
   @override
@@ -54,6 +56,7 @@ class _AgentWorkflowScreenState extends State<AgentWorkflowScreen> {
   void dispose() {
     _promptCtrl.dispose();
     _waReplyCtrl.dispose();
+    _liveChatCtrl.dispose();
     super.dispose();
   }
 
@@ -218,7 +221,7 @@ class _AgentWorkflowScreenState extends State<AgentWorkflowScreen> {
 
                   if (run.gate1Approved) ...[
                     const SizedBox(height: 14),
-                    _buildChatCard(context, run),
+                    _buildChatCard(context, c, run),
                     const SizedBox(height: 14),
                     _buildPortionCostCard(context, run),
                     const SizedBox(height: 14),
@@ -494,9 +497,14 @@ class _AgentWorkflowScreenState extends State<AgentWorkflowScreen> {
     );
   }
 
-  Widget _buildChatCard(BuildContext context, ProcurementRun run) {
+  Widget _buildChatCard(
+    BuildContext context,
+    JinawiController c,
+    ProcurementRun run,
+  ) {
     final cs = Theme.of(context).colorScheme;
     final tt = Theme.of(context).textTheme;
+    final isTelegramLive = run.activeChannelCode == 'telegram';
     final visible = (_chatExpanded || run.chatTranscript.length <= 4)
         ? run.chatTranscript
         : run.chatTranscript.take(4).toList();
@@ -508,10 +516,11 @@ class _AgentWorkflowScreenState extends State<AgentWorkflowScreen> {
           _StepHeader(
             number: 3,
             title: 'Obrolan & Penawaran',
-            subtitle:
-                'Balasan toko dibaca sebagai DATA pasif • maks 2 putaran tawar',
+            subtitle: isTelegramLive
+                ? 'Telegram 2 arah aktif • balasan toko langsung hitung ulang margin'
+                : 'Balasan toko dibaca sebagai DATA pasif • maks 2 putaran tawar',
             trailing: _PillBadge(
-              text: 'kanal: ${run.activeChannelCode}',
+              text: isTelegramLive ? 'Telegram Live' : 'kanal: ${run.activeChannelCode}',
               bg: cs.primaryContainer,
               fg: cs.primary,
             ),
@@ -525,13 +534,72 @@ class _AgentWorkflowScreenState extends State<AgentWorkflowScreen> {
                 color: cs.secondaryContainer.withValues(alpha: 0.8),
                 borderRadius: BorderRadius.circular(12),
               ),
-              child: Text(
-                run.channelFallbackNotice!,
-                style: tt.labelSmall?.copyWith(
-                  fontWeight: FontWeight.w600,
-                  color: cs.onSecondaryContainer,
-                ),
+              child: Row(
+                children: [
+                  if (c.isPollingTelegram) ...[
+                    SizedBox(
+                      width: 13,
+                      height: 13,
+                      child: CircularProgressIndicator(
+                        strokeWidth: 2,
+                        color: cs.primary,
+                      ),
+                    ),
+                    const SizedBox(width: 8),
+                  ],
+                  Expanded(
+                    child: Text(
+                      run.channelFallbackNotice!,
+                      style: tt.labelSmall?.copyWith(
+                        fontWeight: FontWeight.w600,
+                        color: cs.onSecondaryContainer,
+                      ),
+                    ),
+                  ),
+                ],
               ),
+            ),
+          ],
+          if (isTelegramLive) ...[
+            const SizedBox(height: 10),
+            Row(
+              children: [
+                Expanded(
+                  child: SizedBox(
+                    height: 38,
+                    child: OutlinedButton.icon(
+                      onPressed: c.isCheckingTelegram
+                          ? null
+                          : () => c.pollTelegramRepliesNow(silent: false),
+                      icon: c.isCheckingTelegram
+                          ? const SizedBox(
+                              width: 14,
+                              height: 14,
+                              child: CircularProgressIndicator(strokeWidth: 2),
+                            )
+                          : const Icon(Icons.sync_rounded, size: 16),
+                      label: Text(
+                        c.isCheckingTelegram
+                            ? 'Mengecek...'
+                            : 'Cek Balasan Telegram',
+                        style: tt.labelMedium?.copyWith(
+                          fontWeight: FontWeight.w700,
+                        ),
+                      ),
+                    ),
+                  ),
+                ),
+                if (c.isPollingTelegram) ...[
+                  const SizedBox(width: 8),
+                  SizedBox(
+                    height: 38,
+                    child: TextButton(
+                      onPressed: c.stopTelegramPolling,
+                      child: const Text('Jeda'),
+                    ),
+                  ),
+                ],
+              ],
             ),
           ],
           const SizedBox(height: 10),
@@ -549,6 +617,62 @@ class _AgentWorkflowScreenState extends State<AgentWorkflowScreen> {
                       : 'Lihat semua ${run.chatTranscript.length} pesan',
                 ),
               ),
+            ),
+          ],
+          if (isTelegramLive) ...[
+            const SizedBox(height: 10),
+            Row(
+              children: [
+                Expanded(
+                  child: TextField(
+                    controller: _liveChatCtrl,
+                    minLines: 1,
+                    maxLines: 2,
+                    decoration: InputDecoration(
+                      hintText: 'Kirim nego / pesan ke Telegram...',
+                      isDense: true,
+                      contentPadding: const EdgeInsets.symmetric(
+                        horizontal: 12,
+                        vertical: 10,
+                      ),
+                      border: OutlineInputBorder(
+                        borderRadius: BorderRadius.circular(14),
+                      ),
+                    ),
+                  ),
+                ),
+                const SizedBox(width: 8),
+                SizedBox(
+                  height: 42,
+                  width: 42,
+                  child: FilledButton(
+                    style: FilledButton.styleFrom(
+                      padding: EdgeInsets.zero,
+                      shape: RoundedRectangleBorder(
+                        borderRadius: BorderRadius.circular(14),
+                      ),
+                    ),
+                    onPressed: c.isSendingTelegram
+                        ? null
+                        : () {
+                            final txt = _liveChatCtrl.text.trim();
+                            if (txt.isEmpty) return;
+                            _liveChatCtrl.clear();
+                            c.sendCustomTelegramMessage(txt);
+                          },
+                    child: c.isSendingTelegram
+                        ? SizedBox(
+                            width: 16,
+                            height: 16,
+                            child: CircularProgressIndicator(
+                              strokeWidth: 2,
+                              color: cs.onPrimary,
+                            ),
+                          )
+                        : const Icon(Icons.send_rounded, size: 18),
+                  ),
+                ),
+              ],
             ),
           ],
         ],

@@ -48,12 +48,7 @@ class _AnalyticsScreenState extends State<AnalyticsScreen> {
             : 'Rp${selectedPoint.value.toStringAsFixed(1).replaceAll('.', ',')} jt')
         : snapshot.peakLabel;
 
-    final estRevenueLabel = switch (snapshot.range) {
-      AnalyticsRange.days7 => 'Rp8,4 jt',
-      AnalyticsRange.days30 => 'Rp34,2 jt',
-      AnalyticsRange.months3 => 'Rp98,5 jt',
-      AnalyticsRange.year1 => 'Rp384 jt',
-    };
+    final estRevenueLabel = snapshot.estimatedRevenueLabel;
 
     final maxChartVal = (snapshot.trendPoints
                 .map((e) => e.value)

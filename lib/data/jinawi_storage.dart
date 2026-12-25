@@ -2,6 +2,7 @@ import 'dart:convert';
 import 'package:shared_preferences/shared_preferences.dart';
 import '../domain/models.dart';
 import 'mock_store_simulator.dart';
+import 'telegram_channel_adapter.dart';
 
 class StoredPrefs {
   final bool darkTheme;
@@ -52,7 +53,10 @@ class JinawiStorage {
       maxCostRatio: prefs.getDouble(_kMaxCostRatio) ?? 0.40,
       dailySpendCap: prefs.getInt(_kDailyCap) ?? 2000000,
       whatsappMode: WhatsAppMode.fromCode(
-        prefs.getString(_kWaMode) ?? WhatsAppMode.sim.code,
+        prefs.getString(_kWaMode) ??
+            (TelegramChannelAdapter.isConfigured()
+                ? WhatsAppMode.telegram.code
+                : WhatsAppMode.sim.code),
       ),
     );
   }

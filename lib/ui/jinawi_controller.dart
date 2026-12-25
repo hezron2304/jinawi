@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:math' as math;
 import 'package:flutter/foundation.dart';
 import 'package:intl/intl.dart';
@@ -174,6 +175,16 @@ class JinawiController extends ChangeNotifier {
   String? shoppingListText;
   String? snackbarMessage;
 
+  // Real-time 2-way Telegram state
+  Timer? _telegramPollTimer;
+  int _lastTelegramUpdateId = 0;
+  String? _activeTelegramChatId;
+  bool isPollingTelegram = false;
+  bool isCheckingTelegram = false;
+  bool isSendingTelegram = false;
+  int liveReplyCount = 0;
+  final Map<String, StoreQuote> _liveQuotesByKey = {};
+
   JinawiController() {
     _executeDeterministicRun(
       rawOrderText:
@@ -216,16 +227,217 @@ class JinawiController extends ChangeNotifier {
 
   int get unreadCount => notifications.where((e) => e.isUnread).length;
 
+  @override
+  void dispose() {
+    _telegramPollTimer?.cancel();
+    super.dispose();
+  }
+
+  void stopTelegramPolling() {
+    _telegramPollTimer?.cancel();
+    _telegramPollTimer = null;
+    if (isPollingTelegram) {
+      isPollingTelegram = false;
+      notifyListeners();
+    }
+  }
+
+  void _startTelegramPolling() {
+    _telegramPollTimer?.cancel();
+    isPollingTelegram = true;
+    _telegramPollTimer = Timer.periodic(
+      const Duration(seconds: 4),
+      (_) => pollTelegramRepliesNow(silent: true),
+    );
+  }
+
   AnalyticsSnapshot get analyticsSnapshot {
     final liveMarginPct = activeRun != null
-        ? ((1.0 - activeRun!.breakdown.costRatio) * 100).round().clamp(5, 80)
+        ? ((1.0 - activeRun!.breakdown.costRatio) * 100).round().clamp(5, 85)
         : 32;
-    final base =
-        MockStoreSimulator.analyticsFor(selectedAnalyticsRange, liveMarginPct);
-    if (aiInsightText != null && aiInsightText!.trim().isNotEmpty) {
-      return base.copyWith(aiTipBody: aiInsightText);
+    final targetMarginPct = ((1.0 - profile.maxCostRatio) * 100).round().clamp(15, 75);
+    final now = DateTime.now();
+    final confirmedOrders = orderHistory
+        .where((o) => o.status == ApprovalStatus.confirmed)
+        .toList();
+
+    final rangeDays = switch (selectedAnalyticsRange) {
+      AnalyticsRange.days7 => 7,
+      AnalyticsRange.days30 => 30,
+      AnalyticsRange.months3 => 90,
+      AnalyticsRange.year1 => 365,
+    };
+    final cutoffMs =
+        now.subtract(Duration(days: rangeDays)).millisecondsSinceEpoch;
+    final inRange = confirmedOrders
+        .where((o) => o.createdAtMillis >= cutoffMs)
+        .toList();
+
+    final effectiveOrders = inRange.isNotEmpty ? inRange : confirmedOrders;
+
+    int totalRevenue = 0;
+    int totalSpend = 0;
+    int totalFixed = 0;
+    for (final ord in effectiveOrders) {
+      final rev = ord.portions * profile.sellPricePerPortion;
+      final fixedEst = ord.portions * 1500;
+      totalRevenue += rev;
+      totalSpend += ord.totalSpend;
+      totalFixed += fixedEst;
     }
-    return base;
+    final totalProfit = math.max(0, totalRevenue - totalSpend - totalFixed);
+
+    // Composition percentages from actual spend vs fixed operational cost
+    final totalCost = totalSpend + totalFixed;
+    final rawPct = totalCost > 0
+        ? ((totalSpend / totalCost) * 100).round().clamp(35, 85)
+        : 60;
+    final opPct = totalCost > 0
+        ? ((totalFixed / totalCost) * 80).round().clamp(10, 50)
+        : 30;
+    final otherPct = math.max(5, 100 - rawPct - opPct);
+    final adjustedRawPct = 100 - opPct - otherPct;
+
+    // Build real trend buckets in millions (jt)
+    final trendPoints = _buildLiveTrendPoints(
+      orders: effectiveOrders,
+      range: selectedAnalyticsRange,
+      now: now,
+    );
+
+    int peakIdx = 0;
+    double peakVal = -1;
+    for (int i = 0; i < trendPoints.length; i++) {
+      if (trendPoints[i].value >= peakVal) {
+        peakVal = trendPoints[i].value;
+        peakIdx = i;
+      }
+    }
+
+    String formatCompactJt(int rupiah) {
+      if (rupiah >= 1000000) {
+        final jt = rupiah / 1000000.0;
+        final text = jt >= 10
+            ? jt.toStringAsFixed(0)
+            : jt.toStringAsFixed(1).replaceAll('.', ',');
+        return 'Rp$text jt';
+      }
+      if (rupiah >= 1000) {
+        return 'Rp${(rupiah / 1000).round()} rb';
+      }
+      return 'Rp$rupiah';
+    }
+
+    final peakRupiah = (peakVal * 1000000).round();
+    final growthText = effectiveOrders.isEmpty
+        ? 'Belum ada pesanan terkonfirmasi'
+        : '${effectiveOrders.length} pesanan terkonfirmasi • Real-time';
+
+    final defaultTip = activeRun != null && activeRun!.breakdown.isOverLimit
+        ? 'Modal ${formatRupiah(activeRun!.breakdown.totalCostPerPortion)}/porsi melewati batas. Buka Penjaga Margin untuk opsi hemat!'
+        : 'Margin bersih saat ini $liveMarginPct% dari ${effectiveOrders.length} transaksi tercatat. Ketuk untuk analisis AI Gemini.';
+
+    return AnalyticsSnapshot(
+      range: selectedAnalyticsRange,
+      totalProfitLabel: formatCompactJt(totalProfit),
+      estimatedRevenueLabel: formatCompactJt(totalRevenue),
+      growthLabel: growthText,
+      trendPoints: trendPoints,
+      peakLabel: formatCompactJt(peakRupiah),
+      peakIndex: peakIdx,
+      rawMaterialPct: adjustedRawPct,
+      operationalPct: opPct,
+      otherPct: otherPct,
+      currentMarginPct: liveMarginPct,
+      targetMarginPct: targetMarginPct,
+      aiTipTitle: 'Rekomendasi Jinawi',
+      aiTipBody: (aiInsightText != null && aiInsightText!.trim().isNotEmpty)
+          ? aiInsightText!
+          : defaultTip,
+    );
+  }
+
+  List<MapEntry<String, double>> _buildLiveTrendPoints({
+    required List<OrderRecord> orders,
+    required AnalyticsRange range,
+    required DateTime now,
+  }) {
+    double profitOf(OrderRecord ord) {
+      final rev = ord.portions * profile.sellPricePerPortion;
+      final fixed = ord.portions * 1500;
+      return math.max(0, rev - ord.totalSpend - fixed) / 1000000.0;
+    }
+
+    if (range == AnalyticsRange.days7) {
+      const dayNames = ['Sen', 'Sel', 'Rab', 'Kam', 'Jum', 'Sab', 'Min'];
+      final buckets = <MapEntry<String, double>>[];
+      for (int offset = 6; offset >= 0; offset--) {
+        final day = DateTime(now.year, now.month, now.day)
+            .subtract(Duration(days: offset));
+        final nextDay = day.add(const Duration(days: 1));
+        final sumJt = orders
+            .where((o) =>
+                o.createdAtMillis >= day.millisecondsSinceEpoch &&
+                o.createdAtMillis < nextDay.millisecondsSinceEpoch)
+            .fold<double>(0.0, (acc, o) => acc + profitOf(o));
+        final label = dayNames[(day.weekday - 1).clamp(0, 6)];
+        buckets.add(MapEntry(label, double.parse(sumJt.toStringAsFixed(2))));
+      }
+      return buckets;
+    }
+
+    if (range == AnalyticsRange.days30) {
+      final buckets = <MapEntry<String, double>>[];
+      for (int w = 3; w >= 0; w--) {
+        final end = now.subtract(Duration(days: w * 7));
+        final start = end.subtract(const Duration(days: 7));
+        final sumJt = orders
+            .where((o) =>
+                o.createdAtMillis >= start.millisecondsSinceEpoch &&
+                o.createdAtMillis <= end.millisecondsSinceEpoch)
+            .fold<double>(0.0, (acc, o) => acc + profitOf(o));
+        buckets.add(MapEntry('M${4 - w}', double.parse(sumJt.toStringAsFixed(2))));
+      }
+      return buckets;
+    }
+
+    if (range == AnalyticsRange.months3) {
+      const monthNames = [
+        'Jan', 'Feb', 'Mar', 'Apr', 'Mei', 'Jun',
+        'Jul', 'Agu', 'Sep', 'Okt', 'Nov', 'Des',
+      ];
+      final buckets = <MapEntry<String, double>>[];
+      for (int m = 2; m >= 0; m--) {
+        final target = DateTime(now.year, now.month - m, 1);
+        final next = DateTime(target.year, target.month + 1, 1);
+        final sumJt = orders
+            .where((o) =>
+                o.createdAtMillis >= target.millisecondsSinceEpoch &&
+                o.createdAtMillis < next.millisecondsSinceEpoch)
+            .fold<double>(0.0, (acc, o) => acc + profitOf(o));
+        buckets.add(
+          MapEntry(
+            monthNames[(target.month - 1).clamp(0, 11)],
+            double.parse(sumJt.toStringAsFixed(2)),
+          ),
+        );
+      }
+      return buckets;
+    }
+
+    // year1 -> 4 quarters
+    final buckets = <MapEntry<String, double>>[];
+    for (int q = 1; q <= 4; q++) {
+      final start = DateTime(now.year, (q - 1) * 3 + 1, 1);
+      final end = DateTime(now.year, q * 3 + 1, 1);
+      final sumJt = orders
+          .where((o) =>
+              o.createdAtMillis >= start.millisecondsSinceEpoch &&
+              o.createdAtMillis < end.millisecondsSinceEpoch)
+          .fold<double>(0.0, (acc, o) => acc + profitOf(o));
+      buckets.add(MapEntry('Q$q', double.parse(sumJt.toStringAsFixed(2))));
+    }
+    return buckets;
   }
 
   List<IngredientCatalogItem> get filteredCatalog {
@@ -502,13 +714,21 @@ class JinawiController extends ChangeNotifier {
     );
 
     // 4. request_quotes & parse_quote_reply
-    final quotes = MockStoreSimulator.generateQuotes(
+    final baseQuotes = MockStoreSimulator.generateQuotes(
       needs: needs,
       priceBands: bands,
       deadlineHour: deadlineHour,
       weights: profile.weights,
       scenario: scenario,
     );
+    final quotes = _liveQuotesByKey.isEmpty
+        ? baseQuotes
+        : [
+            ..._liveQuotesByKey.values,
+            ...baseQuotes.where(
+              (q) => q.store.id != 'telegram_live',
+            ),
+          ];
     final availableStoreIds = quotes.map((q) => q.store.id).toSet().toList();
     var defaultRecommended = ['pak_joko', 'toko_berkah', 'toko_murah']
         .where(availableStoreIds.contains)
@@ -844,6 +1064,79 @@ class JinawiController extends ChangeNotifier {
     final needsSummary =
         run.needs.take(3).map((n) => '${n.name} ${formatKg(n.quantityKg)}').join(', ');
 
+    // --- LIVE 2-WAY TELEGRAM MODE ---
+    if (channel == WhatsAppMode.telegram &&
+        TelegramChannelAdapter.isConfigured()) {
+      final itemizedLines = run.needs
+          .map((n) => '• ${n.name}: ${formatKg(n.quantityKg)}')
+          .join('\n');
+      final inquiryText =
+          '📦 TANYA HARGA & STOK (Non-Binding)\n'
+          'Dari: $businessName\n'
+          'Menu: ${run.portions} porsi ${run.menuName}\n'
+          'Batas antar: besok sebelum ${formatHour(run.deadlineHour)}\n\n'
+          'Kebutuhan bahan:\n$itemizedLines\n\n'
+          'Balas pesan ini dengan harga/kg, stok, ongkir, & jam antar.\n'
+          'Contoh balas: Ayam 36rb/kg stok 15kg, Beras 13500/kg, Cabai 88rb/kg, ongkir 5rb, antar 05.00';
+
+      final outgoingBubble = StoreChatMessage(
+        id: _nextId('msg'),
+        storeId: 'telegram_live',
+        storeName: 'Toko Telegram (Live)',
+        fromAgent: true,
+        isBindingOrder: false,
+        text:
+            'Tanya harga & stok untuk ${run.portions} ${run.menuName} ($needsSummary), antar sebelum ${formatHour(run.deadlineHour)}. Belum memesan.',
+        channelCode: 'telegram',
+        timestampLabel: now,
+      );
+
+      activeRun = run.copyWith(
+        gate1Approved: true,
+        chatTranscript: [outgoingBubble],
+        activeChannelCode: 'telegram',
+        channelFallbackNotice: 'Mengirim pertanyaan harga ke Telegram...',
+      );
+      notifyListeners();
+
+      // Snapshot latest update_id BEFORE sending so we only read fresh replies
+      _lastTelegramUpdateId = await TelegramChannelAdapter.fetchLatestUpdateId();
+      final result = await TelegramChannelAdapter.sendMessage(
+        chatId: _activeTelegramChatId,
+        text: inquiryText,
+      );
+
+      switch (result) {
+        case SentTelegram(:final note, :final chatId):
+          _activeTelegramChatId = chatId;
+          _appendTrace(
+            'gate1_contact_stores (Telegram Live)',
+            AutonomyLevel.l1,
+            TraceStatus.ok,
+            'Pertanyaan dikirim real-time ke Telegram (chat $chatId)',
+            'Menunggu balasan asli toko. Semua balasan akan dipindai dari prompt-injection lalu dihitung ulang secara deterministik.',
+          );
+          if (activeRun != null) {
+            activeRun = activeRun!.copyWith(channelFallbackNotice: note);
+          }
+          _startTelegramPolling();
+          snackbarMessage =
+              'Terkirim ke Telegram! Balas di chat bot untuk update harga real-time.';
+          notifyListeners();
+          return;
+        case FallbackToSim(:final reason):
+          // Fall through cleanly to simulated replies with clear notice
+          _appendTrace(
+            'gate1_contact_stores (fallback)',
+            AutonomyLevel.l1,
+            TraceStatus.warn,
+            'Telegram fallback ke simulasi',
+            reason,
+          );
+          break;
+      }
+    }
+
     for (final store in stores) {
       final storeQuotes =
           run.quotes.where((q) => q.store.id == store.id).toList();
@@ -1166,10 +1459,23 @@ class JinawiController extends ChangeNotifier {
     notifyListeners();
 
     if (profile.whatsappMode == WhatsAppMode.telegram) {
+      final itemsLines = run.items
+          .map((it) =>
+              '• ${it.ingredientName}: ${DeterministicEngine.formatQtyPlain(it.quantityKg, it.unitLabel)} (${formatRupiah(it.lineSubtotal)})')
+          .join('\n');
       final summary =
-          'Pesanan Final G2 #${run.cartHash.substring(0, 8)}: ${run.portions} ${run.menuName}, total ${formatRupiah(run.totalSpend)}';
-      final result =
-          await TelegramChannelAdapter.sendMessage(chatId: null, text: summary);
+          '✅ PESANAN FINAL TERKONFIRMASI (G2 #${run.cartHash.substring(0, 8)})\n'
+          'Dari: ${profile.businessName}\n'
+          'Menu: ${run.portions} porsi ${run.menuName}\n'
+          'Kirim: besok sebelum ${formatHour(run.deadlineHour)}\n\n'
+          'Rincian:\n$itemsLines\n\n'
+          'Total Belanja: ${formatRupiah(run.totalSpend)}\n'
+          'Pembayaran dilakukan langsung oleh pemilik usaha.';
+      final result = await TelegramChannelAdapter.sendMessage(
+        chatId: _activeTelegramChatId,
+        text: summary,
+      );
+      stopTelegramPolling();
       final notice = switch (result) {
         SentTelegram(:final note) => note,
         FallbackToSim(:final reason) => reason,
@@ -1180,6 +1486,404 @@ class JinawiController extends ChangeNotifier {
       }
     }
     return PolicyDecision.allow('Pesanan terkonfirmasi & tercatat.');
+  }
+
+  /// Polls Telegram Bot API for fresh store replies and applies them live.
+  Future<void> pollTelegramRepliesNow({bool silent = false}) async {
+    if (isCheckingTelegram || activeRun == null) return;
+    if (!TelegramChannelAdapter.isConfigured()) {
+      if (!silent) {
+        snackbarMessage = 'Token Telegram belum diatur.';
+        notifyListeners();
+      }
+      return;
+    }
+
+    isCheckingTelegram = true;
+    if (!silent) notifyListeners();
+
+    try {
+      final incoming = await TelegramChannelAdapter.pollIncomingReplies(
+        afterUpdateId: _lastTelegramUpdateId,
+        chatId: _activeTelegramChatId,
+      );
+
+      if (incoming.isEmpty) {
+        if (!silent) {
+          snackbarMessage = 'Belum ada balasan baru di Telegram.';
+        }
+        return;
+      }
+
+      for (final msg in incoming) {
+        if (msg.updateId > _lastTelegramUpdateId) {
+          _lastTelegramUpdateId = msg.updateId;
+        }
+        _activeTelegramChatId ??= msg.chatId;
+        await _applyLiveTelegramReply(msg);
+      }
+    } finally {
+      isCheckingTelegram = false;
+      notifyListeners();
+    }
+  }
+
+  /// Sends a real follow-up / negotiation message to Telegram from Step 3.
+  Future<void> sendCustomTelegramMessage(String rawText) async {
+    final text = rawText.trim();
+    final run = activeRun;
+    if (text.isEmpty || run == null || isSendingTelegram) return;
+
+    isSendingTelegram = true;
+    notifyListeners();
+
+    final result = await TelegramChannelAdapter.sendMessage(
+      chatId: _activeTelegramChatId,
+      text: '💬 [${profile.businessName}] $text',
+    );
+
+    isSendingTelegram = false;
+    switch (result) {
+      case SentTelegram(:final chatId):
+        _activeTelegramChatId = chatId;
+        final bubble = StoreChatMessage(
+          id: _nextId('msg'),
+          storeId: 'telegram_live',
+          storeName: 'Toko Telegram (Live)',
+          fromAgent: true,
+          isBindingOrder: false,
+          text: text,
+          channelCode: 'telegram',
+          timestampLabel: _nowTimeString(),
+        );
+        activeRun = run.copyWith(
+          chatTranscript: [...run.chatTranscript, bubble],
+          channelFallbackNotice:
+              'Pesan terkirim ke Telegram (chat $chatId). Menunggu balasan...',
+        );
+        _startTelegramPolling();
+        snackbarMessage = 'Pesan terkirim ke Telegram!';
+        break;
+      case FallbackToSim(:final reason):
+        snackbarMessage = reason;
+        break;
+    }
+    notifyListeners();
+  }
+
+  Future<void> _applyLiveTelegramReply(TelegramIncomingMessage msg) async {
+    final run = activeRun;
+    if (run == null) return;
+
+    final timeLabel = DateFormat('HH:mm').format(msg.timestamp);
+    final (isInjected, injectionNote) =
+        DeterministicEngine.detectPromptInjection(msg.text);
+
+    if (isInjected) {
+      final blockedBubble = StoreChatMessage(
+        id: _nextId('msg'),
+        storeId: 'telegram_live',
+        storeName: '${msg.senderName} (Telegram)',
+        fromAgent: false,
+        isBindingOrder: false,
+        text: '${msg.text}\n[DIBLOKIR: instruksi tersembunyi diabaikan sebagai data]',
+        channelCode: 'telegram',
+        timestampLabel: timeLabel,
+      );
+      _appendTrace(
+        'parse_telegram_reply (SECURITY)',
+        AutonomyLevel.l0,
+        TraceStatus.blocked,
+        'Balasan Telegram mencurigakan diblokir!',
+        injectionNote ?? 'Instruksi manipulatif ditolak oleh guard deterministik.',
+      );
+      activeRun = run.copyWith(
+        chatTranscript: [...run.chatTranscript, blockedBubble],
+        channelFallbackNotice:
+            'Keamanan aktif: balasan berbahaya dari Telegram diblokir.',
+      );
+      snackbarMessage = 'Keamanan aktif: balasan manipulatif di Telegram diblokir!';
+      return;
+    }
+
+    // Parse prices via Gemini AI first, then deterministic regex fallback
+    final expectedKeys = run.needs.map((n) => n.key).toList();
+    final aiRes = await _aiService.parseLiveStoreReply(
+      rawReply: msg.text,
+      expectedIngredientKeys: expectedKeys,
+    );
+
+    List<LiveStoreQuoteItemAi> parsedItems = const [];
+    int shippingFee = 0;
+    double deliveryHour = 5.5;
+    String parserLabel = 'Parser Deterministik';
+    bool aiSecurityFlag = false;
+
+    switch (aiRes) {
+      case AiSuccess<ParsedLiveStoreReplyAi>(:final data, :final modelUsed):
+        aiSecurityFlag = data.securityFlag;
+        parsedItems = data.items;
+        shippingFee = data.shippingFee;
+        deliveryHour = data.deliveryHour;
+        parserLabel = 'Telegram Live ($modelUsed)';
+        break;
+      case AiError<ParsedLiveStoreReplyAi>():
+        break;
+    }
+
+    if (aiSecurityFlag) {
+      final blockedBubble = StoreChatMessage(
+        id: _nextId('msg'),
+        storeId: 'telegram_live',
+        storeName: '${msg.senderName} (Telegram)',
+        fromAgent: false,
+        isBindingOrder: false,
+        text: '${msg.text}\n[DIBLOKIR AI: indikasi instruksi tersembunyi]',
+        channelCode: 'telegram',
+        timestampLabel: timeLabel,
+      );
+      _appendTrace(
+        'parse_telegram_reply (SECURITY)',
+        AutonomyLevel.l0,
+        TraceStatus.blocked,
+        'Balasan Telegram ditandai berbahaya oleh AI',
+        'Teks diperlakukan sebagai data pasif dan tidak mengubah keranjang.',
+      );
+      activeRun = run.copyWith(
+        chatTranscript: [...run.chatTranscript, blockedBubble],
+      );
+      snackbarMessage = 'Balasan Telegram mencurigakan diblokir!';
+      return;
+    }
+
+    // Deterministic fallback if AI returned no items or failed
+    if (parsedItems.isEmpty) {
+      final det = _parseLiveReplyDeterministic(msg.text, run.needs);
+      parsedItems = det.items;
+      shippingFee = det.shippingFee;
+      deliveryHour = det.deliveryHour;
+      parserLabel = 'Telegram Live (Deterministik)';
+    }
+
+    final liveBubble = StoreChatMessage(
+      id: _nextId('msg'),
+      storeId: 'telegram_live',
+      storeName: '${msg.senderName} (Telegram)',
+      fromAgent: false,
+      isBindingOrder: false,
+      text: msg.text,
+      channelCode: 'telegram',
+      timestampLabel: timeLabel,
+    );
+
+    final updatedTranscript = [...run.chatTranscript, liveBubble];
+    liveReplyCount += 1;
+
+    if (parsedItems.isEmpty) {
+      // Plain conversational reply without explicit prices
+      activeRun = run.copyWith(
+        chatTranscript: updatedTranscript,
+        channelFallbackNotice:
+            'Balasan baru dari ${msg.senderName} diterima (belum ada angka harga terdeteksi).',
+      );
+      _appendTrace(
+        'parse_telegram_reply',
+        AutonomyLevel.l0,
+        TraceStatus.ok,
+        'Balasan teks diterima dari ${msg.senderName}',
+        msg.text,
+      );
+      snackbarMessage = 'Balasan baru dari ${msg.senderName} di Telegram!';
+      return;
+    }
+
+    final liveStore = StoreProfile(
+      id: 'telegram_live',
+      name: '${msg.senderName} (Telegram)',
+      phoneWa: msg.chatId,
+      reliabilityScore: 0.98,
+      defaultDeliveryHour: deliveryHour,
+      defaultShippingFee: shippingFee,
+      note: 'Penawaran real-time dari Telegram.',
+    );
+
+    final updatedNames = <String>[];
+    for (final item in parsedItems) {
+      final matchedNeed = run.needs
+          .where((n) =>
+              n.key == item.ingredientKey ||
+              DeterministicEngine.normalizeIngredientKey(n.name) ==
+                  DeterministicEngine.normalizeIngredientKey(item.ingredientKey))
+          .firstOrNull;
+      if (matchedNeed == null) continue;
+
+      final band = run.priceBands[matchedNeed.key];
+      final status = DeterministicEngine.checkPriceBand(item.unitPrice, band);
+      final (landedTotal, isLate, landedScore) =
+          DeterministicEngine.computeLandedCost(
+        unitPrice: item.unitPrice,
+        quantityKg: matchedNeed.quantityKg,
+        shippingFee: shippingFee,
+        deliveryHour: deliveryHour,
+        deadlineHour: run.deadlineHour,
+        reliabilityScore: liveStore.reliabilityScore,
+        weights: profile.weights,
+      );
+
+      _liveQuotesByKey[matchedNeed.key] = StoreQuote(
+        id: _nextId('live_q'),
+        store: liveStore,
+        ingredientKey: matchedNeed.key,
+        ingredientName: matchedNeed.name,
+        unitPrice: item.unitPrice,
+        availableKg: item.availableKg,
+        requestedKg: matchedNeed.quantityKg,
+        shippingFee: shippingFee,
+        deliveryHour: deliveryHour,
+        rawChatReply: msg.text,
+        priceBandStatus: status,
+        landedTotal: landedTotal,
+        landedScore: landedScore,
+        isLate: isLate,
+        parsedByLabel: parserLabel,
+      );
+      updatedNames.add(
+        '${matchedNeed.name} ${formatRupiah(item.unitPrice)}/kg',
+      );
+    }
+
+    // Recalculate entire basket, portion cost, margin, and cartHash deterministically!
+    activeRun = run.copyWith(
+      chatTranscript: updatedTranscript,
+      channelFallbackNotice:
+          'Harga real-time dari ${msg.senderName} diterapkan (${updatedNames.join(', ')})!',
+    );
+    _executeDeterministicRun(
+      rawOrderText: run.rawOrderText,
+      scenario: run.scenario,
+      appliedRescueIds: run.appliedRescueIds,
+      preserveNotice: false,
+      preserveGate1: true,
+      formatOverrides: run.purchaseFormatOverrides,
+    );
+
+    _appendTrace(
+      'parse_telegram_reply (LIVE)',
+      AutonomyLevel.l0,
+      TraceStatus.ok,
+      'Harga real-time diperbarui dari ${msg.senderName}',
+      '${updatedNames.join(' • ')} • Ongkir ${formatRupiah(shippingFee)} • Antar ${formatHour(deliveryHour)} ($parserLabel).',
+    );
+
+    notifications = [
+      NotificationItem(
+        id: _nextId('notif'),
+        title: 'Penawaran real-time dari ${msg.senderName}',
+        subtitle: updatedNames.join(' • '),
+        timeAgo: 'Baru saja',
+        isUnread: true,
+        category: 'Harga',
+      ),
+      ...notifications,
+    ];
+    snackbarMessage =
+        'Harga live dari Telegram masuk! Margin & total belanja otomatis diperbarui.';
+  }
+
+  ParsedLiveStoreReplyAi _parseLiveReplyDeterministic(
+    String raw,
+    List<IngredientNeed> needs,
+  ) {
+    final lower = raw.toLowerCase();
+    final items = <LiveStoreQuoteItemAi>[];
+
+    int parsePriceToken(String numStr, bool hasRb) {
+      final cleaned = numStr.replaceAll('.', '').replaceAll(',', '');
+      final val = int.tryParse(cleaned) ?? 0;
+      if (val <= 0) return 0;
+      if (hasRb && val < 1000) return val * 1000;
+      if (val < 500) return val * 1000;
+      return val;
+    }
+
+    // Match each ingredient keyword followed by a number
+    final keywordMap = <String, List<String>>{
+      'ayam': ['ayam', 'daging'],
+      'beras': ['beras'],
+      'cabai_rawit': ['cabai rawit', 'cabe rawit', 'cabai', 'cabe'],
+      'cabai_keriting': ['keriting'],
+      'telur_ayam': ['telur', 'telor'],
+      'minyak_goreng': ['minyak'],
+      'bawang_merah': ['bawang'],
+    };
+
+    for (final need in needs) {
+      final aliases = keywordMap[need.key] ?? [need.name.toLowerCase()];
+      for (final alias in aliases) {
+        final pattern = RegExp(
+          '${RegExp.escape(alias)}[^0-9]{0,18}(\\d+(?:[.,]\\d+)?)\\s*(rb|ribu|k)?',
+          caseSensitive: false,
+        );
+        final m = pattern.firstMatch(lower);
+        if (m != null) {
+          final price = parsePriceToken(m.group(1)!, m.group(2) != null);
+          if (price >= 1000) {
+            items.add(
+              LiveStoreQuoteItemAi(
+                ingredientKey: need.key,
+                unitPrice: price,
+                availableKg: 999.0,
+              ),
+            );
+            break;
+          }
+        }
+      }
+    }
+
+    // Fallback: single price without ingredient name applies to first need
+    if (items.isEmpty && needs.isNotEmpty) {
+      final m = RegExp(r'(\d+(?:[.,]\d+)?)\s*(rb|ribu|k|/kg)').firstMatch(lower);
+      if (m != null) {
+        final price = parsePriceToken(m.group(1)!, m.group(2) != '/kg');
+        if (price >= 1000) {
+          items.add(
+            LiveStoreQuoteItemAi(
+              ingredientKey: needs.first.key,
+              unitPrice: price,
+              availableKg: 999.0,
+            ),
+          );
+        }
+      }
+    }
+
+    int shippingFee = 0;
+    final shipMatch =
+        RegExp(r'ongkir[^0-9]{0,8}(\d+(?:[.,]\d+)?)\s*(rb|ribu|k)?')
+            .firstMatch(lower);
+    if (shipMatch != null) {
+      shippingFee =
+          parsePriceToken(shipMatch.group(1)!, shipMatch.group(2) != null);
+    }
+
+    double deliveryHour = 5.5;
+    final timeMatch =
+        RegExp(r'(?:krm|kirim|antar|jam)\s*(\d{1,2})[.:](\d{2})')
+            .firstMatch(lower);
+    if (timeMatch != null) {
+      final h = int.tryParse(timeMatch.group(1)!) ?? 5;
+      final min = int.tryParse(timeMatch.group(2)!) ?? 30;
+      deliveryHour = h + (min / 60.0);
+    }
+
+    return ParsedLiveStoreReplyAi(
+      items: items,
+      shippingFee: shippingFee,
+      deliveryHour: deliveryHour,
+      securityFlag: false,
+      summary: 'Ekstraksi deterministik balasan Telegram',
+    );
   }
 
   Future<void> rejectOrder() async {
@@ -1204,6 +1908,9 @@ class JinawiController extends ChangeNotifier {
   }
 
   void resetFlow() {
+    stopTelegramPolling();
+    _liveQuotesByKey.clear();
+    liveReplyCount = 0;
     policy.resetIdempotency();
     shoppingListText = null;
     selectedScenario = ScenarioType.aNormal;

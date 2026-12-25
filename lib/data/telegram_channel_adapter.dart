@@ -7,7 +7,8 @@ sealed class ChannelSendResult {
 
 class SentTelegram extends ChannelSendResult {
   final String note;
-  const SentTelegram(this.note);
+  final String chatId;
+  const SentTelegram(this.note, {required this.chatId});
 }
 
 class FallbackToSim extends ChannelSendResult {
@@ -15,9 +16,25 @@ class FallbackToSim extends ChannelSendResult {
   const FallbackToSim(this.reason);
 }
 
-/// Lightweight HTTP adapter for the official Telegram Bot API.
+class TelegramIncomingMessage {
+  final int updateId;
+  final String chatId;
+  final String senderName;
+  final String text;
+  final DateTime timestamp;
+
+  const TelegramIncomingMessage({
+    required this.updateId,
+    required this.chatId,
+    required this.senderName,
+    required this.text,
+    required this.timestamp,
+  });
+}
+
+/// Lightweight 2-way HTTP adapter for the official Telegram Bot API (100% free).
 /// Reads TELEGRAM_BOT_TOKEN & optional TELEGRAM_CHAT_ID via --dart-define / --dart-define-from-file.
-/// Falls back gracefully to simulation if unset or offline.
+/// Supports both sending real inquiries/orders and polling real store replies via getUpdates.
 class TelegramChannelAdapter {
   TelegramChannelAdapter._();
 
@@ -71,6 +88,93 @@ class TelegramChannelAdapter {
     return null;
   }
 
+  /// Returns the latest update_id currently in Telegram's queue so subsequent
+  /// polling only reads fresh replies sent after an inquiry.
+  static Future<int> fetchLatestUpdateId() async {
+    final token = _normalizedToken();
+    if (token.isEmpty) return 0;
+    try {
+      final uri = Uri.parse('https://api.telegram.org/bot$token/getUpdates');
+      final response = await http.get(uri).timeout(const Duration(seconds: 8));
+      if (response.statusCode < 200 || response.statusCode >= 300) return 0;
+      final body = jsonDecode(response.body) as Map<String, dynamic>;
+      if (body['ok'] != true) return 0;
+      final results = body['result'] as List<dynamic>? ?? const [];
+      int maxId = 0;
+      for (final item in results) {
+        if (item is! Map<String, dynamic>) continue;
+        final id = (item['update_id'] as num?)?.toInt() ?? 0;
+        if (id > maxId) maxId = id;
+      }
+      return maxId;
+    } catch (_) {
+      return 0;
+    }
+  }
+
+  /// Polls new incoming text replies from Telegram after [afterUpdateId].
+  /// Filters out bot commands (starting with `/`) and optionally restricts to [chatId].
+  static Future<List<TelegramIncomingMessage>> pollIncomingReplies({
+    required int afterUpdateId,
+    String? chatId,
+  }) async {
+    final token = _normalizedToken();
+    if (token.isEmpty) return const [];
+    try {
+      final offsetParam = afterUpdateId > 0 ? '?offset=${afterUpdateId + 1}' : '';
+      final uri =
+          Uri.parse('https://api.telegram.org/bot$token/getUpdates$offsetParam');
+      final response = await http.get(uri).timeout(const Duration(seconds: 8));
+      if (response.statusCode < 200 || response.statusCode >= 300) {
+        return const [];
+      }
+      final body = jsonDecode(response.body) as Map<String, dynamic>;
+      if (body['ok'] != true) return const [];
+      final results = body['result'] as List<dynamic>? ?? const [];
+      final filterChat = (chatId ?? '').trim();
+      final incoming = <TelegramIncomingMessage>[];
+
+      for (final item in results) {
+        if (item is! Map<String, dynamic>) continue;
+        final updateId = (item['update_id'] as num?)?.toInt() ?? 0;
+        if (updateId <= afterUpdateId) continue;
+        final msg = (item['message'] ?? item['edited_message'])
+            as Map<String, dynamic>?;
+        if (msg == null) continue;
+        final text = (msg['text'] as String? ?? '').trim();
+        if (text.isEmpty || text.startsWith('/')) continue;
+        final chat = msg['chat'] as Map<String, dynamic>?;
+        final msgChatId = chat?['id']?.toString() ?? '';
+        if (filterChat.isNotEmpty && msgChatId != filterChat) continue;
+
+        final from = msg['from'] as Map<String, dynamic>?;
+        final firstName = (from?['first_name'] as String? ?? '').trim();
+        final lastName = (from?['last_name'] as String? ?? '').trim();
+        final username = (from?['username'] as String? ?? '').trim();
+        final senderName = [firstName, lastName].where((s) => s.isNotEmpty).join(' ');
+        final displaySender = senderName.isNotEmpty
+            ? senderName
+            : (username.isNotEmpty ? '@$username' : 'Toko Telegram');
+        final unixSec = (msg['date'] as num?)?.toInt() ?? 0;
+
+        incoming.add(
+          TelegramIncomingMessage(
+            updateId: updateId,
+            chatId: msgChatId,
+            senderName: displaySender,
+            text: text,
+            timestamp: unixSec > 0
+                ? DateTime.fromMillisecondsSinceEpoch(unixSec * 1000)
+                : DateTime.now(),
+          ),
+        );
+      }
+      return incoming;
+    } catch (_) {
+      return const [];
+    }
+  }
+
   static Future<ChannelSendResult> sendMessage({
     String? chatId,
     required String text,
@@ -116,7 +220,8 @@ class TelegramChannelAdapter {
       final body = jsonDecode(response.body) as Map<String, dynamic>;
       if (body['ok'] == true) {
         return SentTelegram(
-          'Pesan terkirim lewat Telegram Bot API (chat $cleanChatId).',
+          'Terkirim real-time ke Telegram (chat $cleanChatId). Menunggu balasan toko...',
+          chatId: cleanChatId,
         );
       }
       return const FallbackToSim(

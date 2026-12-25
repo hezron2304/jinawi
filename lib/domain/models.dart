@@ -891,6 +891,7 @@ class NotificationItem {
 class AnalyticsSnapshot {
   final AnalyticsRange range;
   final String totalProfitLabel;
+  final String estimatedRevenueLabel;
   final String growthLabel;
   final List<MapEntry<String, double>> trendPoints;
   final String peakLabel;
@@ -906,6 +907,7 @@ class AnalyticsSnapshot {
   const AnalyticsSnapshot({
     required this.range,
     required this.totalProfitLabel,
+    this.estimatedRevenueLabel = 'Rp0',
     required this.growthLabel,
     required this.trendPoints,
     required this.peakLabel,
@@ -923,6 +925,7 @@ class AnalyticsSnapshot {
     return AnalyticsSnapshot(
       range: range,
       totalProfitLabel: totalProfitLabel,
+      estimatedRevenueLabel: estimatedRevenueLabel,
       growthLabel: growthLabel,
       trendPoints: trendPoints,
       peakLabel: peakLabel,
