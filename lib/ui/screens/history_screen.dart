@@ -114,157 +114,91 @@ class _OrderHistoryCard extends StatelessWidget {
     return Material(
       color: cs.surface,
       shape: RoundedRectangleBorder(
-        borderRadius: BorderRadius.circular(20),
+        borderRadius: BorderRadius.circular(18),
         side: BorderSide(color: borderColor),
       ),
       child: InkWell(
         onTap: onTap,
-        borderRadius: BorderRadius.circular(20),
+        borderRadius: BorderRadius.circular(18),
         child: Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 15),
-          child: Column(
+          padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+          child: Row(
             children: [
-              Row(
-                mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                children: [
-                  Text(order.dateLabel, style: tt.labelMedium),
-                  Container(
-                    padding: const EdgeInsets.symmetric(
-                      horizontal: 10,
-                      vertical: 4,
-                    ),
-                    decoration: BoxDecoration(
-                      color: bg,
-                      borderRadius: BorderRadius.circular(50),
-                    ),
-                    child: Text(
-                      order.status.label,
-                      style: tt.labelSmall?.copyWith(
+              Container(
+                width: 40,
+                height: 40,
+                decoration: BoxDecoration(
+                  color: bg,
+                  borderRadius: BorderRadius.circular(12),
+                ),
+                child: Icon(
+                  isMismatch
+                      ? Icons.gpp_maybe_rounded
+                      : Icons.receipt_long_rounded,
+                  color: fg,
+                  size: 20,
+                ),
+              ),
+              const SizedBox(width: 12),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      order.purchasedSummary,
+                      style: tt.titleSmall?.copyWith(
                         fontWeight: FontWeight.w700,
-                        color: fg,
                       ),
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
                     ),
-                  ),
-                ],
-              ),
-              const SizedBox(height: 12),
-              Row(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Container(
-                    width: 44,
-                    height: 44,
-                    decoration: BoxDecoration(
-                      color: bg,
-                      borderRadius: BorderRadius.circular(13),
-                    ),
-                    child: Icon(
-                      isMismatch
-                          ? Icons.gpp_maybe_rounded
-                          : Icons.receipt_long_rounded,
-                      color: fg,
-                      size: 21,
-                    ),
-                  ),
-                  const SizedBox(width: 12),
-                  Expanded(
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
+                    const SizedBox(height: 4),
+                    Row(
                       children: [
                         Text(
-                          order.purchasedSummary,
-                          style: tt.titleSmall?.copyWith(
-                            fontWeight: FontWeight.w700,
-                            height: 1.38,
-                          ),
-                          maxLines: 2,
-                          overflow: TextOverflow.ellipsis,
-                        ),
-                        const SizedBox(height: 4),
-                        Text(
-                          'Untuk: ${order.portions} ${order.menuName}',
-                          style: tt.bodySmall?.copyWith(
-                            fontWeight: FontWeight.w600,
-                            color: cs.primary.withValues(alpha: 0.85),
-                          ),
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                        ),
-                        const SizedBox(height: 2),
-                        Text(
-                          '${order.storesSummary} • ${order.purchasedItems.isEmpty ? 1 : order.purchasedItems.length} bahan',
+                          order.dateLabel,
                           style: tt.labelSmall,
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
                         ),
-                      ],
-                    ),
-                  ),
-                ],
-              ),
-              const SizedBox(height: 12),
-              Divider(
-                height: 1,
-                color: cs.onSurfaceVariant.withValues(alpha: 0.14),
-              ),
-              const SizedBox(height: 12),
-              Row(
-                mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                children: [
-                  Expanded(
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Text(
-                          'Modal ${formatRupiah(order.costPerPortion)}/porsi • ${order.costRatioPercent}%',
-                          style: tt.labelSmall?.copyWith(fontSize: 11.5),
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                        ),
-                        const SizedBox(height: 3),
-                        Text(
-                          '${order.scenarioLabel} • #${order.cartHashShort}',
-                          style: tt.labelSmall?.copyWith(
-                            fontFamily: 'monospace',
-                            fontSize: 10.5,
-                            color: cs.onSurfaceVariant.withValues(alpha: 0.72),
+                        const SizedBox(width: 6),
+                        Container(
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 7,
+                            vertical: 2,
                           ),
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                        ),
-                      ],
-                    ),
-                  ),
-                  const SizedBox(width: 12),
-                  Column(
-                    crossAxisAlignment: CrossAxisAlignment.end,
-                    children: [
-                      Text(
-                        formatRupiah(order.totalSpend),
-                        style: tt.titleMedium?.copyWith(
-                          fontWeight: FontWeight.w800,
-                          color: cs.primary,
-                        ),
-                      ),
-                      const SizedBox(height: 3),
-                      Row(
-                        children: [
-                          Text(
-                            'Lihat Detail',
+                          decoration: BoxDecoration(
+                            color: bg,
+                            borderRadius: BorderRadius.circular(50),
+                          ),
+                          child: Text(
+                            isMismatch ? 'Ditahan' : order.status.label,
                             style: tt.labelSmall?.copyWith(
-                              fontWeight: FontWeight.w600,
-                              color: cs.primary,
+                              fontSize: 9.5,
+                              fontWeight: FontWeight.w700,
+                              color: fg,
                             ),
                           ),
-                          const SizedBox(width: 3),
-                          Icon(
-                            Icons.arrow_forward_rounded,
-                            color: cs.primary,
-                            size: 12,
-                          ),
-                        ],
-                      ),
-                    ],
+                        ),
+                      ],
+                    ),
+                  ],
+                ),
+              ),
+              const SizedBox(width: 10),
+              Column(
+                crossAxisAlignment: CrossAxisAlignment.end,
+                children: [
+                  Text(
+                    formatRupiah(order.totalSpend),
+                    style: tt.titleSmall?.copyWith(
+                      fontWeight: FontWeight.w800,
+                      color: cs.primary,
+                    ),
+                  ),
+                  const SizedBox(height: 2),
+                  Icon(
+                    Icons.chevron_right_rounded,
+                    color: cs.onSurfaceVariant.withValues(alpha: 0.7),
+                    size: 18,
                   ),
                 ],
               ),

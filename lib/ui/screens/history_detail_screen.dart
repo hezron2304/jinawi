@@ -433,6 +433,7 @@ class HistoryDetailScreen extends StatelessWidget {
               child: Row(
                 children: [
                   Expanded(
+                    flex: 10,
                     child: SizedBox(
                       height: 50,
                       child: OutlinedButton.icon(
@@ -446,18 +447,28 @@ class HistoryDetailScreen extends StatelessWidget {
                             ),
                           );
                         },
-                        icon: const Icon(Icons.content_copy_rounded, size: 16),
-                        label: const Text('Salin Struk'),
+                        style: OutlinedButton.styleFrom(
+                          padding: const EdgeInsets.symmetric(horizontal: 12),
+                        ),
+                        icon: const Icon(Icons.content_copy_rounded, size: 17),
+                        label: const Text(
+                          'Salin Struk',
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                        ),
                       ),
                     ),
                   ),
                   const SizedBox(width: 10),
                   Expanded(
-                    flex: 12,
+                    flex: 11,
                     child: SizedBox(
                       height: 50,
                       child: FilledButton.icon(
                         onPressed: onOpenAgentWorkflow,
+                        style: FilledButton.styleFrom(
+                          padding: const EdgeInsets.symmetric(horizontal: 12),
+                        ),
                         icon: Icon(
                           isMismatch
                               ? Icons.auto_awesome_rounded
@@ -466,6 +477,8 @@ class HistoryDetailScreen extends StatelessWidget {
                         ),
                         label: Text(
                           isMismatch ? 'Tinjau di Agen' : 'Pesan Lagi',
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
                         ),
                       ),
                     ),

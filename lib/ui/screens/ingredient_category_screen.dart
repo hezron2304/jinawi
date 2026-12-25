@@ -106,7 +106,7 @@ class _IngredientCategoryScreenState extends State<IngredientCategoryScreen> {
                     crossAxisCount: 2,
                     crossAxisSpacing: 12,
                     mainAxisSpacing: 12,
-                    childAspectRatio: 0.76,
+                    childAspectRatio: 0.71,
                   ),
                   itemCount: items.length,
                   itemBuilder: (context, index) {
@@ -148,7 +148,7 @@ class _IngredientCategoryScreenState extends State<IngredientCategoryScreen> {
                           crossAxisAlignment: CrossAxisAlignment.start,
                           children: [
                             SizedBox(
-                              height: 126,
+                              height: 116,
                               width: double.infinity,
                               child: Stack(
                                 fit: StackFit.expand,

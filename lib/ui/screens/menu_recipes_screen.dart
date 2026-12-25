@@ -97,7 +97,7 @@ class _MenuRecipesScreenState extends State<MenuRecipesScreen> {
                     crossAxisCount: 2,
                     crossAxisSpacing: 12,
                     mainAxisSpacing: 12,
-                    childAspectRatio: 0.78,
+                    childAspectRatio: 0.72,
                   ),
                   itemCount: c.recipes.length,
                   itemBuilder: (context, index) {
@@ -147,7 +147,7 @@ class _FoodMenuGridCard extends StatelessWidget {
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
             SizedBox(
-              height: 124,
+              height: 116,
               width: double.infinity,
               child: Stack(
                 fit: StackFit.expand,

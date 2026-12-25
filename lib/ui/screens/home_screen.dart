@@ -246,7 +246,7 @@ class _HomeScreenState extends State<HomeScreen> {
                 Expanded(
                   child: _QuickActionTile(
                     icon: Icons.shopping_cart_rounded,
-                    label: 'Belanja\nCerdas',
+                    label: 'Belanja',
                     onTap: widget.onOpenProcurement,
                   ),
                 ),
@@ -254,7 +254,7 @@ class _HomeScreenState extends State<HomeScreen> {
                 Expanded(
                   child: _QuickActionTile(
                     icon: Icons.trending_up_rounded,
-                    label: 'Pantau\nMargin',
+                    label: 'Margin',
                     onTap: widget.onOpenAgentWorkflow,
                   ),
                 ),
@@ -262,7 +262,7 @@ class _HomeScreenState extends State<HomeScreen> {
                 Expanded(
                   child: _QuickActionTile(
                     icon: Icons.verified_user_rounded,
-                    label: 'Bandingkan\nHarga',
+                    label: 'Banding',
                     onTap: widget.onOpenCompare,
                   ),
                 ),
@@ -270,7 +270,7 @@ class _HomeScreenState extends State<HomeScreen> {
                 Expanded(
                   child: _QuickActionTile(
                     icon: Icons.menu_book_rounded,
-                    label: 'Menu &\nResep',
+                    label: 'Menu',
                     onTap: widget.onOpenMenuRecipes,
                   ),
                 ),
@@ -735,27 +735,27 @@ class _QuickActionTile extends StatelessWidget {
         onTap: onTap,
         borderRadius: BorderRadius.circular(20),
         child: Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 12),
+          padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 10),
           child: Column(
             children: [
               Container(
-                width: 46,
-                height: 46,
+                width: 42,
+                height: 42,
                 decoration: BoxDecoration(
                   color: cs.primaryContainer.withValues(alpha: 0.78),
                   shape: BoxShape.circle,
                 ),
-                child: Icon(icon, color: cs.primary, size: 23),
+                child: Icon(icon, color: cs.primary, size: 22),
               ),
-              const SizedBox(height: 7),
+              const SizedBox(height: 6),
               Text(
                 label,
                 textAlign: TextAlign.center,
-                maxLines: 2,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
                 style: tt.labelMedium?.copyWith(
-                  fontWeight: FontWeight.w600,
-                  height: 1.25,
-                  fontSize: 11,
+                  fontWeight: FontWeight.w700,
+                  fontSize: 11.5,
                   color: cs.onSurface,
                 ),
               ),

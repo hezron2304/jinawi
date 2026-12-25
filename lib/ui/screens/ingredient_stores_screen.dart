@@ -241,68 +241,196 @@ class _IngredientStoresScreenState extends State<IngredientStoresScreen> {
                         Text('vs harga kemarin', style: tt.labelSmall),
                       ],
                     ),
-                    const SizedBox(height: 8),
-                    SingleChildScrollView(
-                      scrollDirection: Axis.horizontal,
-                      child: Row(
-                        children: _StoreSortMode.values.map((mode) {
-                          return Padding(
-                            padding: const EdgeInsets.only(right: 8),
-                            child: ChoiceChip(
-                              label: Text(mode.label),
-                              selected: _sortMode == mode,
-                              onSelected: (_) =>
-                                  setState(() => _sortMode = mode),
+                    const SizedBox(height: 10),
+                    // Compact Sort + Checkbox Filter Dropdown Row
+                    Row(
+                      children: [
+                        // Sort dropdown
+                        Expanded(
+                          child: PopupMenuButton<_StoreSortMode>(
+                            initialValue: _sortMode,
+                            onSelected: (mode) =>
+                                setState(() => _sortMode = mode),
+                            shape: RoundedRectangleBorder(
+                              borderRadius: BorderRadius.circular(16),
                             ),
-                          );
-                        }).toList(),
-                      ),
-                    ),
-                    const SizedBox(height: 6),
-                    SingleChildScrollView(
-                      scrollDirection: Axis.horizontal,
-                      child: Row(
-                        children: [
-                          Padding(
-                            padding: const EdgeInsets.only(right: 8),
-                            child: FilterChip(
-                              label: const Text('Gratis Ongkir'),
-                              selected: _onlyFreeShipping,
-                              onSelected: (v) =>
-                                  setState(() => _onlyFreeShipping = v),
-                            ),
-                          ),
-                          Padding(
-                            padding: const EdgeInsets.only(right: 8),
-                            child: FilterChip(
-                              label: Text(
-                                'Sebelum ${formatHour(widget.deadlineHour)}',
+                            itemBuilder: (_) => _StoreSortMode.values
+                                .map(
+                                  (mode) => CheckedPopupMenuItem<_StoreSortMode>(
+                                    value: mode,
+                                    checked: _sortMode == mode,
+                                    child: Text(mode.label),
+                                  ),
+                                )
+                                .toList(),
+                            child: Container(
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: 12,
+                                vertical: 10,
                               ),
-                              selected: _onlyOnTime,
-                              onSelected: (v) =>
-                                  setState(() => _onlyOnTime = v),
+                              decoration: BoxDecoration(
+                                color: cs.surface,
+                                borderRadius: BorderRadius.circular(14),
+                                border: Border.all(
+                                  color: cs.outline.withValues(alpha: 0.9),
+                                ),
+                              ),
+                              child: Row(
+                                mainAxisAlignment:
+                                    MainAxisAlignment.spaceBetween,
+                                children: [
+                                  Row(
+                                    children: [
+                                      Icon(Icons.sort_rounded,
+                                          size: 17, color: cs.primary),
+                                      const SizedBox(width: 6),
+                                      Text(
+                                        _sortMode.label,
+                                        style: tt.labelLarge?.copyWith(
+                                          fontWeight: FontWeight.w700,
+                                        ),
+                                      ),
+                                    ],
+                                  ),
+                                  Icon(Icons.keyboard_arrow_down_rounded,
+                                      size: 18, color: cs.onSurfaceVariant),
+                                ],
+                              ),
                             ),
                           ),
-                          Padding(
-                            padding: const EdgeInsets.only(right: 8),
-                            child: FilterChip(
-                              label: const Text('Stok Ready'),
-                              selected: _onlyInStock,
-                              onSelected: (v) =>
-                                  setState(() => _onlyInStock = v),
-                            ),
+                        ),
+                        const SizedBox(width: 10),
+                        // Multi-select Checkbox Filter Dropdown
+                        Expanded(
+                          child: Builder(
+                            builder: (ctx) {
+                              final activeFilterCount =
+                                  (_onlyFreeShipping ? 1 : 0) +
+                                      (_onlyOnTime ? 1 : 0) +
+                                      (_onlyInStock ? 1 : 0) +
+                                      ((_showBudgetLimit ||
+                                              maxUnitPrice != null ||
+                                              maxShippingFee != null)
+                                          ? 1
+                                          : 0);
+                              return PopupMenuButton<String>(
+                                shape: RoundedRectangleBorder(
+                                  borderRadius: BorderRadius.circular(16),
+                                ),
+                                onSelected: (key) {
+                                  setState(() {
+                                    switch (key) {
+                                      case 'free_ship':
+                                        _onlyFreeShipping = !_onlyFreeShipping;
+                                        break;
+                                      case 'on_time':
+                                        _onlyOnTime = !_onlyOnTime;
+                                        break;
+                                      case 'in_stock':
+                                        _onlyInStock = !_onlyInStock;
+                                        break;
+                                      case 'budget':
+                                        _showBudgetLimit = !_showBudgetLimit;
+                                        break;
+                                      case 'reset':
+                                        _onlyFreeShipping = false;
+                                        _onlyOnTime = false;
+                                        _onlyInStock = false;
+                                        _showBudgetLimit = false;
+                                        _maxPriceInput = '';
+                                        _maxShippingInput = '';
+                                        break;
+                                    }
+                                  });
+                                },
+                                itemBuilder: (_) => [
+                                  CheckedPopupMenuItem<String>(
+                                    value: 'free_ship',
+                                    checked: _onlyFreeShipping,
+                                    child: const Text('Gratis Ongkir'),
+                                  ),
+                                  CheckedPopupMenuItem<String>(
+                                    value: 'on_time',
+                                    checked: _onlyOnTime,
+                                    child: Text(
+                                      'Sebelum ${formatHour(widget.deadlineHour)}',
+                                    ),
+                                  ),
+                                  CheckedPopupMenuItem<String>(
+                                    value: 'in_stock',
+                                    checked: _onlyInStock,
+                                    child: const Text('Stok Ready'),
+                                  ),
+                                  CheckedPopupMenuItem<String>(
+                                    value: 'budget',
+                                    checked: _showBudgetLimit ||
+                                        maxUnitPrice != null ||
+                                        maxShippingFee != null,
+                                    child: const Text('Batas Rupiah'),
+                                  ),
+                                  if (activeFilterCount > 0) ...[
+                                    const PopupMenuDivider(),
+                                    const PopupMenuItem<String>(
+                                      value: 'reset',
+                                      child: Row(
+                                        children: [
+                                          Icon(Icons.refresh_rounded, size: 16),
+                                          SizedBox(width: 8),
+                                          Text('Reset Semua Filter'),
+                                        ],
+                                      ),
+                                    ),
+                                  ],
+                                ],
+                                child: Container(
+                                  padding: const EdgeInsets.symmetric(
+                                    horizontal: 12,
+                                    vertical: 10,
+                                  ),
+                                  decoration: BoxDecoration(
+                                    color: activeFilterCount > 0
+                                        ? cs.primaryContainer
+                                            .withValues(alpha: 0.7)
+                                        : cs.surface,
+                                    borderRadius: BorderRadius.circular(14),
+                                    border: Border.all(
+                                      color: activeFilterCount > 0
+                                          ? cs.primary
+                                          : cs.outline.withValues(alpha: 0.9),
+                                    ),
+                                  ),
+                                  child: Row(
+                                    mainAxisAlignment:
+                                        MainAxisAlignment.spaceBetween,
+                                    children: [
+                                      Row(
+                                        children: [
+                                          Icon(Icons.tune_rounded,
+                                              size: 17, color: cs.primary),
+                                          const SizedBox(width: 6),
+                                          Text(
+                                            activeFilterCount > 0
+                                                ? 'Filter ($activeFilterCount)'
+                                                : 'Filter',
+                                            style: tt.labelLarge?.copyWith(
+                                              fontWeight: FontWeight.w700,
+                                              color: activeFilterCount > 0
+                                                  ? cs.primary
+                                                  : cs.onSurface,
+                                            ),
+                                          ),
+                                        ],
+                                      ),
+                                      Icon(Icons.keyboard_arrow_down_rounded,
+                                          size: 18, color: cs.onSurfaceVariant),
+                                    ],
+                                  ),
+                                ),
+                              );
+                            },
                           ),
-                          FilterChip(
-                            label: const Text('Batas Rupiah'),
-                            selected: _showBudgetLimit ||
-                                maxUnitPrice != null ||
-                                maxShippingFee != null,
-                            onSelected: (_) => setState(
-                              () => _showBudgetLimit = !_showBudgetLimit,
-                            ),
-                          ),
-                        ],
-                      ),
+                        ),
+                      ],
                     ),
                     if (_showBudgetLimit) ...[
                       const SizedBox(height: 8),

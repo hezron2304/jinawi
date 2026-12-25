@@ -11,6 +11,7 @@ class JinawiAssets {
   static const String menuRendang = 'assets/images/img_menu_rendang.jpg';
   static const String menuGeprek = 'assets/images/img_menu_geprek.jpg';
   static const String appArt = 'assets/images/ic_jinawi_art.jpg';
+  static const String logo = 'assets/images/logo_jinawi.jpg';
 
   static String ingredientImage(String ingredientKey) {
     switch (ingredientKey.toLowerCase()) {

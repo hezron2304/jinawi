@@ -226,39 +226,53 @@ class _RecipeDetailScreenState extends State<RecipeDetailScreen> {
                         ),
                       ),
                       child: Row(
-                        mainAxisAlignment: MainAxisAlignment.spaceBetween,
                         children: [
-                          Column(
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            children: [
-                              Text(
-                                'Jumlah Produksi',
-                                style: tt.titleSmall?.copyWith(
-                                  fontWeight: FontWeight.w700,
-                                  color: cs.onSecondaryContainer,
+                          Expanded(
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                Text(
+                                  'Jumlah Produksi',
+                                  style: tt.titleSmall?.copyWith(
+                                    fontWeight: FontWeight.w700,
+                                    color: cs.onSecondaryContainer,
+                                  ),
                                 ),
-                              ),
-                              Text('Total bahan dihitung otomatis',
-                                  style: tt.bodySmall),
-                            ],
+                                Text(
+                                  'Total bahan dihitung otomatis',
+                                  style: tt.bodySmall,
+                                  maxLines: 2,
+                                  overflow: TextOverflow.ellipsis,
+                                ),
+                              ],
+                            ),
                           ),
+                          const SizedBox(width: 10),
                           Row(
+                            mainAxisSize: MainAxisSize.min,
                             children: [
-                              Material(
-                                color: cs.surface,
-                                shape: CircleBorder(
-                                  side: BorderSide(color: cs.outline),
-                                ),
-                                child: IconButton(
-                                  onPressed: () => setState(() {
-                                    _portions = (_portions - 25).clamp(25, 1000);
-                                  }),
-                                  icon: const Icon(Icons.remove_rounded),
+                              SizedBox(
+                                width: 38,
+                                height: 38,
+                                child: Material(
+                                  color: cs.surface,
+                                  shape: CircleBorder(
+                                    side: BorderSide(color: cs.outline),
+                                  ),
+                                  child: IconButton(
+                                    padding: EdgeInsets.zero,
+                                    iconSize: 20,
+                                    onPressed: () => setState(() {
+                                      _portions =
+                                          (_portions - 25).clamp(25, 1000);
+                                    }),
+                                    icon: const Icon(Icons.remove_rounded),
+                                  ),
                                 ),
                               ),
                               Padding(
                                 padding:
-                                    const EdgeInsets.symmetric(horizontal: 12),
+                                    const EdgeInsets.symmetric(horizontal: 10),
                                 child: Text(
                                   '$_portions',
                                   style: tt.titleLarge?.copyWith(
@@ -267,15 +281,22 @@ class _RecipeDetailScreenState extends State<RecipeDetailScreen> {
                                   ),
                                 ),
                               ),
-                              Material(
-                                color: cs.primary,
-                                shape: const CircleBorder(),
-                                child: IconButton(
-                                  onPressed: () => setState(() {
-                                    _portions = (_portions + 25).clamp(25, 1000);
-                                  }),
-                                  icon: const Icon(Icons.add_rounded,
-                                      color: Colors.white),
+                              SizedBox(
+                                width: 38,
+                                height: 38,
+                                child: Material(
+                                  color: cs.primary,
+                                  shape: const CircleBorder(),
+                                  child: IconButton(
+                                    padding: EdgeInsets.zero,
+                                    iconSize: 20,
+                                    onPressed: () => setState(() {
+                                      _portions =
+                                          (_portions + 25).clamp(25, 1000);
+                                    }),
+                                    icon: const Icon(Icons.add_rounded,
+                                        color: Colors.white),
+                                  ),
                                 ),
                               ),
                             ],
