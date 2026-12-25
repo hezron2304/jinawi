@@ -5,6 +5,7 @@ import 'package:intl/intl.dart';
 import '../data/ai_procurement_service.dart';
 import '../data/jinawi_storage.dart';
 import '../data/mock_store_simulator.dart';
+import '../data/public_market_price_service.dart';
 import '../data/telegram_channel_adapter.dart';
 import '../domain/deterministic_engine.dart';
 import '../domain/models.dart';
@@ -231,6 +232,11 @@ class JinawiController extends ChangeNotifier {
   List<EditableNeedItem> editableNeeds = [];
   bool needsConfirmedByUser = false;
 
+  // Real-time public food price alerts (Badan Pangan Nasional / Bapanas)
+  List<PublicMarketAlert> marketAlerts = const [];
+  bool isLoadingMarketAlerts = false;
+  String? marketUpdatedAtLabel;
+
   JinawiController() {
     _executeDeterministicRun(
       rawOrderText:
@@ -266,8 +272,74 @@ class JinawiController extends ChangeNotifier {
         recipes = savedRecipes;
       }
       notifyListeners();
+      // Fetch real-time public food prices (Bapanas) in background
+      refreshPublicMarketPrices(silent: true);
     } catch (_) {
       // Keep default seeded state cleanly if storage is unavailable (e.g., unit tests).
+    }
+  }
+
+  /// Fetches live national food price updates from Badan Pangan Nasional (Bapanas)
+  /// and dynamically updates both the rotating Pengadaan banner and catalog prices.
+  Future<void> refreshPublicMarketPrices({bool silent = false}) async {
+    if (isLoadingMarketAlerts) return;
+    isLoadingMarketAlerts = true;
+    if (!silent) notifyListeners();
+
+    try {
+      final liveAll = await PublicMarketPriceService.fetchLiveBapanasPrices();
+      if (liveAll.isNotEmpty) {
+        marketAlerts = PublicMarketPriceService.topBannerAlerts(liveAll);
+        marketUpdatedAtLabel = 'Update ${_nowTimeString()}';
+
+        // Sync matching catalog items with live public Bapanas prices
+        PublicMarketAlert? findLive(List<String> keywords) {
+          for (final kw in keywords) {
+            final hit = liveAll
+                .where((a) => a.name.toLowerCase().contains(kw))
+                .firstOrNull;
+            if (hit != null) return hit;
+          }
+          return null;
+        }
+
+        final keyMatchers = <String, List<String>>{
+          'cabai_rawit': ['cabai rawit'],
+          'cabai_keriting': ['cabai merah keriting'],
+          'ayam': ['daging ayam'],
+          'daging_sapi': ['daging sapi'],
+          'telur_ayam': ['telur ayam'],
+          'beras': ['beras medium'],
+          'minyak_goreng': ['minyak goreng kemasan', 'minyak goreng'],
+          'bawang_merah': ['bawang merah'],
+        };
+
+        catalog = catalog.map((item) {
+          final matchers = keyMatchers[item.key];
+          if (matchers == null) return item;
+          final live = findLive(matchers);
+          if (live == null) return item;
+          return IngredientCatalogItem(
+            key: item.key,
+            name: item.name,
+            category: item.category,
+            unit: item.unit,
+            todayAvgPrice: live.todayPrice,
+            changePercent: live.gapPercent.round(),
+            bestStoreName: item.bestStoreName,
+          );
+        }).toList();
+
+        if (!silent) {
+          snackbarMessage =
+              'Harga pangan publik (Bapanas) diperbarui (${liveAll.length} komoditas)!';
+        }
+      } else if (!silent) {
+        snackbarMessage = 'Gagal memuat harga publik. Periksa koneksi internet.';
+      }
+    } finally {
+      isLoadingMarketAlerts = false;
+      notifyListeners();
     }
   }
 

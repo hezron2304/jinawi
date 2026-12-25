@@ -1,4 +1,6 @@
+import 'dart:async';
 import 'package:flutter/material.dart';
+import '../../data/public_market_price_service.dart';
 import '../../domain/models.dart';
 import '../components/category_artwork.dart';
 import '../components/formatters.dart';
@@ -31,17 +33,54 @@ class ProcurementScreen extends StatefulWidget {
 
 class _ProcurementScreenState extends State<ProcurementScreen> {
   late final TextEditingController _searchCtrl;
+  late final PageController _bannerPageCtrl;
+  Timer? _autoSlideTimer;
+  int _bannerIndex = 0;
 
   @override
   void initState() {
     super.initState();
     _searchCtrl = TextEditingController(text: widget.controller.searchQuery);
+    _bannerPageCtrl = PageController();
+    _autoSlideTimer = Timer.periodic(const Duration(seconds: 5), (_) {
+      if (!mounted || !_bannerPageCtrl.hasClients) return;
+      final count = _effectiveAlerts(widget.controller).length;
+      if (count <= 1) return;
+      final next = (_bannerIndex + 1) % count;
+      _bannerPageCtrl.animateToPage(
+        next,
+        duration: const Duration(milliseconds: 420),
+        curve: Curves.easeInOut,
+      );
+    });
   }
 
   @override
   void dispose() {
+    _autoSlideTimer?.cancel();
+    _bannerPageCtrl.dispose();
     _searchCtrl.dispose();
     super.dispose();
+  }
+
+  List<PublicMarketAlert> _effectiveAlerts(JinawiController c) {
+    if (c.marketAlerts.isNotEmpty) return c.marketAlerts;
+    // Fallback alerts derived from catalog while live Bapanas data is loading
+    return c.catalog
+        .where((item) => item.changePercent != 0)
+        .take(5)
+        .map((item) => PublicMarketAlert(
+              id: item.key,
+              name: item.name,
+              unit: item.unit,
+              todayPrice: item.todayAvgPrice,
+              yesterdayPrice: item.todayAvgPrice,
+              gapPercent: item.changePercent.toDouble(),
+              isUp: item.changePercent > 0,
+              category: item.category,
+              sourceLabel: 'Pantauan Harga Pangan',
+            ))
+        .toList();
   }
 
   @override
@@ -63,105 +102,8 @@ class _ProcurementScreenState extends State<ProcurementScreen> {
         ),
         const SizedBox(height: 6),
 
-        // Price Spike Alert Banner (Cabai Merah)
-        Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 20),
-          child: GestureDetector(
-            onTap: widget.onOpenAgentWorkflow,
-            child: ClipRRect(
-              borderRadius: BorderRadius.circular(26),
-              child: SizedBox(
-                height: 166,
-                child: Stack(
-                  fit: StackFit.expand,
-                  children: [
-                    Image.asset(
-                      JinawiAssets.chiliAlert,
-                      fit: BoxFit.cover,
-                      alignment: Alignment.centerLeft,
-                    ),
-                    DecoratedBox(
-                      decoration: BoxDecoration(
-                        gradient: LinearGradient(
-                          begin: Alignment.centerLeft,
-                          end: Alignment.centerRight,
-                          stops: const [0.0, 0.38, 0.72, 1.0],
-                          colors: [
-                            Colors.transparent,
-                            JinawiColors.emeraldDark.withValues(alpha: 0.25),
-                            JinawiColors.emeraldDark.withValues(alpha: 0.84),
-                            JinawiColors.emeraldDark.withValues(alpha: 0.94),
-                          ],
-                        ),
-                      ),
-                    ),
-                    Align(
-                      alignment: Alignment.centerRight,
-                      child: Padding(
-                        padding: const EdgeInsets.only(right: 18),
-                        child: FractionallySizedBox(
-                          widthFactor: 0.56,
-                          child: Column(
-                            mainAxisSize: MainAxisSize.min,
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            children: [
-                              Container(
-                                padding: const EdgeInsets.symmetric(
-                                  horizontal: 9,
-                                  vertical: 3,
-                                ),
-                                decoration: BoxDecoration(
-                                  color: JinawiColors.coralError,
-                                  borderRadius: BorderRadius.circular(50),
-                                ),
-                                child: Row(
-                                  mainAxisSize: MainAxisSize.min,
-                                  children: [
-                                    const Icon(
-                                      Icons.arrow_upward_rounded,
-                                      color: Colors.white,
-                                      size: 12,
-                                    ),
-                                    const SizedBox(width: 3),
-                                    Text(
-                                      'Naik 18%',
-                                      style: tt.labelSmall?.copyWith(
-                                        fontWeight: FontWeight.w800,
-                                        fontSize: 10.5,
-                                        color: Colors.white,
-                                      ),
-                                    ),
-                                  ],
-                                ),
-                              ),
-                              const SizedBox(height: 6),
-                              Text(
-                                'Cabai Merah',
-                                style: tt.titleLarge?.copyWith(
-                                  fontWeight: FontWeight.w800,
-                                  fontSize: 19,
-                                  color: Colors.white,
-                                ),
-                              ),
-                              const SizedBox(height: 4),
-                              Text(
-                                'Ketuk untuk cari opsi hemat di Agen →',
-                                style: tt.bodySmall?.copyWith(
-                                  fontSize: 11.5,
-                                  color: Colors.white.withValues(alpha: 0.88),
-                                ),
-                              ),
-                            ],
-                          ),
-                        ),
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-            ),
-          ),
-        ),
+        // Dynamic Live Public Market Alert Carousel (Auto-updating from Bapanas)
+        _buildLiveMarketCarousel(context, c),
         const SizedBox(height: 16),
 
         // Search Bar + Filter Button
@@ -395,6 +337,220 @@ class _ProcurementScreenState extends State<ProcurementScreen> {
             ),
           ),
         ),
+      ],
+    );
+  }
+
+  Widget _buildLiveMarketCarousel(BuildContext context, JinawiController c) {
+    final cs = Theme.of(context).colorScheme;
+    final tt = Theme.of(context).textTheme;
+    final alerts = _effectiveAlerts(c);
+    if (alerts.isEmpty) return const SizedBox.shrink();
+    final safeIdx = _bannerIndex.clamp(0, alerts.length - 1);
+
+    return Column(
+      children: [
+        SizedBox(
+          height: 158,
+          child: PageView.builder(
+            controller: _bannerPageCtrl,
+            itemCount: alerts.length,
+            onPageChanged: (idx) => setState(() => _bannerIndex = idx),
+            itemBuilder: (_, idx) {
+              final alert = alerts[idx];
+              final isUp = alert.isUp;
+              final gradColors = isUp
+                  ? const [Color(0xFFB42318), Color(0xFF8A1C14), Color(0xFF5D130E)]
+                  : const [
+                      JinawiColors.emeraldSoft,
+                      JinawiColors.emeraldPrimary,
+                      JinawiColors.emeraldDark,
+                    ];
+
+              return Padding(
+                padding: const EdgeInsets.symmetric(horizontal: 20),
+                child: GestureDetector(
+                  onTap: widget.onOpenAgentWorkflow,
+                  child: Container(
+                    decoration: BoxDecoration(
+                      borderRadius: BorderRadius.circular(24),
+                      gradient: LinearGradient(
+                        begin: Alignment.topLeft,
+                        end: Alignment.bottomRight,
+                        colors: gradColors,
+                      ),
+                    ),
+                    padding: const EdgeInsets.fromLTRB(16, 13, 14, 13),
+                    child: Row(
+                      children: [
+                        // Dynamic commodity visual (real Bapanas image or category artwork)
+                        Container(
+                          width: 82,
+                          height: 82,
+                          decoration: BoxDecoration(
+                            color: Colors.white.withValues(alpha: 0.16),
+                            borderRadius: BorderRadius.circular(20),
+                            border: Border.all(
+                              color: Colors.white.withValues(alpha: 0.22),
+                            ),
+                          ),
+                          padding: const EdgeInsets.all(8),
+                          child: alert.imageUrl != null
+                              ? Image.network(
+                                  alert.imageUrl!,
+                                  fit: BoxFit.contain,
+                                  errorBuilder: (_, _, _) =>
+                                      CategoryIllustration(
+                                    category: alert.category,
+                                    size: 56,
+                                  ),
+                                )
+                              : CategoryIllustration(
+                                  category: alert.category,
+                                  size: 56,
+                                ),
+                        ),
+                        const SizedBox(width: 14),
+                        Expanded(
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            mainAxisAlignment: MainAxisAlignment.center,
+                            children: [
+                              Row(
+                                children: [
+                                  Container(
+                                    padding: const EdgeInsets.symmetric(
+                                      horizontal: 8,
+                                      vertical: 2.5,
+                                    ),
+                                    decoration: BoxDecoration(
+                                      color: Colors.white.withValues(alpha: 0.22),
+                                      borderRadius: BorderRadius.circular(50),
+                                    ),
+                                    child: Row(
+                                      mainAxisSize: MainAxisSize.min,
+                                      children: [
+                                        Icon(
+                                          isUp
+                                              ? Icons.arrow_upward_rounded
+                                              : Icons.arrow_downward_rounded,
+                                          color: Colors.white,
+                                          size: 11,
+                                        ),
+                                        const SizedBox(width: 3),
+                                        Text(
+                                          alert.trendLabel,
+                                          style: tt.labelSmall?.copyWith(
+                                            fontWeight: FontWeight.w800,
+                                            fontSize: 10,
+                                            color: Colors.white,
+                                          ),
+                                        ),
+                                      ],
+                                    ),
+                                  ),
+                                  const SizedBox(width: 6),
+                                  Expanded(
+                                    child: Text(
+                                      c.marketUpdatedAtLabel ?? 'Live Bapanas',
+                                      maxLines: 1,
+                                      overflow: TextOverflow.ellipsis,
+                                      style: tt.labelSmall?.copyWith(
+                                        fontSize: 9.5,
+                                        color: Colors.white.withValues(alpha: 0.78),
+                                      ),
+                                    ),
+                                  ),
+                                  InkWell(
+                                    onTap: c.isLoadingMarketAlerts
+                                        ? null
+                                        : () => c.refreshPublicMarketPrices(
+                                              silent: false,
+                                            ),
+                                    borderRadius: BorderRadius.circular(50),
+                                    child: Padding(
+                                      padding: const EdgeInsets.all(3),
+                                      child: c.isLoadingMarketAlerts
+                                          ? const SizedBox(
+                                              width: 13,
+                                              height: 13,
+                                              child: CircularProgressIndicator(
+                                                strokeWidth: 1.8,
+                                                color: Colors.white,
+                                              ),
+                                            )
+                                          : Icon(
+                                              Icons.refresh_rounded,
+                                              size: 16,
+                                              color: Colors.white
+                                                  .withValues(alpha: 0.9),
+                                            ),
+                                    ),
+                                  ),
+                                ],
+                              ),
+                              const SizedBox(height: 6),
+                              Text(
+                                alert.name,
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: tt.titleMedium?.copyWith(
+                                  fontWeight: FontWeight.w800,
+                                  color: Colors.white,
+                                ),
+                              ),
+                              Text(
+                                '${formatRupiah(alert.todayPrice)}/${alert.unit}  •  ${alert.sourceLabel}',
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: tt.labelSmall?.copyWith(
+                                  fontWeight: FontWeight.w700,
+                                  color: const Color(0xFFECFFCE),
+                                ),
+                              ),
+                              const SizedBox(height: 5),
+                              Text(
+                                alert.actionTip,
+                                maxLines: 2,
+                                overflow: TextOverflow.ellipsis,
+                                style: tt.bodySmall?.copyWith(
+                                  fontSize: 11,
+                                  color: Colors.white.withValues(alpha: 0.88),
+                                  height: 1.25,
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                ),
+              );
+            },
+          ),
+        ),
+        if (alerts.length > 1) ...[
+          const SizedBox(height: 8),
+          Row(
+            mainAxisAlignment: MainAxisAlignment.center,
+            children: List.generate(alerts.length, (i) {
+              final active = i == safeIdx;
+              return AnimatedContainer(
+                duration: const Duration(milliseconds: 220),
+                margin: const EdgeInsets.symmetric(horizontal: 3),
+                width: active ? 18 : 6,
+                height: 6,
+                decoration: BoxDecoration(
+                  color: active
+                      ? cs.primary
+                      : cs.outline.withValues(alpha: 0.7),
+                  borderRadius: BorderRadius.circular(50),
+                ),
+              );
+            }),
+          ),
+        ],
       ],
     );
   }
