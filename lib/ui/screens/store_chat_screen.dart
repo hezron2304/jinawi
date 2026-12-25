@@ -58,6 +58,37 @@ class _StoreChatScreenState extends State<StoreChatScreen> {
     final isTelegramLive = run?.activeChannelCode == 'telegram';
     final bottomPad = MediaQuery.of(context).padding.bottom;
 
+    if (c.pendingNegotiationFinishAlert && run != null) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (!mounted || !c.pendingNegotiationFinishAlert) return;
+        c.dismissNegotiationFinishAlert();
+        showDialog(
+          context: context,
+          builder: (dialogCtx) => AlertDialog(
+            shape:
+                RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
+            title: const Text('Negosiasi Selesai'),
+            content: const Text(
+              'Harga dari toko sudah final. Kembali ke halaman utama untuk meninjau Margin dan mengambil keputusan.',
+            ),
+            actions: [
+              TextButton(
+                onPressed: () => Navigator.of(dialogCtx).pop(),
+                child: const Text('Tetap di Chat'),
+              ),
+              FilledButton(
+                onPressed: () {
+                  Navigator.of(dialogCtx).pop();
+                  Navigator.of(context).pop();
+                },
+                child: const Text('Kembali & Cek Margin'),
+              ),
+            ],
+          ),
+        );
+      });
+    }
+
     return Scaffold(
       body: Column(
         children: [
@@ -347,3 +378,4 @@ class _StoreChatScreenState extends State<StoreChatScreen> {
     );
   }
 }
+

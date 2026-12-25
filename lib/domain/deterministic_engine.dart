@@ -291,20 +291,111 @@ class DeterministicEngine {
   }) {
     final baseCost = breakdown.totalCostPerPortion;
     final basePrice = breakdown.sellPricePerPortion;
-    final isNasiKotak = menuName.toLowerCase().contains('ayam');
-    final opt1Saving = isNasiKotak ? 530 : (baseCost * 0.065).round();
-    final opt2Saving = isNasiKotak ? 380 : (baseCost * 0.048).round();
-    final opt3NewPrice = basePrice + 1000;
+    final lowerMenu = menuName.toLowerCase();
+    final hasChickenAndChili = lowerMenu.contains('ayam') ||
+        lowerMenu.contains('geprek') ||
+        lowerMenu.contains('rendang') ||
+        breakdown.items.any((e) => e.key.toLowerCase().contains('ayam'));
+
+    if (hasChickenAndChili) {
+      final isNasiKotak = lowerMenu.contains('ayam');
+      final opt1Saving = isNasiKotak ? 530 : (baseCost * 0.065).round();
+      final opt2Saving = isNasiKotak ? 380 : (baseCost * 0.048).round();
+      final opt3NewPrice = basePrice + 1000;
+
+      final opt1Cost = math.max(0, baseCost - opt1Saving);
+      final opt2Cost = math.max(0, baseCost - opt2Saving);
+
+      final opt1 = RescueOption(
+        id: 'opt_sambal_mix',
+        number: 1,
+        title: 'Sambal campur 50:50',
+        detail:
+            '10 g cabai rawit + 10 g cabai keriting (Rp45.000/kg dari Pak Joko). Hemat Rp$opt1Saving/porsi.',
+        isRecipeChangeL2: true,
+        savingsPerPortion: opt1Saving,
+        newCostPerPortion: opt1Cost,
+        newSellPrice: basePrice,
+        newCostRatio: opt1Cost / basePrice,
+      );
+      final opt2 = RescueOption(
+        id: 'opt_chicken_70g',
+        number: 2,
+        title: 'Takaran ayam 80 g → 70 g',
+        detail:
+            'Kurangi porsi protein sedikit tanpa mengorbankan rasa bumbu. Hemat Rp$opt2Saving/porsi.',
+        isRecipeChangeL2: true,
+        savingsPerPortion: opt2Saving,
+        newCostPerPortion: opt2Cost,
+        newSellPrice: basePrice,
+        newCostRatio: opt2Cost / basePrice,
+      );
+      final opt3 = RescueOption(
+        id: 'opt_price_up',
+        number: 3,
+        title: 'Naikkan harga jual +Rp1.000',
+        detail:
+            'Sesuaikan harga jual menjadi ${formatRupiahPlain(opt3NewPrice)} per kotak tanpa ubah takaran.',
+        isRecipeChangeL2: false,
+        savingsPerPortion: 0,
+        newCostPerPortion: baseCost,
+        newSellPrice: opt3NewPrice,
+        newCostRatio: baseCost / opt3NewPrice,
+      );
+
+      final combo12Cost = math.max(0, baseCost - opt1Saving - opt2Saving);
+      final combo12 = RescueCombo(
+        id: 'combo_1_2',
+        label: 'Rekomendasi: Opsi 1 + 2',
+        optionIds: [opt1.id, opt2.id],
+        description:
+            'Modal turun ke ${formatRupiahPlain(combo12Cost)}/porsi — masuk batas 40%.',
+        resultingCostPerPortion: combo12Cost,
+        resultingSellPrice: basePrice,
+        resultingRatio: combo12Cost / basePrice,
+        dailySavings: (opt1Saving + opt2Saving) * portions,
+      );
+
+      final combo13Cost = math.max(0, baseCost - opt1Saving);
+      final combo13 = RescueCombo(
+        id: 'combo_1_3',
+        label: 'Alternatif: Opsi 1 + 3',
+        optionIds: [opt1.id, opt3.id],
+        description: 'Jaga ukuran ayam penuh, sesuaikan harga jual +Rp1.000.',
+        resultingCostPerPortion: combo13Cost,
+        resultingSellPrice: opt3NewPrice,
+        resultingRatio: combo13Cost / opt3NewPrice,
+        dailySavings: (opt1Saving + 1000) * portions,
+      );
+
+      return ([opt1, opt2, opt3], [combo12, combo13]);
+    }
+
+    // Dynamic context-aware rescue options for ANY menu (e.g. Jus Buah Naga, Nasi Uduk, Pecel Lele)
+    final sortedItems = List<MapEntry<String, int>>.from(breakdown.items)
+      ..sort((a, b) => b.value.compareTo(a.value));
+    final top1 = sortedItems.isNotEmpty ? sortedItems[0] : null;
+    final top2 = sortedItems.length > 1 ? sortedItems[1] : null;
+
+    final opt1Saving = top1 != null
+        ? math.max(100, (top1.value * 0.15).round())
+        : math.max(100, (baseCost * 0.08).round());
+    final opt2Saving = top2 != null
+        ? math.max(100, (top2.value * 0.12).round())
+        : math.max(100, (baseCost * 0.05).round());
+    final opt3Bump = baseCost > basePrice ? 2000 : 1000;
+    final opt3NewPrice = basePrice + opt3Bump;
 
     final opt1Cost = math.max(0, baseCost - opt1Saving);
     final opt2Cost = math.max(0, baseCost - opt2Saving);
 
     final opt1 = RescueOption(
-      id: 'opt_sambal_mix',
+      id: 'opt_main_trim',
       number: 1,
-      title: 'Sambal campur 50:50',
-      detail:
-          '10 g cabai rawit + 10 g cabai keriting (Rp45.000/kg dari Pak Joko). Hemat Rp$opt1Saving/porsi.',
+      title: top1 != null
+          ? 'Efisiensi takaran ${top1.key} (-15%)'
+          : 'Efisiensi bahan utama (-15%)',
+      detail: 'Sesuaikan porsi bahan termahal. Hemat ${formatRupiahPlain(opt1Saving)}/porsi.',
       isRecipeChangeL2: true,
       savingsPerPortion: opt1Saving,
       newCostPerPortion: opt1Cost,
@@ -312,11 +403,12 @@ class DeterministicEngine {
       newCostRatio: opt1Cost / basePrice,
     );
     final opt2 = RescueOption(
-      id: 'opt_chicken_70g',
+      id: 'opt_sub_trim',
       number: 2,
-      title: 'Takaran ayam 80 g → 70 g',
-      detail:
-          'Kurangi porsi protein sedikit tanpa mengorbankan rasa bumbu. Hemat Rp$opt2Saving/porsi.',
+      title: top2 != null
+          ? 'Optimalkan ${top2.key} (-12%)'
+          : 'Hemat bahan pendukung (-12%)',
+      detail: 'Kurangi sedikit bahan pelengkap. Hemat ${formatRupiahPlain(opt2Saving)}/porsi.',
       isRecipeChangeL2: true,
       savingsPerPortion: opt2Saving,
       newCostPerPortion: opt2Cost,
@@ -326,9 +418,8 @@ class DeterministicEngine {
     final opt3 = RescueOption(
       id: 'opt_price_up',
       number: 3,
-      title: 'Naikkan harga jual +Rp1.000',
-      detail:
-          'Sesuaikan harga jual menjadi ${formatRupiahPlain(opt3NewPrice)} per kotak tanpa ubah takaran.',
+      title: 'Naikkan harga jual +${formatRupiahPlain(opt3Bump)}',
+      detail: 'Harga jual jadi ${formatRupiahPlain(opt3NewPrice)}/porsi tanpa ubah resep.',
       isRecipeChangeL2: false,
       savingsPerPortion: 0,
       newCostPerPortion: baseCost,
@@ -342,7 +433,7 @@ class DeterministicEngine {
       label: 'Rekomendasi: Opsi 1 + 2',
       optionIds: [opt1.id, opt2.id],
       description:
-          'Modal turun ke ${formatRupiahPlain(combo12Cost)}/porsi — masuk batas 40%.',
+          'Harga jual tetap, modal turun jadi ${formatRupiahPlain(combo12Cost)}/porsi.',
       resultingCostPerPortion: combo12Cost,
       resultingSellPrice: basePrice,
       resultingRatio: combo12Cost / basePrice,
@@ -354,11 +445,12 @@ class DeterministicEngine {
       id: 'combo_1_3',
       label: 'Alternatif: Opsi 1 + 3',
       optionIds: [opt1.id, opt3.id],
-      description: 'Jaga ukuran ayam penuh, sesuaikan harga jual +Rp1.000.',
+      description:
+          'Efisiensi bahan utama + harga jual ${formatRupiahPlain(opt3NewPrice)}.',
       resultingCostPerPortion: combo13Cost,
       resultingSellPrice: opt3NewPrice,
       resultingRatio: combo13Cost / opt3NewPrice,
-      dailySavings: (opt1Saving + 1000) * portions,
+      dailySavings: (opt1Saving + opt3Bump) * portions,
     );
 
     return ([opt1, opt2, opt3], [combo12, combo13]);

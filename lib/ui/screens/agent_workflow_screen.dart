@@ -89,6 +89,96 @@ class _AgentWorkflowScreenState extends State<AgentWorkflowScreen> {
     );
   }
 
+  void _showNegotiationFinishedDialog(
+    BuildContext context,
+    JinawiController c,
+    ProcurementRun run,
+  ) {
+    final cs = Theme.of(context).colorScheme;
+    final tt = Theme.of(context).textTheme;
+    showDialog(
+      context: context,
+      builder: (dialogCtx) => AlertDialog(
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(22)),
+        icon: CircleAvatar(
+          radius: 22,
+          backgroundColor: cs.primaryContainer,
+          child: Icon(Icons.check_circle_rounded, color: cs.primary, size: 26),
+        ),
+        title: const Text(
+          'Negosiasi Selesai',
+          textAlign: TextAlign.center,
+        ),
+        content: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Text(
+              'Harga dari toko sudah final dan tidak bisa kurang lagi. Silakan tinjau Margin untuk mengambil keputusan.',
+              textAlign: TextAlign.center,
+              style: tt.bodySmall?.copyWith(height: 1.4),
+            ),
+            const SizedBox(height: 12),
+            Container(
+              width: double.infinity,
+              padding: const EdgeInsets.all(10),
+              decoration: BoxDecoration(
+                color: cs.surfaceContainerHighest.withValues(alpha: 0.45),
+                borderRadius: BorderRadius.circular(14),
+              ),
+              child: Column(
+                children: [
+                  Row(
+                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                    children: [
+                      Text('Total Belanja', style: tt.labelSmall),
+                      Text(
+                        formatRupiah(run.totalSpend),
+                        style: tt.labelLarge
+                            ?.copyWith(fontWeight: FontWeight.w800),
+                      ),
+                    ],
+                  ),
+                  const SizedBox(height: 4),
+                  Row(
+                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                    children: [
+                      Text('Modal / Porsi', style: tt.labelSmall),
+                      Text(
+                        '${formatRupiah(run.breakdown.totalCostPerPortion)} (${formatPercent(run.breakdown.costRatio)})',
+                        style: tt.labelLarge?.copyWith(
+                          fontWeight: FontWeight.w800,
+                          color: run.breakdown.isOverLimit
+                              ? cs.error
+                              : cs.primary,
+                        ),
+                      ),
+                    ],
+                  ),
+                ],
+              ),
+            ),
+          ],
+        ),
+        actions: [
+          TextButton(
+            onPressed: () {
+              Navigator.of(dialogCtx).pop();
+              _openStoreChatScreen(context);
+            },
+            child: const Text('Lihat Chat'),
+          ),
+          FilledButton(
+            onPressed: () {
+              Navigator.of(dialogCtx).pop();
+              if (mounted) setState(() => _step = 2);
+            },
+            child: const Text('Lanjut ke Margin'),
+          ),
+        ],
+      ),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final c = widget.controller;
@@ -98,6 +188,15 @@ class _AgentWorkflowScreenState extends State<AgentWorkflowScreen> {
     // Ensure step never points to a locked step (e.g. after reset)
     if (!_canAccessStep(_step, c)) {
       _step = 0;
+    }
+
+    // Show unmissable confirmation popup when live negotiation finishes!
+    if (c.pendingNegotiationFinishAlert && run != null) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (!mounted || !c.pendingNegotiationFinishAlert) return;
+        c.dismissNegotiationFinishAlert();
+        _showNegotiationFinishedDialog(context, c, run);
+      });
     }
 
     final subtitle = switch (_step) {
