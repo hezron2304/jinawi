@@ -185,6 +185,8 @@ class JinawiController extends ChangeNotifier {
   bool isCheckingTelegram = false;
   bool isSendingTelegram = false;
   int liveReplyCount = 0;
+  int liveNegotiationRound = 0;
+  bool liveNegotiationFinished = false;
   final Map<String, StoreQuote> _liveQuotesByKey = {};
 
   JinawiController() {
@@ -1280,7 +1282,6 @@ class JinawiController extends ChangeNotifier {
       preserveNotice: false,
       preserveGate1: true,
     );
-    snackbarMessage = 'Keranjang berubah • hash persetujuan diperbarui.';
     notifyListeners();
   }
 
@@ -1294,8 +1295,6 @@ class JinawiController extends ChangeNotifier {
       preserveNotice: false,
       preserveGate1: true,
     );
-    snackbarMessage =
-        'Kombinasi penyelamatan diterapkan • tinjau Gerbang 2.';
     notifyListeners();
   }
 
@@ -1637,10 +1636,12 @@ class JinawiController extends ChangeNotifier {
     double deliveryHour = 5.5;
     String parserLabel = 'Parser Deterministik';
     bool aiSecurityFlag = false;
+    bool aiIsFinal = false;
 
     switch (aiRes) {
       case AiSuccess<ParsedLiveStoreReplyAi>(:final data, :final modelUsed):
         aiSecurityFlag = data.securityFlag;
+        aiIsFinal = data.isPriceFinal;
         parsedItems = data.items;
         shippingFee = data.shippingFee;
         deliveryHour = data.deliveryHour;
@@ -1649,6 +1650,9 @@ class JinawiController extends ChangeNotifier {
       case AiError<ParsedLiveStoreReplyAi>():
         break;
     }
+
+    final localIsFinal = _detectFinalPriceReply(msg.text);
+    final storeSaysFinal = aiIsFinal || localIsFinal;
 
     if (aiSecurityFlag) {
       final blockedBubble = StoreChatMessage(
@@ -1699,11 +1703,47 @@ class JinawiController extends ChangeNotifier {
     liveReplyCount += 1;
 
     if (parsedItems.isEmpty) {
-      // Plain conversational reply without explicit prices
+      // Plain conversational reply (e.g. "harga sudah pas / tidak bisa kurang")
+      if (storeSaysFinal) {
+        liveNegotiationFinished = true;
+        stopTelegramPolling();
+        const closingText =
+            'Baik, terima kasih infonya. Harga final kami catat dan sedang menunggu keputusan pemilik usaha.';
+        await TelegramChannelAdapter.sendMessage(
+          chatId: _activeTelegramChatId,
+          text: '✅ $closingText',
+        );
+        final ackBubble = StoreChatMessage(
+          id: _nextId('msg'),
+          storeId: 'telegram_live',
+          storeName: '${msg.senderName} (Telegram)',
+          fromAgent: true,
+          isBindingOrder: false,
+          text: closingText,
+          channelCode: 'telegram',
+          timestampLabel: _nowTimeString(),
+        );
+        activeRun = run.copyWith(
+          chatTranscript: [...updatedTranscript, ackBubble],
+          channelFallbackNotice:
+              'Harga sudah FINAL dari ${msg.senderName} (tidak bisa kurang). Silakan lanjut ke Margin untuk ambil keputusan.',
+        );
+        _appendTrace(
+          'negotiate_live_final',
+          AutonomyLevel.l1,
+          TraceStatus.ok,
+          'Toko menyatakan harga sudah final',
+          'Agen menghentikan tawar-menawar dan menyerahkan keputusan ke pemilik.',
+        );
+        snackbarMessage =
+            'Harga sudah fix dari toko! Silakan lanjut ke Margin.';
+        return;
+      }
+
       activeRun = run.copyWith(
         chatTranscript: updatedTranscript,
         channelFallbackNotice:
-            'Balasan baru dari ${msg.senderName} diterima (belum ada angka harga terdeteksi).',
+            'Balasan baru dari ${msg.senderName} diterima.',
       );
       _appendTrace(
         'parse_telegram_reply',
@@ -1712,7 +1752,6 @@ class JinawiController extends ChangeNotifier {
         'Balasan teks diterima dari ${msg.senderName}',
         msg.text,
       );
-      snackbarMessage = 'Balasan baru dari ${msg.senderName} di Telegram!';
       return;
     }
 
@@ -1775,7 +1814,7 @@ class JinawiController extends ChangeNotifier {
     activeRun = run.copyWith(
       chatTranscript: updatedTranscript,
       channelFallbackNotice:
-          'Harga real-time dari ${msg.senderName} diterapkan (${updatedNames.join(', ')})!',
+          'Harga live dari ${msg.senderName} diterima (${updatedNames.length} bahan).',
     );
     _executeDeterministicRun(
       rawOrderText: run.rawOrderText,
@@ -1805,8 +1844,133 @@ class JinawiController extends ChangeNotifier {
       ),
       ...notifications,
     ];
-    snackbarMessage =
-        'Harga live dari Telegram masuk! Margin & total belanja otomatis diperbarui.';
+
+    // --- AUTONOMOUS AGENT NEGOTIATION DECISION ---
+    final latestRun = activeRun;
+    if (latestRun == null) return;
+
+    final needsCounter = latestRun.breakdown.isOverLimit ||
+        _liveQuotesByKey.values
+            .any((q) => q.priceBandStatus == PriceBandStatus.aboveBand);
+
+    if (storeSaysFinal ||
+        !needsCounter ||
+        liveNegotiationRound >= profile.maxCounterRounds) {
+      liveNegotiationFinished = true;
+      stopTelegramPolling();
+      final statusNote = storeSaysFinal
+          ? 'Harga sudah FINAL dari ${msg.senderName} (tidak bisa kurang). Silakan lanjut ke Margin untuk keputusan Anda.'
+          : (!needsCounter
+              ? 'Harga dari ${msg.senderName} sudah masuk batas margin aman! Silakan lanjut ke Margin.'
+              : 'Batas tawar ${profile.maxCounterRounds} putaran tercapai. Harga terakhir dicatat — silakan lanjut ke Margin untuk keputusan Anda.');
+      const ackMsg =
+          'Terima kasih penawarannya. Harga sudah kami catat dan sedang diteruskan ke pemilik usaha untuk keputusan final.';
+      await TelegramChannelAdapter.sendMessage(
+        chatId: _activeTelegramChatId,
+        text: '✅ $ackMsg',
+      );
+      final ackBubble = StoreChatMessage(
+        id: _nextId('msg'),
+        storeId: 'telegram_live',
+        storeName: '${msg.senderName} (Telegram)',
+        fromAgent: true,
+        isBindingOrder: false,
+        text: ackMsg,
+        channelCode: 'telegram',
+        timestampLabel: _nowTimeString(),
+      );
+      activeRun = latestRun.copyWith(
+        chatTranscript: [...latestRun.chatTranscript, ackBubble],
+        channelFallbackNotice: statusNote,
+      );
+      _appendTrace(
+        'negotiate_live_complete',
+        AutonomyLevel.l1,
+        TraceStatus.ok,
+        'Negosiasi selesai — menunggu keputusan pemilik',
+        statusNote,
+      );
+      return;
+    }
+
+    // Send automatic polite counter-offer (respecting maxCounterRounds & price band floor)
+    liveNegotiationRound += 1;
+    final targetProposals = <String>[];
+    for (final q in _liveQuotesByKey.values.take(3)) {
+      final band = latestRun.priceBands[q.ingredientKey];
+      final floor = (band != null && band.isAvailable)
+          ? band.minPrice
+          : (q.unitPrice * 0.85).round();
+      final rawTarget = (q.unitPrice * 0.88).round();
+      final safeTarget = math.max(rawTarget, floor);
+      if (safeTarget < q.unitPrice) {
+        targetProposals.add('${q.ingredientName} ${formatRupiah(safeTarget)}/kg');
+      }
+    }
+
+    final proposalText = targetProposals.isNotEmpty
+        ? targetProposals.join(', ')
+        : 'potongan sekitar 10%';
+    final counterMsg =
+        'Halo ${msg.senderName}, terima kasih infonya. Tawar putaran $liveNegotiationRound/${profile.maxCounterRounds}: '
+        'apa bisa dibantu turun di kisaran $proposalText? '
+        'Kalau memang sudah harga fix/pas dan tidak bisa kurang, kabari saja ya.';
+
+    final sendRes = await TelegramChannelAdapter.sendMessage(
+      chatId: _activeTelegramChatId,
+      text: '🤝 $counterMsg',
+    );
+    if (sendRes is SentTelegram) {
+      final counterBubble = StoreChatMessage(
+        id: _nextId('msg'),
+        storeId: 'telegram_live',
+        storeName: '${msg.senderName} (Telegram)',
+        fromAgent: true,
+        isBindingOrder: false,
+        text: counterMsg,
+        channelCode: 'telegram',
+        timestampLabel: _nowTimeString(),
+      );
+      activeRun = latestRun.copyWith(
+        chatTranscript: [...latestRun.chatTranscript, counterBubble],
+        channelFallbackNotice:
+            'Agen otomatis menawar (putaran $liveNegotiationRound/${profile.maxCounterRounds}) ke ${msg.senderName}. Menunggu balasan...',
+      );
+      _appendTrace(
+        'negotiate_live_counter',
+        AutonomyLevel.l1,
+        TraceStatus.ok,
+        'Agen mengirim tawar putaran $liveNegotiationRound/${profile.maxCounterRounds}',
+        proposalText,
+      );
+    }
+  }
+
+  bool _detectFinalPriceReply(String raw) {
+    final lower = raw.toLowerCase();
+    const keywords = [
+      'fix',
+      'final',
+      'finis',
+      'finish',
+      'harga pas',
+      'sudah pas',
+      'udah pas',
+      'nett',
+      'net ',
+      'mentok',
+      'tidak bisa kurang',
+      'gak bisa kurang',
+      'ga bisa kurang',
+      'nggak bisa kurang',
+      'gabisa kurang',
+      'tidak bisa turun',
+      'gak bisa turun',
+      'harga mati',
+      'paling murah',
+      'deal',
+    ];
+    return keywords.any(lower.contains);
   }
 
   ParsedLiveStoreReplyAi _parseLiveReplyDeterministic(
@@ -1930,6 +2094,8 @@ class JinawiController extends ChangeNotifier {
     stopTelegramPolling();
     _liveQuotesByKey.clear();
     liveReplyCount = 0;
+    liveNegotiationRound = 0;
+    liveNegotiationFinished = false;
     hasUserRunAgent = false;
     lastAiOrderSummary = null;
     policy.resetIdempotency();

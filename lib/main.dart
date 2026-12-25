@@ -312,7 +312,19 @@ class _JinawiAppState extends State<JinawiApp> {
     final msg = controller.snackbarMessage;
     if (msg != null && msg.isNotEmpty) {
       WidgetsBinding.instance.addPostFrameCallback((_) {
-        _messengerKey.currentState?.showSnackBar(SnackBar(content: Text(msg)));
+        _messengerKey.currentState
+          ?..clearSnackBars()
+          ..showSnackBar(
+            SnackBar(
+              content: Text(msg),
+              behavior: SnackBarBehavior.floating,
+              duration: const Duration(seconds: 2),
+              margin: const EdgeInsets.fromLTRB(16, 0, 16, 76),
+              shape: RoundedRectangleBorder(
+                borderRadius: BorderRadius.circular(14),
+              ),
+            ),
+          );
         controller.clearSnackbar();
       });
     }

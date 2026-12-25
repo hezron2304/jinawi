@@ -35,6 +35,7 @@ class _AgentWorkflowScreenState extends State<AgentWorkflowScreen> {
   /// 0 = Pesanan, 1 = Toko & Chat (G1), 2 = Hitung Margin, 3 = Pesan Final (G2)
   int _step = 0;
   bool _ingredientsExpanded = false;
+  bool _marginBreakdownExpanded = false;
   bool _chatExpanded = true;
 
   @override
@@ -108,7 +109,7 @@ class _AgentWorkflowScreenState extends State<AgentWorkflowScreen> {
         children: [
           SizedBox(height: MediaQuery.of(context).padding.top),
           SubScreenTopBar(
-            title: 'Penjaga Margin & Agen',
+            title: 'Penjaga Margin',
             subtitle: subtitle,
             onBack: () {
               if (_step > 0) {
@@ -344,15 +345,11 @@ class _AgentWorkflowScreenState extends State<AgentWorkflowScreen> {
   }
 
   // ===========================================================================
-  // PAGE 0: TULIS PESANANMU
+  // PAGE 0: TULIS PESANANMU (Clean & Minimalist + Dropdown Menu Tersimpan)
   // ===========================================================================
   Widget _buildStep0OrderPage(BuildContext context, JinawiController c) {
     final cs = Theme.of(context).colorScheme;
     final tt = Theme.of(context).textTheme;
-    final quickPrompts = c.recipes
-        .take(3)
-        .map((r) => 'Besok 50 ${r.menuName}, sebelum jam 06.00')
-        .toList();
 
     return ListView(
       padding: const EdgeInsets.fromLTRB(16, 4, 16, 28),
@@ -361,12 +358,83 @@ class _AgentWorkflowScreenState extends State<AgentWorkflowScreen> {
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              const _StepHeader(
-                number: 1,
-                title: 'Tulis Pesananmu',
-                subtitle: 'Agen otomatis menghitung kebutuhan bahan dari resep',
+              Row(
+                children: [
+                  Expanded(
+                    child: Text(
+                      'Tulis Pesananmu',
+                      style:
+                          tt.titleMedium?.copyWith(fontWeight: FontWeight.w800),
+                    ),
+                  ),
+                  PopupMenuButton<Recipe>(
+                    onSelected: (recipe) {
+                      final sample =
+                          'Besok 50 ${recipe.menuName}, sebelum jam 06.00';
+                      _promptCtrl.text = sample;
+                      c.updateOrderPrompt(sample);
+                    },
+                    shape: RoundedRectangleBorder(
+                      borderRadius: BorderRadius.circular(16),
+                    ),
+                    itemBuilder: (_) => c.recipes.map((r) {
+                      return PopupMenuItem<Recipe>(
+                        value: r,
+                        child: Row(
+                          children: [
+                            Icon(Icons.restaurant_menu_rounded,
+                                size: 16, color: cs.primary),
+                            const SizedBox(width: 8),
+                            Expanded(
+                              child: Text(
+                                r.menuName,
+                                overflow: TextOverflow.ellipsis,
+                                style: tt.bodyMedium
+                                    ?.copyWith(fontWeight: FontWeight.w600),
+                              ),
+                            ),
+                            const SizedBox(width: 8),
+                            Text(
+                              '${r.ingredients.length} bahan',
+                              style: tt.labelSmall
+                                  ?.copyWith(color: cs.onSurfaceVariant),
+                            ),
+                          ],
+                        ),
+                      );
+                    }).toList(),
+                    child: Container(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 10,
+                        vertical: 6,
+                      ),
+                      decoration: BoxDecoration(
+                        color: cs.primaryContainer.withValues(alpha: 0.75),
+                        borderRadius: BorderRadius.circular(50),
+                      ),
+                      child: Row(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          Icon(Icons.menu_book_rounded,
+                              size: 14, color: cs.primary),
+                          const SizedBox(width: 5),
+                          Text(
+                            'Menu Tersimpan',
+                            style: tt.labelSmall?.copyWith(
+                              fontWeight: FontWeight.w700,
+                              color: cs.primary,
+                            ),
+                          ),
+                          const SizedBox(width: 2),
+                          Icon(Icons.keyboard_arrow_down_rounded,
+                              size: 16, color: cs.primary),
+                        ],
+                      ),
+                    ),
+                  ),
+                ],
               ),
-              const SizedBox(height: 14),
+              const SizedBox(height: 12),
               TextField(
                 controller: _promptCtrl,
                 onChanged: c.updateOrderPrompt,
@@ -374,33 +442,16 @@ class _AgentWorkflowScreenState extends State<AgentWorkflowScreen> {
                 minLines: 2,
                 decoration: InputDecoration(
                   hintText:
-                      'Contoh: Besok 150 nasi kotak ayam goreng, sebelum jam 06.00',
+                      'Contoh: Besok 50 pecel lele, sebelum jam 06.00',
                   border: OutlineInputBorder(
                     borderRadius: BorderRadius.circular(16),
                   ),
                 ),
               ),
-              const SizedBox(height: 10),
-              Wrap(
-                spacing: 6,
-                runSpacing: 6,
-                children: quickPrompts.map((sample) {
-                  return ActionChip(
-                    label: Text(
-                      sample.replaceFirst('Besok ', ''),
-                      style: tt.labelSmall?.copyWith(fontWeight: FontWeight.w600),
-                    ),
-                    onPressed: () {
-                      _promptCtrl.text = sample;
-                      c.updateOrderPrompt(sample);
-                    },
-                  );
-                }).toList(),
-              ),
               const SizedBox(height: 14),
               SizedBox(
                 width: double.infinity,
-                height: 50,
+                height: 48,
                 child: FilledButton.icon(
                   onPressed:
                       c.isAgentRunning ? null : () => _handleRunAnalysis(c),
@@ -413,15 +464,15 @@ class _AgentWorkflowScreenState extends State<AgentWorkflowScreen> {
                             color: cs.onPrimary,
                           ),
                         )
-                      : const Icon(Icons.auto_awesome_rounded, size: 20),
+                      : const Icon(Icons.auto_awesome_rounded, size: 19),
                   label: Text(
                     c.isAgentRunning
-                        ? 'Jinawi AI sedang menganalisis...'
+                        ? 'Jinawi AI sedang bekerja...'
                         : 'Cari Harga & Hitung Margin',
                   ),
                 ),
               ),
-              const SizedBox(height: 10),
+              const SizedBox(height: 8),
               SizedBox(
                 width: double.infinity,
                 height: 44,
@@ -434,44 +485,10 @@ class _AgentWorkflowScreenState extends State<AgentWorkflowScreen> {
             ],
           ),
         ),
-        const SizedBox(height: 12),
-        if (c.isAgentRunning)
-          _buildAiWorkingCard(context)
-        else
-          _SectionCard(
-            child: Row(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Container(
-                  width: 36,
-                  height: 36,
-                  decoration: BoxDecoration(
-                    color: cs.primaryContainer.withValues(alpha: 0.7),
-                    borderRadius: BorderRadius.circular(11),
-                  ),
-                  child: Icon(Icons.route_rounded, color: cs.primary, size: 19),
-                ),
-                const SizedBox(width: 12),
-                Expanded(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text(
-                        'Alur Kerja 4 Langkah',
-                        style:
-                            tt.titleSmall?.copyWith(fontWeight: FontWeight.w800),
-                      ),
-                      const SizedBox(height: 4),
-                      Text(
-                        '1. Tulis pesanan → 2. Hubungi toko via Telegram (G1) → 3. Cek modal & jaga margin → 4. Setujui pesan final (G2).',
-                        style: tt.bodySmall?.copyWith(height: 1.4),
-                      ),
-                    ],
-                  ),
-                ),
-              ],
-            ),
-          ),
+        if (c.isAgentRunning) ...[
+          const SizedBox(height: 12),
+          _buildAiWorkingCard(context),
+        ],
       ],
     );
   }
@@ -950,23 +967,49 @@ class _AgentWorkflowScreenState extends State<AgentWorkflowScreen> {
 
     return _SectionCard(
       borderColor: over
-          ? cs.error.withValues(alpha: 0.55)
-          : cs.primary.withValues(alpha: 0.5),
-      borderWidth: 1.5,
+          ? cs.error.withValues(alpha: 0.5)
+          : cs.primary.withValues(alpha: 0.45),
+      borderWidth: 1.4,
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          _StepHeader(
-            number: 3,
-            title: 'Modal per Porsi',
-            subtitle:
-                '${run.portions} porsi • harga jual ${formatRupiah(bd.sellPricePerPortion)}',
-            isError: over,
-            trailing: _PillBadge(
-              text: formatPercent(bd.costRatio),
-              bg: over ? cs.errorContainer : cs.primaryContainer,
-              fg: over ? cs.error : cs.primary,
-            ),
+          Row(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      'Modal per Porsi',
+                      style: tt.labelMedium?.copyWith(
+                        color: cs.onSurfaceVariant,
+                        fontWeight: FontWeight.w600,
+                      ),
+                    ),
+                    const SizedBox(height: 2),
+                    Text(
+                      formatRupiah(bd.totalCostPerPortion),
+                      style: tt.headlineSmall?.copyWith(
+                        fontWeight: FontWeight.w800,
+                        color: over ? cs.error : cs.primary,
+                      ),
+                    ),
+                    Text(
+                      'Jual ${formatRupiah(bd.sellPricePerPortion)} • Batas ${formatRupiah(bd.maxAllowedCost)}',
+                      style: tt.labelSmall?.copyWith(color: cs.onSurfaceVariant),
+                    ),
+                  ],
+                ),
+              ),
+              _PillBadge(
+                text: over
+                    ? '${formatPercent(bd.costRatio)} • Lewat'
+                    : '${formatPercent(bd.costRatio)} • Aman',
+                bg: over ? cs.errorContainer : cs.primaryContainer,
+                fg: over ? cs.error : cs.primary,
+              ),
+            ],
           ),
           const SizedBox(height: 12),
           LayoutBuilder(
@@ -974,7 +1017,7 @@ class _AgentWorkflowScreenState extends State<AgentWorkflowScreen> {
               return Stack(
                 children: [
                   Container(
-                    height: 12,
+                    height: 10,
                     width: double.infinity,
                     decoration: BoxDecoration(
                       color: cs.surfaceContainerHighest,
@@ -982,7 +1025,7 @@ class _AgentWorkflowScreenState extends State<AgentWorkflowScreen> {
                     ),
                   ),
                   Container(
-                    height: 12,
+                    height: 10,
                     width: constraints.maxWidth * fillFrac,
                     decoration: BoxDecoration(
                       color: over ? cs.error : cs.primary,
@@ -1002,113 +1045,99 @@ class _AgentWorkflowScreenState extends State<AgentWorkflowScreen> {
               );
             },
           ),
-          const SizedBox(height: 4),
+          const SizedBox(height: 6),
           Row(
             mainAxisAlignment: MainAxisAlignment.spaceBetween,
             children: [
-              Text('0%', style: tt.labelSmall),
               Text(
-                'Batas aman ${(bd.maxCostRatio * 100).round()}%',
-                style: tt.labelSmall?.copyWith(fontWeight: FontWeight.w600),
-              ),
-              Text('${(visualMax * 100).round()}%', style: tt.labelSmall),
-            ],
-          ),
-          const SizedBox(height: 12),
-          Container(
-            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
-            decoration: BoxDecoration(
-              color: cs.surfaceContainerHighest.withValues(alpha: 0.35),
-              borderRadius: BorderRadius.circular(16),
-            ),
-            child: Column(
-              children: [
-                ...bd.items.map(
-                  (e) => Padding(
-                    padding: const EdgeInsets.symmetric(vertical: 2.5),
-                    child: Row(
-                      mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                      children: [
-                        Expanded(
-                          child: Text(
-                            e.key,
-                            style: tt.bodySmall,
-                            overflow: TextOverflow.ellipsis,
-                          ),
-                        ),
-                        const SizedBox(width: 8),
-                        Text(
-                          formatRupiah(e.value),
-                          style: tt.bodySmall
-                              ?.copyWith(fontWeight: FontWeight.w700),
-                        ),
-                      ],
-                    ),
-                  ),
+                over
+                    ? 'Lebih ${formatRupiah(bd.excessPerPortion)}/porsi'
+                    : 'Aman di bawah ${(bd.maxCostRatio * 100).round()}%',
+                style: tt.labelSmall?.copyWith(
+                  fontWeight: FontWeight.w700,
+                  color: over ? cs.error : cs.primary,
                 ),
-                Padding(
-                  padding: const EdgeInsets.symmetric(vertical: 2.5),
+              ),
+              InkWell(
+                onTap: () => setState(
+                  () => _marginBreakdownExpanded = !_marginBreakdownExpanded,
+                ),
+                borderRadius: BorderRadius.circular(8),
+                child: Padding(
+                  padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 2),
                   child: Row(
-                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                    mainAxisSize: MainAxisSize.min,
                     children: [
-                      Text('Biaya tetap bumbu & kemasan', style: tt.bodySmall),
                       Text(
-                        formatRupiah(bd.fixedCostPerPortion),
-                        style:
-                            tt.bodySmall?.copyWith(fontWeight: FontWeight.w700),
+                        'Rincian (${bd.items.length})',
+                        style: tt.labelSmall?.copyWith(
+                          fontWeight: FontWeight.w700,
+                          color: cs.primary,
+                        ),
+                      ),
+                      Icon(
+                        _marginBreakdownExpanded
+                            ? Icons.keyboard_arrow_up_rounded
+                            : Icons.keyboard_arrow_down_rounded,
+                        size: 16,
+                        color: cs.primary,
                       ),
                     ],
                   ),
                 ),
-                const Divider(),
-                Row(
-                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                  children: [
-                    Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
+              ),
+            ],
+          ),
+          if (_marginBreakdownExpanded) ...[
+            const SizedBox(height: 10),
+            Container(
+              padding: const EdgeInsets.symmetric(horizontal: 11, vertical: 8),
+              decoration: BoxDecoration(
+                color: cs.surfaceContainerHighest.withValues(alpha: 0.35),
+                borderRadius: BorderRadius.circular(14),
+              ),
+              child: Column(
+                children: [
+                  ...bd.items.map(
+                    (e) => Padding(
+                      padding: const EdgeInsets.symmetric(vertical: 2),
+                      child: Row(
+                        mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                        children: [
+                          Expanded(
+                            child: Text(
+                              e.key,
+                              style: tt.labelMedium,
+                              overflow: TextOverflow.ellipsis,
+                            ),
+                          ),
+                          Text(
+                            formatRupiah(e.value),
+                            style: tt.labelMedium
+                                ?.copyWith(fontWeight: FontWeight.w700),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ),
+                  Padding(
+                    padding: const EdgeInsets.symmetric(vertical: 2),
+                    child: Row(
+                      mainAxisAlignment: MainAxisAlignment.spaceBetween,
                       children: [
+                        Text('Bumbu & kemasan', style: tt.labelMedium),
                         Text(
-                          'Total modal / porsi',
-                          style: tt.titleSmall
+                          formatRupiah(bd.fixedCostPerPortion),
+                          style: tt.labelMedium
                               ?.copyWith(fontWeight: FontWeight.w700),
-                        ),
-                        Text(
-                          'Batas aman ${formatRupiah(bd.maxAllowedCost)} (${(bd.maxCostRatio * 100).round()}%)',
-                          style: tt.labelSmall,
                         ),
                       ],
                     ),
-                    Text(
-                      formatRupiah(bd.totalCostPerPortion),
-                      style: tt.titleMedium?.copyWith(
-                        fontWeight: FontWeight.w800,
-                        color: over ? cs.error : cs.primary,
-                      ),
-                    ),
-                  ],
-                ),
-              ],
-            ),
-          ),
-          const SizedBox(height: 10),
-          Container(
-            width: double.infinity,
-            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 9),
-            decoration: BoxDecoration(
-              color: (over ? cs.errorContainer : cs.primaryContainer)
-                  .withValues(alpha: 0.7),
-              borderRadius: BorderRadius.circular(14),
-            ),
-            child: Text(
-              over
-                  ? 'Melebihi batas ${formatRupiah(bd.excessPerPortion)}/porsi (${formatRupiah(bd.excessPerPortion * run.portions)}/hari). Pilih solusi hemat di bawah atau lanjut ke Pesan Final.'
-                  : 'Modal aman di bawah batas ${(bd.maxCostRatio * 100).round()}%. Tekan "Lanjut ke Pesan Final" di bawah.',
-              style: tt.bodySmall?.copyWith(
-                fontWeight: FontWeight.w600,
-                color: over ? cs.error : cs.primary,
+                  ),
+                ],
               ),
             ),
-          ),
+          ],
         ],
       ),
     );
@@ -1127,103 +1156,107 @@ class _AgentWorkflowScreenState extends State<AgentWorkflowScreen> {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Text(
-            over ? 'Solusi Hemat Margin' : 'Opsi Hemat Tambahan',
-            style: tt.titleSmall?.copyWith(fontWeight: FontWeight.w800),
-          ),
-          Text(
-            over
-                ? 'Ketuk paket atau opsi di bawah untuk menurunkan modal'
-                : 'Opsional — modal saat ini sudah sesuai target',
-            style: tt.bodySmall,
+          Row(
+            mainAxisAlignment: MainAxisAlignment.spaceBetween,
+            children: [
+              Text(
+                over ? 'Solusi Hemat' : 'Opsi Tambahan',
+                style: tt.titleSmall?.copyWith(fontWeight: FontWeight.w800),
+              ),
+              if (run.appliedRescueIds.isNotEmpty)
+                Text(
+                  '${run.appliedRescueIds.length} dipilih',
+                  style: tt.labelSmall?.copyWith(
+                    color: cs.primary,
+                    fontWeight: FontWeight.w700,
+                  ),
+                ),
+            ],
           ),
           const SizedBox(height: 10),
-          IntrinsicHeight(
-            child: Row(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: run.rescueCombos.map((combo) {
-                final active =
-                    run.appliedRescueIds.length == combo.optionIds.length &&
-                        run.appliedRescueIds.containsAll(combo.optionIds);
-                final parts = combo.label.split(':');
-                final badge = parts.length == 2 ? parts[0].trim() : 'Paket';
-                final main = parts.length == 2 ? parts[1].trim() : combo.label;
-                return Expanded(
-                  child: Padding(
-                    padding: EdgeInsets.only(
-                      right: combo == run.rescueCombos.last ? 0 : 8,
-                    ),
-                    child: InkWell(
-                      onTap: () => c.applyRescueCombo(combo.optionIds),
-                      borderRadius: BorderRadius.circular(16),
-                      child: Container(
-                        padding: const EdgeInsets.all(10),
-                        decoration: BoxDecoration(
+          Row(
+            children: run.rescueCombos.map((combo) {
+              final active =
+                  run.appliedRescueIds.length == combo.optionIds.length &&
+                      run.appliedRescueIds.containsAll(combo.optionIds);
+              final parts = combo.label.split(':');
+              final badge = parts.length == 2 ? parts[0].trim() : 'Paket';
+              return Expanded(
+                child: Padding(
+                  padding: EdgeInsets.only(
+                    right: combo == run.rescueCombos.last ? 0 : 8,
+                  ),
+                  child: InkWell(
+                    onTap: () => c.applyRescueCombo(combo.optionIds),
+                    borderRadius: BorderRadius.circular(14),
+                    child: Container(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 10,
+                        vertical: 9,
+                      ),
+                      decoration: BoxDecoration(
+                        color: active
+                            ? cs.primary
+                            : cs.secondaryContainer.withValues(alpha: 0.7),
+                        borderRadius: BorderRadius.circular(14),
+                        border: Border.all(
                           color: active
                               ? cs.primary
-                              : cs.secondaryContainer.withValues(alpha: 0.75),
-                          borderRadius: BorderRadius.circular(16),
-                          border: Border.all(
-                            color: active
-                                ? cs.primary
-                                : cs.primary.withValues(alpha: 0.25),
-                          ),
+                              : cs.primary.withValues(alpha: 0.22),
                         ),
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            Text(
+                      ),
+                      child: Row(
+                        mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                        children: [
+                          Flexible(
+                            child: Text(
                               badge,
-                              style: tt.labelSmall?.copyWith(
-                                fontWeight: FontWeight.w700,
-                                color: active ? cs.onPrimary : cs.primary,
-                              ),
-                            ),
-                            const SizedBox(height: 2),
-                            Text(
-                              main,
-                              style: tt.titleSmall?.copyWith(
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: tt.labelMedium?.copyWith(
                                 fontWeight: FontWeight.w800,
                                 color: active ? cs.onPrimary : cs.onSurface,
                               ),
                             ),
-                            const SizedBox(height: 2),
-                            Text(
-                              'Jadi ${formatPercent(combo.resultingRatio)}',
-                              style: tt.labelSmall?.copyWith(
-                                fontWeight: FontWeight.w700,
-                                color: active ? cs.onPrimary : cs.primary,
-                              ),
+                          ),
+                          Text(
+                            formatPercent(combo.resultingRatio),
+                            style: tt.labelMedium?.copyWith(
+                              fontWeight: FontWeight.w800,
+                              color: active ? cs.onPrimary : cs.primary,
                             ),
-                          ],
-                        ),
+                          ),
+                        ],
                       ),
                     ),
                   ),
-                );
-              }).toList(),
-            ),
+                ),
+              );
+            }).toList(),
           ),
           const SizedBox(height: 8),
           ...run.rescueOptions.map((opt) {
             final selected = run.appliedRescueIds.contains(opt.id);
             return Padding(
-              padding: const EdgeInsets.only(bottom: 7),
+              padding: const EdgeInsets.only(bottom: 6),
               child: InkWell(
                 onTap: () => c.toggleRescueOption(opt.id),
-                borderRadius: BorderRadius.circular(14),
+                borderRadius: BorderRadius.circular(13),
                 child: Container(
-                  padding: const EdgeInsets.all(10),
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 10,
+                    vertical: 9,
+                  ),
                   decoration: BoxDecoration(
                     color: selected
                         ? cs.primaryContainer.withValues(alpha: 0.65)
-                        : cs.surfaceContainerHighest.withValues(alpha: 0.35),
-                    borderRadius: BorderRadius.circular(14),
+                        : cs.surfaceContainerHighest.withValues(alpha: 0.3),
+                    borderRadius: BorderRadius.circular(13),
                     border: Border.all(
-                      width: selected ? 1.5 : 1,
+                      width: selected ? 1.4 : 1,
                       color: selected
                           ? cs.primary
-                          : cs.outline.withValues(alpha: 0.85),
+                          : cs.outline.withValues(alpha: 0.75),
                     ),
                   ),
                   child: Row(
@@ -1232,7 +1265,7 @@ class _AgentWorkflowScreenState extends State<AgentWorkflowScreen> {
                         selected
                             ? Icons.check_circle_rounded
                             : Icons.radio_button_unchecked_rounded,
-                        size: 20,
+                        size: 19,
                         color: selected ? cs.primary : cs.onSurfaceVariant,
                       ),
                       const SizedBox(width: 9),
@@ -1241,23 +1274,29 @@ class _AgentWorkflowScreenState extends State<AgentWorkflowScreen> {
                           crossAxisAlignment: CrossAxisAlignment.start,
                           children: [
                             Text(
-                              'Opsi ${opt.number}: ${opt.title}',
-                              style: tt.bodyMedium
+                              opt.title,
+                              style: tt.bodySmall
                                   ?.copyWith(fontWeight: FontWeight.w700),
                             ),
-                            Text(opt.detail, style: tt.labelSmall),
+                            Text(
+                              opt.savingsPerPortion > 0
+                                  ? 'Hemat ${formatRupiah(opt.savingsPerPortion)}/porsi'
+                                  : 'Jual jadi ${formatRupiah(opt.newSellPrice)}/porsi',
+                              style: tt.labelSmall?.copyWith(
+                                color: cs.onSurfaceVariant,
+                              ),
+                            ),
                           ],
                         ),
                       ),
-                      const SizedBox(width: 8),
                       Container(
                         padding: const EdgeInsets.symmetric(
                           horizontal: 7,
-                          vertical: 4,
+                          vertical: 3,
                         ),
                         decoration: BoxDecoration(
                           color: selected ? cs.primary : cs.surface,
-                          borderRadius: BorderRadius.circular(9),
+                          borderRadius: BorderRadius.circular(8),
                         ),
                         child: Text(
                           formatPercent(opt.newCostRatio),
