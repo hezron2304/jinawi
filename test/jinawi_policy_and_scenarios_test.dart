@@ -91,6 +91,37 @@ void main() {
       expect(controller.policy.isRegisteredShopPhone('6281234560001'), isTrue);
       expect(controller.policy.isRegisteredShopPhone('6289999999999'), isFalse);
     });
+
+    test('8. Kelola Toko Langganan adds/removes store and updates whitelist',
+        () async {
+      final controller = JinawiController();
+      await Future<void>.delayed(const Duration(milliseconds: 10));
+
+      expect(controller.policy.isRegisteredShopPhone('6287777777777'), isFalse);
+      final added = await controller.addSubscribedStore(
+        name: 'Toko Baru',
+        contact: '6287777777777',
+        note: 'Langganan beras',
+      );
+      expect(added, isTrue);
+      expect(controller.policy.isRegisteredShopPhone('6287777777777'), isTrue);
+      expect(
+        controller.subscribedStores.any((s) => s.name == 'Toko Baru'),
+        isTrue,
+      );
+
+      final duplicate = await controller.addSubscribedStore(
+        name: 'Toko Baru',
+        contact: '6287777777777',
+      );
+      expect(duplicate, isFalse);
+
+      final store =
+          controller.subscribedStores.firstWhere((s) => s.name == 'Toko Baru');
+      final removed = await controller.removeSubscribedStore(store.id);
+      expect(removed, isTrue);
+      expect(controller.policy.isRegisteredShopPhone('6287777777777'), isFalse);
+    });
   });
 
   group('JinawiController scenarios A-E + reject/reset', () {

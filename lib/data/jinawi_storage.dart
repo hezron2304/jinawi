@@ -40,6 +40,7 @@ class JinawiStorage {
   static const _kWaMode = 'whatsapp_mode';
   static const _kOrdersJson = 'orders_v3_json';
   static const _kRecipesJson = 'recipes_v2_json';
+  static const _kSubscribedStoresJson = 'subscribed_stores_v1_json';
 
   Future<StoredPrefs> loadPrefs() async {
     final prefs = await SharedPreferences.getInstance();
@@ -134,6 +135,31 @@ class JinawiStorage {
     await prefs.setString(
       _kRecipesJson,
       jsonEncode(recipes.map((e) => e.toJson()).toList()),
+    );
+  }
+
+  Future<List<StoreProfile>> loadSubscribedStores() async {
+    final prefs = await SharedPreferences.getInstance();
+    final raw = prefs.getString(_kSubscribedStoresJson);
+    if (raw == null || raw.isEmpty) {
+      return List<StoreProfile>.from(MockStoreSimulator.stores);
+    }
+    try {
+      return (jsonDecode(raw) as List<dynamic>)
+          .whereType<Map<String, dynamic>>()
+          .map(StoreProfile.fromJson)
+          .where((s) => s.id.isNotEmpty && s.name.isNotEmpty)
+          .toList();
+    } catch (_) {
+      return List<StoreProfile>.from(MockStoreSimulator.stores);
+    }
+  }
+
+  Future<void> saveSubscribedStores(List<StoreProfile> stores) async {
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.setString(
+      _kSubscribedStoresJson,
+      jsonEncode(stores.map((e) => e.toJson()).toList()),
     );
   }
 }

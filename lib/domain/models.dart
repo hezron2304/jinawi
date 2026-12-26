@@ -267,6 +267,28 @@ class StoreProfile {
     required this.defaultShippingFee,
     required this.note,
   });
+
+  Map<String, dynamic> toJson() => {
+        'id': id,
+        'name': name,
+        'phoneWa': phoneWa,
+        'reliabilityScore': reliabilityScore,
+        'defaultDeliveryHour': defaultDeliveryHour,
+        'defaultShippingFee': defaultShippingFee,
+        'note': note,
+      };
+
+  factory StoreProfile.fromJson(Map<String, dynamic> json) => StoreProfile(
+        id: json['id'] as String? ?? '',
+        name: json['name'] as String? ?? 'Toko',
+        phoneWa: json['phoneWa'] as String? ?? '',
+        reliabilityScore: (json['reliabilityScore'] as num?)?.toDouble() ?? 0.8,
+        defaultDeliveryHour:
+            (json['defaultDeliveryHour'] as num?)?.toDouble() ?? 5.5,
+        defaultShippingFee:
+            (json['defaultShippingFee'] as num?)?.toInt() ?? 0,
+        note: json['note'] as String? ?? '',
+      );
 }
 
 class IngredientCatalogItem {

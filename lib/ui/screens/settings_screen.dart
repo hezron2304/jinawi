@@ -115,6 +115,14 @@ class SettingsScreen extends StatelessWidget {
             ),
             const _GroupDivider(),
             _SettingsRow(
+              icon: Icons.contacts_rounded,
+              title: 'Kelola Toko Langganan',
+              subtitle:
+                  '${c.subscribedStores.length} toko terdaftar • whitelist agen',
+              onTap: () => _showStoresDialog(context, c),
+            ),
+            const _GroupDivider(),
+            _SettingsRow(
               icon: Icons.receipt_long_rounded,
               title: 'Riwayat Transaksi',
               subtitle:
@@ -420,6 +428,140 @@ class SettingsScreen extends StatelessWidget {
             child: const Text('Coba Skenario'),
           ),
         ],
+      ),
+    );
+  }
+
+  void _showStoresDialog(BuildContext context, JinawiController c) {
+    final nameCtrl = TextEditingController();
+    final contactCtrl = TextEditingController();
+    final noteCtrl = TextEditingController();
+
+    showDialog<void>(
+      context: context,
+      builder: (ctx) => StatefulBuilder(
+        builder: (ctx, setDialogState) {
+          final cs = Theme.of(ctx).colorScheme;
+          final tt = Theme.of(ctx).textTheme;
+          return AlertDialog(
+            title: const Text('Kelola Toko Langganan'),
+            content: SizedBox(
+              width: 380,
+              child: SingleChildScrollView(
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      'Daftarkan pemasok langganan Anda. Agen hanya menghubungi kontak di daftar ini — penjual cukup membalas chat biasa tanpa aplikasi khusus.',
+                      style: tt.bodySmall,
+                    ),
+                    const SizedBox(height: 12),
+                    ...c.subscribedStores.map(
+                      (store) => ListTile(
+                        contentPadding: EdgeInsets.zero,
+                        dense: true,
+                        leading: CircleAvatar(
+                          radius: 18,
+                          backgroundColor: cs.primaryContainer,
+                          foregroundColor: cs.primary,
+                          child: Text(
+                            store.name.isNotEmpty
+                                ? store.name[0].toUpperCase()
+                                : 'T',
+                            style: const TextStyle(fontWeight: FontWeight.w800),
+                          ),
+                        ),
+                        title: Text(
+                          store.name,
+                          style: tt.titleSmall
+                              ?.copyWith(fontWeight: FontWeight.w700),
+                        ),
+                        subtitle: Text(
+                          '${store.phoneWa}'
+                          '${store.note.isNotEmpty ? ' • ${store.note}' : ''}',
+                          maxLines: 2,
+                          overflow: TextOverflow.ellipsis,
+                          style: tt.bodySmall,
+                        ),
+                        trailing: IconButton(
+                          tooltip: 'Hapus toko',
+                          icon: Icon(
+                            Icons.delete_outline_rounded,
+                            color: cs.error,
+                            size: 21,
+                          ),
+                          onPressed: () async {
+                            await c.removeSubscribedStore(store.id);
+                            setDialogState(() {});
+                          },
+                        ),
+                      ),
+                    ),
+                    const Divider(),
+                    Text(
+                      'Tambah Toko Langganan',
+                      style: tt.titleSmall
+                          ?.copyWith(fontWeight: FontWeight.w700),
+                    ),
+                    const SizedBox(height: 8),
+                    TextField(
+                      controller: nameCtrl,
+                      decoration: const InputDecoration(
+                        labelText: 'Nama Toko',
+                        hintText: 'Contoh: Pak Joko',
+                      ),
+                    ),
+                    const SizedBox(height: 8),
+                    TextField(
+                      controller: contactCtrl,
+                      keyboardType: TextInputType.text,
+                      decoration: const InputDecoration(
+                        labelText: 'Telegram Chat ID / Nomor Kontak',
+                        hintText: 'Contoh: 6281234560001',
+                      ),
+                    ),
+                    const SizedBox(height: 8),
+                    TextField(
+                      controller: noteCtrl,
+                      decoration: const InputDecoration(
+                        labelText: 'Catatan (opsional)',
+                        hintText: 'Contoh: langganan ayam & beras',
+                      ),
+                    ),
+                    const SizedBox(height: 10),
+                    SizedBox(
+                      width: double.infinity,
+                      child: FilledButton.icon(
+                        onPressed: () async {
+                          final ok = await c.addSubscribedStore(
+                            name: nameCtrl.text,
+                            contact: contactCtrl.text,
+                            note: noteCtrl.text,
+                          );
+                          if (ok) {
+                            nameCtrl.clear();
+                            contactCtrl.clear();
+                            noteCtrl.clear();
+                          }
+                          setDialogState(() {});
+                        },
+                        icon: const Icon(Icons.add_rounded, size: 18),
+                        label: const Text('Tambah Toko'),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ),
+            actions: [
+              TextButton(
+                onPressed: () => Navigator.pop(ctx),
+                child: const Text('Tutup'),
+              ),
+            ],
+          );
+        },
       ),
     );
   }

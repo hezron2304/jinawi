@@ -19,7 +19,17 @@ class PolicyEngine {
   final Set<String> _registeredShopPhones = {};
 
   PolicyEngine({Iterable<String> registeredPhones = const []}) {
-    _registeredShopPhones.addAll(registeredPhones);
+    updateRegisteredPhones(registeredPhones);
+  }
+
+  void updateRegisteredPhones(Iterable<String> registeredPhones) {
+    _registeredShopPhones
+      ..clear()
+      ..addAll(
+        registeredPhones
+            .map((phone) => phone.trim())
+            .where((phone) => phone.isNotEmpty),
+      );
   }
 
   PolicyDecision checkDailySpendCap(int totalSpend, BusinessProfile profile) {
@@ -89,7 +99,7 @@ class PolicyEngine {
   }
 
   /// Verifies incoming WhatsApp/Telegram webhook sender against registered shops.
-  bool isRegisteredShopPhone(String phone) =>
-      _registeredShopPhones.isEmpty || _registeredShopPhones.contains(phone);
+  bool isRegisteredShopPhone(String phone) => _registeredShopPhones.isEmpty ||
+      _registeredShopPhones.contains(phone.trim());
 }
 

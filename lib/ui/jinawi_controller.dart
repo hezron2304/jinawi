@@ -183,6 +183,8 @@ class JinawiController extends ChangeNotifier {
   String language = 'Bahasa Indonesia';
   bool notificationsEnabled = true;
   BusinessProfile profile = const BusinessProfile();
+  List<StoreProfile> subscribedStores =
+      List<StoreProfile>.from(MockStoreSimulator.stores);
   List<Recipe> recipes = List<Recipe>.from(MockStoreSimulator.defaultRecipes);
   List<IngredientCatalogItem> catalog =
       List<IngredientCatalogItem>.from(MockStoreSimulator.catalogItems);
@@ -255,6 +257,7 @@ class JinawiController extends ChangeNotifier {
       final stored = await _storage.loadPrefs();
       final savedOrders = await _storage.loadOrders();
       final savedRecipes = await _storage.loadRecipes();
+      final savedStores = await _storage.loadSubscribedStores();
 
       darkTheme = stored.darkTheme;
       language = stored.language;
@@ -271,6 +274,8 @@ class JinawiController extends ChangeNotifier {
       if (savedRecipes.isNotEmpty) {
         recipes = savedRecipes;
       }
+      subscribedStores = savedStores;
+      _syncPolicyWhitelist();
       notifyListeners();
       // Fetch real-time public food prices (Bapanas) in background
       refreshPublicMarketPrices(silent: true);
@@ -691,6 +696,70 @@ class JinawiController extends ChangeNotifier {
     }
     snackbarMessage = 'Pengaturan usaha tersimpan & kebijakan diperbarui.';
     notifyListeners();
+  }
+
+  void _syncPolicyWhitelist() {
+    policy.updateRegisteredPhones(
+      subscribedStores.map((store) => store.phoneWa),
+    );
+  }
+
+  Future<bool> addSubscribedStore({
+    required String name,
+    required String contact,
+    String note = '',
+  }) async {
+    final cleanName = name.trim();
+    final cleanContact = contact.trim().replaceAll(RegExp(r'\s+'), '');
+    if (cleanName.isEmpty || cleanContact.isEmpty) {
+      snackbarMessage = 'Nama toko dan nomor/Telegram Chat ID wajib diisi.';
+      notifyListeners();
+      return false;
+    }
+    final duplicate = subscribedStores.any(
+      (s) =>
+          s.phoneWa.trim() == cleanContact ||
+          s.name.toLowerCase() == cleanName.toLowerCase(),
+    );
+    if (duplicate) {
+      snackbarMessage =
+          'Toko "$cleanName" atau kontak $cleanContact sudah terdaftar.';
+      notifyListeners();
+      return false;
+    }
+    final added = StoreProfile(
+      id: _nextId('store'),
+      name: cleanName,
+      phoneWa: cleanContact,
+      reliabilityScore: 0.8,
+      defaultDeliveryHour: 5.5,
+      defaultShippingFee: 0,
+      note: note.trim().isEmpty ? 'Toko langganan pemilik' : note.trim(),
+    );
+    subscribedStores = [...subscribedStores, added];
+    _syncPolicyWhitelist();
+    await _storage.saveSubscribedStores(subscribedStores);
+    snackbarMessage = 'Toko "$cleanName" ditambahkan ke Toko Langganan.';
+    notifyListeners();
+    return true;
+  }
+
+  Future<bool> removeSubscribedStore(String storeId) async {
+    if (subscribedStores.length <= 1) {
+      snackbarMessage = 'Minimal 1 toko langganan harus terdaftar.';
+      notifyListeners();
+      return false;
+    }
+    final removed =
+        subscribedStores.where((store) => store.id == storeId).firstOrNull;
+    if (removed == null) return false;
+    subscribedStores =
+        subscribedStores.where((store) => store.id != storeId).toList();
+    _syncPolicyWhitelist();
+    await _storage.saveSubscribedStores(subscribedStores);
+    snackbarMessage = 'Toko "${removed.name}" dihapus dari Toko Langganan.';
+    notifyListeners();
+    return true;
   }
 
   void updatePriorityWeights(
@@ -1477,10 +1546,24 @@ class JinawiController extends ChangeNotifier {
 
     final seenStoreIds = <String>{};
     final stores = <StoreProfile>[];
+    final subscribedIds = subscribedStores.map((s) => s.id).toSet();
+    final subscribedContacts =
+        subscribedStores.map((s) => s.phoneWa.trim()).toSet();
+    bool isSubscribedStore(StoreProfile store) =>
+        subscribedIds.contains(store.id) ||
+        subscribedContacts.contains(store.phoneWa.trim());
     for (final q in run.quotes) {
-      if (selectedIds.contains(q.store.id) && seenStoreIds.add(q.store.id)) {
+      if (selectedIds.contains(q.store.id) &&
+          isSubscribedStore(q.store) &&
+          seenStoreIds.add(q.store.id)) {
         stores.add(q.store);
       }
+    }
+    if (stores.isEmpty) {
+      snackbarMessage =
+          'Tidak ada toko terpilih yang terdaftar di Toko Langganan.';
+      notifyListeners();
+      return;
     }
 
     final needsSummary =
