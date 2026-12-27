@@ -704,6 +704,15 @@ class JinawiController extends ChangeNotifier {
     );
   }
 
+  /// Whether [store] belongs to the owner's registered supplier whitelist.
+  bool isSubscribedStore(StoreProfile store) {
+    final id = store.id;
+    final contact = store.phoneWa.trim();
+    return subscribedStores.any(
+      (s) => s.id == id || s.phoneWa.trim() == contact,
+    );
+  }
+
   Future<bool> addSubscribedStore({
     required String name,
     required String contact,
@@ -756,6 +765,13 @@ class JinawiController extends ChangeNotifier {
     subscribedStores =
         subscribedStores.where((store) => store.id != storeId).toList();
     _syncPolicyWhitelist();
+    final run = activeRun;
+    if (run != null) {
+      activeRun = run.copyWith(
+        selectedStoreIds:
+            run.selectedStoreIds.where((id) => id != storeId).toSet(),
+      );
+    }
     await _storage.saveSubscribedStores(subscribedStores);
     snackbarMessage = 'Toko "${removed.name}" dihapus dari Toko Langganan.';
     notifyListeners();
@@ -1178,7 +1194,11 @@ class JinawiController extends ChangeNotifier {
               (q) => q.store.id != 'telegram_live',
             ),
           ];
-    final availableStoreIds = quotes.map((q) => q.store.id).toSet().toList();
+    final availableStoreIds = quotes
+        .where((q) => isSubscribedStore(q.store))
+        .map((q) => q.store.id)
+        .toSet()
+        .toList();
     var defaultRecommended = ['pak_joko', 'toko_berkah', 'toko_murah']
         .where(availableStoreIds.contains)
         .toSet();
@@ -1546,12 +1566,6 @@ class JinawiController extends ChangeNotifier {
 
     final seenStoreIds = <String>{};
     final stores = <StoreProfile>[];
-    final subscribedIds = subscribedStores.map((s) => s.id).toSet();
-    final subscribedContacts =
-        subscribedStores.map((s) => s.phoneWa.trim()).toSet();
-    bool isSubscribedStore(StoreProfile store) =>
-        subscribedIds.contains(store.id) ||
-        subscribedContacts.contains(store.phoneWa.trim());
     for (final q in run.quotes) {
       if (selectedIds.contains(q.store.id) &&
           isSubscribedStore(q.store) &&

@@ -97,4 +97,48 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.text('Riwayat Transaksi'), findsOneWidget);
   });
+
+  testWidgets('Settings Kelola Toko Langganan adds and removes a store',
+      (tester) async {
+    await tester.pumpWidget(
+      ChangeNotifierProvider(
+        create: (_) => JinawiController(),
+        child: const JinawiApp(),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.byKey(const Key('nav_settings')));
+    await tester.pumpAndSettle();
+    expect(find.text('Kelola Toko Langganan'), findsOneWidget);
+
+    await tester.tap(find.text('Kelola Toko Langganan'));
+    await tester.pumpAndSettle();
+    expect(find.text('Tambah Toko Langganan'), findsOneWidget);
+
+    final fields = find.byType(TextField);
+    await tester.enterText(fields.at(0), 'Toko Uji Langganan');
+    await tester.enterText(fields.at(1), '6287777000111');
+    final addButton = find.widgetWithText(FilledButton, 'Tambah Toko');
+    await tester.ensureVisible(addButton);
+    await tester.pumpAndSettle();
+    await tester.tap(addButton);
+    await tester.pumpAndSettle();
+
+    expect(
+      find.widgetWithText(ListTile, 'Toko Uji Langganan'),
+      findsOneWidget,
+    );
+    expect(find.textContaining('6287777000111'), findsWidgets);
+
+    final deleteButton = find.byTooltip('Hapus toko').last;
+    await tester.ensureVisible(deleteButton);
+    await tester.pumpAndSettle();
+    await tester.tap(deleteButton);
+    await tester.pumpAndSettle();
+    expect(
+      find.widgetWithText(ListTile, 'Toko Uji Langganan'),
+      findsNothing,
+    );
+  });
 }

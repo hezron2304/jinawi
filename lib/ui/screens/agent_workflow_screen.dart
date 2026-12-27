@@ -1204,6 +1204,7 @@ class _AgentWorkflowScreenState extends State<AgentWorkflowScreen> {
     final seen = <String>{};
     final distinctStores = <StoreProfile>[];
     for (final q in run.quotes) {
+      if (!c.isSubscribedStore(q.store)) continue;
       if (seen.add(q.store.id)) distinctStores.add(q.store);
     }
 
