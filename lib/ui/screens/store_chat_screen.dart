@@ -356,7 +356,10 @@ class _StoreChatScreenState extends State<StoreChatScreen> {
                               final txt = _msgCtrl.text.trim();
                               if (txt.isEmpty) return;
                               _msgCtrl.clear();
-                              c.sendCustomTelegramMessage(txt);
+                              c.sendCustomTelegramMessage(
+                                txt,
+                                storeId: activeFilter,
+                              );
                             },
                       child: c.isSendingTelegram
                           ? SizedBox(

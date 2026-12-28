@@ -56,6 +56,10 @@ class TelegramChannelAdapter {
 
   static bool isConfigured() => _normalizedToken().isNotEmpty;
 
+  /// Whether [value] looks like a numeric Telegram chat ID (private or group).
+  static bool isValidChatId(String? value) =>
+      _validChatIdRegex.hasMatch((value ?? '').trim());
+
   /// Automatically discovers the latest chat_id from Telegram getUpdates
   /// after the user opens their bot and taps Start.
   static Future<String?> fetchLatestChatId() async {

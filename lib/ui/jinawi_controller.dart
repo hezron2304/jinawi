@@ -214,6 +214,8 @@ class JinawiController extends ChangeNotifier {
   Timer? _telegramPollTimer;
   int _lastTelegramUpdateId = 0;
   String? _activeTelegramChatId;
+  final Map<String, String> _liveTelegramChatByStoreId = {};
+  final Map<String, String> _liveTelegramStoreIdByChat = {};
   bool isPollingTelegram = false;
   bool isCheckingTelegram = false;
   bool isSendingTelegram = false;
@@ -276,6 +278,7 @@ class JinawiController extends ChangeNotifier {
       }
       subscribedStores = savedStores;
       _syncPolicyWhitelist();
+      _refreshActiveRunAfterStoreChange();
       notifyListeners();
       // Fetch real-time public food prices (Bapanas) in background
       refreshPublicMarketPrices(silent: true);
@@ -713,6 +716,50 @@ class JinawiController extends ChangeNotifier {
     );
   }
 
+  bool _isBuiltInStore(StoreProfile store) =>
+      MockStoreSimulator.stores.any((s) => s.id == store.id);
+
+  /// Registered store that owns [chatId] (directly or via live Telegram mapping).
+  StoreProfile? subscribedStoreForTelegramChat(String chatId) {
+    final clean = chatId.trim();
+    if (clean.isEmpty) return null;
+    final mappedId = _liveTelegramStoreIdByChat[clean];
+    if (mappedId != null) {
+      final mapped = subscribedStores
+          .where((store) => store.id == mappedId)
+          .firstOrNull;
+      if (mapped != null) return mapped;
+    }
+    return subscribedStores
+        .where((store) => store.phoneWa.trim() == clean)
+        .firstOrNull;
+  }
+
+  /// Telegram chat ID used to contact [storeId], if available.
+  String? telegramChatIdForStore(String storeId) {
+    final mapped = _liveTelegramChatByStoreId[storeId];
+    if (mapped != null && mapped.isNotEmpty) return mapped;
+    final store =
+        subscribedStores.where((s) => s.id == storeId).firstOrNull;
+    if (store == null) return null;
+    if (_isBuiltInStore(store)) return null;
+    final contact = store.phoneWa.trim();
+    return TelegramChannelAdapter.isValidChatId(contact) ? contact : null;
+  }
+
+  void _refreshActiveRunAfterStoreChange() {
+    final run = activeRun;
+    if (run == null) return;
+    _executeDeterministicRun(
+      rawOrderText: run.rawOrderText,
+      scenario: run.scenario,
+      appliedRescueIds: run.appliedRescueIds,
+      preserveNotice: false,
+      preserveGate1: true,
+      formatOverrides: run.purchaseFormatOverrides,
+    );
+  }
+
   Future<bool> addSubscribedStore({
     required String name,
     required String contact,
@@ -748,7 +795,9 @@ class JinawiController extends ChangeNotifier {
     subscribedStores = [...subscribedStores, added];
     _syncPolicyWhitelist();
     await _storage.saveSubscribedStores(subscribedStores);
-    snackbarMessage = 'Toko "$cleanName" ditambahkan ke Toko Langganan.';
+    _refreshActiveRunAfterStoreChange();
+    snackbarMessage =
+        'Toko "$cleanName" ditambahkan ke Toko Langganan & Gerbang 1.';
     notifyListeners();
     return true;
   }
@@ -765,6 +814,13 @@ class JinawiController extends ChangeNotifier {
     subscribedStores =
         subscribedStores.where((store) => store.id != storeId).toList();
     _syncPolicyWhitelist();
+    _liveTelegramChatByStoreId.remove(storeId);
+    _liveTelegramStoreIdByChat.removeWhere((_, id) => id == storeId);
+    _liveQuotesByKey.removeWhere(
+      (_, quote) =>
+          quote.store.id == storeId ||
+          quote.store.phoneWa.trim() == removed.phoneWa.trim(),
+    );
     final run = activeRun;
     if (run != null) {
       activeRun = run.copyWith(
@@ -773,6 +829,7 @@ class JinawiController extends ChangeNotifier {
       );
     }
     await _storage.saveSubscribedStores(subscribedStores);
+    _refreshActiveRunAfterStoreChange();
     snackbarMessage = 'Toko "${removed.name}" dihapus dari Toko Langganan.';
     notifyListeners();
     return true;
@@ -866,6 +923,8 @@ class JinawiController extends ChangeNotifier {
     _liveQuotesByKey.clear();
     _finalizedLiveKeys.clear();
     _outOfStockLiveKeys.clear();
+    _liveTelegramChatByStoreId.clear();
+    _liveTelegramStoreIdByChat.clear();
     liveNegotiationRound = 0;
     liveNegotiationFinished = false;
     pendingNegotiationFinishAlert = false;
@@ -1074,6 +1133,8 @@ class JinawiController extends ChangeNotifier {
     _liveQuotesByKey.clear();
     _finalizedLiveKeys.clear();
     _outOfStockLiveKeys.clear();
+    _liveTelegramChatByStoreId.clear();
+    _liveTelegramStoreIdByChat.clear();
     liveNegotiationRound = 0;
     liveNegotiationFinished = false;
     pendingNegotiationFinishAlert = false;
@@ -1179,14 +1240,18 @@ class JinawiController extends ChangeNotifier {
     );
 
     // 4. request_quotes & parse_quote_reply
+    final extraStores = subscribedStores
+        .where((store) => !_isBuiltInStore(store))
+        .toList();
     final baseQuotes = MockStoreSimulator.generateQuotes(
       needs: needs,
       priceBands: bands,
       deadlineHour: deadlineHour,
       weights: profile.weights,
       scenario: scenario,
+      extraStores: extraStores,
     );
-    final quotes = _liveQuotesByKey.isEmpty
+    final rawQuotes = _liveQuotesByKey.isEmpty
         ? baseQuotes
         : [
             ..._liveQuotesByKey.values,
@@ -1194,8 +1259,11 @@ class JinawiController extends ChangeNotifier {
               (q) => q.store.id != 'telegram_live',
             ),
           ];
+    // Enforce the Kelola Toko Langganan whitelist across the whole pipeline,
+    // including custom stores added by the owner and incoming live quotes.
+    final quotes =
+        rawQuotes.where((q) => isSubscribedStore(q.store)).toList();
     final availableStoreIds = quotes
-        .where((q) => isSubscribedStore(q.store))
         .map((q) => q.store.id)
         .toSet()
         .toList();
@@ -1310,13 +1378,18 @@ class JinawiController extends ChangeNotifier {
 
     // 7. build_basket + purchase format options
     // When live Telegram quotes exist, prioritize them over simulated fallback stores
-    final effectiveQuotesForBasket = _liveQuotesByKey.isNotEmpty
+    final liveQuotes = _liveQuotesByKey.values
+        .where((q) => isSubscribedStore(q.store))
+        .toList();
+    final liveIngredientKeys =
+        liveQuotes.map((q) => q.ingredientKey).toSet();
+    final effectiveQuotesForBasket = liveQuotes.isNotEmpty
         ? [
-            ..._liveQuotesByKey.values,
+            ...liveQuotes,
             ...quotes.where(
               (q) =>
                   q.store.id != 'telegram_live' &&
-                  !_liveQuotesByKey.containsKey(q.ingredientKey),
+                  !liveIngredientKeys.contains(q.ingredientKey),
             ),
           ]
         : quotes;
@@ -1551,107 +1624,15 @@ class JinawiController extends ChangeNotifier {
     notifyListeners();
   }
 
-  Future<void> approveGate1AndChatStores() async {
-    final run = activeRun;
-    if (run == null) return;
-    final selectedIds = run.selectedStoreIds.isEmpty
-        ? run.recommendedStoreIds
-        : run.selectedStoreIds;
-    if (selectedIds.isEmpty) return;
-
-    final channel = profile.whatsappMode;
-    final now = _nowTimeString();
-    final businessName = profile.businessName;
+  List<StoreChatMessage> _buildSimulatedGate1Messages({
+    required ProcurementRun run,
+    required List<StoreProfile> stores,
+    required WhatsAppMode channel,
+    required String now,
+    required String businessName,
+    required String needsSummary,
+  }) {
     final messages = <StoreChatMessage>[];
-
-    final seenStoreIds = <String>{};
-    final stores = <StoreProfile>[];
-    for (final q in run.quotes) {
-      if (selectedIds.contains(q.store.id) &&
-          isSubscribedStore(q.store) &&
-          seenStoreIds.add(q.store.id)) {
-        stores.add(q.store);
-      }
-    }
-    if (stores.isEmpty) {
-      snackbarMessage =
-          'Tidak ada toko terpilih yang terdaftar di Toko Langganan.';
-      notifyListeners();
-      return;
-    }
-
-    final needsSummary =
-        run.needs.take(3).map((n) => '${n.name} ${formatKg(n.quantityKg)}').join(', ');
-
-    // --- LIVE 2-WAY TELEGRAM MODE ---
-    if (channel == WhatsAppMode.telegram &&
-        TelegramChannelAdapter.isConfigured()) {
-      final itemizedLines = run.needs
-          .map((n) => '- ${n.name}: ${formatKg(n.quantityKg)}')
-          .join('\n');
-      final inquiryText =
-          'Halo kak, saya dari $businessName. Mau tanya stok dan harga untuk besok (antar sebelum ${formatHour(run.deadlineHour)}):\n'
-          '$itemizedLines\n'
-          'Boleh info harga per kg dan ongkirnya ya kak. Terima kasih.';
-
-      final outgoingBubble = StoreChatMessage(
-        id: _nextId('msg'),
-        storeId: 'telegram_live',
-        storeName: 'Toko Telegram (Live)',
-        fromAgent: true,
-        isBindingOrder: false,
-        text:
-            'Tanya harga & stok untuk ${run.portions} ${run.menuName} ($needsSummary), antar sebelum ${formatHour(run.deadlineHour)}. Belum memesan.',
-        channelCode: 'telegram',
-        timestampLabel: now,
-      );
-
-      activeRun = run.copyWith(
-        gate1Approved: true,
-        chatTranscript: [outgoingBubble],
-        activeChannelCode: 'telegram',
-        channelFallbackNotice: 'Mengirim pertanyaan harga ke Telegram...',
-      );
-      notifyListeners();
-
-      // Snapshot latest update_id BEFORE sending so we only read fresh replies
-      _lastTelegramUpdateId = await TelegramChannelAdapter.fetchLatestUpdateId();
-      final result = await TelegramChannelAdapter.sendMessage(
-        chatId: _activeTelegramChatId,
-        text: inquiryText,
-      );
-
-      switch (result) {
-        case SentTelegram(:final note, :final chatId):
-          _activeTelegramChatId = chatId;
-          _appendTrace(
-            'gate1_contact_stores (Telegram Live)',
-            AutonomyLevel.l1,
-            TraceStatus.ok,
-            'Pertanyaan dikirim real-time ke Telegram (chat $chatId)',
-            'Menunggu balasan asli toko. Semua balasan akan dipindai dari prompt-injection lalu dihitung ulang secara deterministik.',
-          );
-          if (activeRun != null) {
-            activeRun = activeRun!.copyWith(channelFallbackNotice: note);
-          }
-          _startTelegramPolling();
-          snackbarMessage =
-              'Terkirim ke Telegram! Balas di chat bot untuk update harga real-time.';
-          notifyListeners();
-          return;
-        case FallbackToSim(:final reason):
-          // Fall through cleanly to simulated replies with clear notice
-          _appendTrace(
-            'gate1_contact_stores (fallback)',
-            AutonomyLevel.l1,
-            TraceStatus.warn,
-            'Telegram fallback ke simulasi',
-            reason,
-          );
-          break;
-      }
-    }
-
     for (final store in stores) {
       final storeQuotes =
           run.quotes.where((q) => q.store.id == store.id).toList();
@@ -1719,6 +1700,185 @@ class JinawiController extends ChangeNotifier {
         );
       }
     }
+    return messages;
+  }
+
+  Future<void> approveGate1AndChatStores() async {
+    final run = activeRun;
+    if (run == null) return;
+    final selectedIds = run.selectedStoreIds.isEmpty
+        ? run.recommendedStoreIds
+        : run.selectedStoreIds;
+    if (selectedIds.isEmpty) return;
+
+    final channel = profile.whatsappMode;
+    final now = _nowTimeString();
+    final businessName = profile.businessName;
+
+    final seenStoreIds = <String>{};
+    final stores = <StoreProfile>[];
+    for (final q in run.quotes) {
+      if (selectedIds.contains(q.store.id) &&
+          isSubscribedStore(q.store) &&
+          seenStoreIds.add(q.store.id)) {
+        stores.add(q.store);
+      }
+    }
+    if (stores.isEmpty) {
+      snackbarMessage =
+          'Tidak ada toko terpilih yang terdaftar di Toko Langganan.';
+      notifyListeners();
+      return;
+    }
+
+    final needsSummary =
+        run.needs.take(3).map((n) => '${n.name} ${formatKg(n.quantityKg)}').join(', ');
+
+    // --- LIVE 2-WAY TELEGRAM MODE ---
+    if (channel == WhatsAppMode.telegram &&
+        TelegramChannelAdapter.isConfigured()) {
+      final itemizedLines = run.needs
+          .map((n) => '- ${n.name}: ${formatKg(n.quantityKg)}')
+          .join('\n');
+
+      // Snapshot latest update_id BEFORE sending so we only read fresh replies
+      _lastTelegramUpdateId =
+          await TelegramChannelAdapter.fetchLatestUpdateId();
+      _liveTelegramChatByStoreId.clear();
+      _liveTelegramStoreIdByChat.clear();
+
+      // Owner-added stores use their own Telegram Chat ID first so replies map
+      // back to the right custom store; built-in stores share the default chat.
+      final orderedStores = [
+        ...stores.where((store) => !_isBuiltInStore(store)),
+        ...stores.where(_isBuiltInStore),
+      ];
+      final liveMessages = <StoreChatMessage>[];
+      final fallbackStores = <StoreProfile>[];
+      final liveNotes = <String>[];
+      final usedChatIds = <String>{};
+      var usedDefaultChat = false;
+
+      for (final store in orderedStores) {
+        final builtIn = _isBuiltInStore(store);
+        String? targetChat;
+        if (builtIn) {
+          if (usedDefaultChat) {
+            fallbackStores.add(store);
+            continue;
+          }
+          targetChat = _activeTelegramChatId;
+          if (!TelegramChannelAdapter.isValidChatId(targetChat)) {
+            targetChat = TelegramChannelAdapter.defaultChatId;
+          }
+        } else {
+          final contact = store.phoneWa.trim();
+          if (TelegramChannelAdapter.isValidChatId(contact)) {
+            targetChat = contact;
+          } else {
+            fallbackStores.add(store);
+            _appendTrace(
+              'gate1_contact_stores (fallback)',
+              AutonomyLevel.l1,
+              TraceStatus.warn,
+              'Chat ID Telegram ${store.name} tidak valid',
+              'Kontak "${store.phoneWa}" bukan Chat ID Telegram numerik — memakai simulasi.',
+            );
+            continue;
+          }
+        }
+        if (targetChat != null && usedChatIds.contains(targetChat)) {
+          // Chat already targeted for another store in this run.
+          fallbackStores.add(store);
+          continue;
+        }
+
+        final inquiryText =
+            'Halo ${builtIn ? 'kak' : store.name}, saya dari $businessName. Mau tanya stok dan harga untuk besok (antar sebelum ${formatHour(run.deadlineHour)}):\n'
+            '$itemizedLines\n'
+            'Boleh info harga per kg dan ongkirnya ya kak. Terima kasih.';
+        final result = await TelegramChannelAdapter.sendMessage(
+          chatId: targetChat,
+          text: inquiryText,
+        );
+        switch (result) {
+          case SentTelegram(:final note, :final chatId):
+            if (builtIn) usedDefaultChat = true;
+            usedChatIds.add(chatId);
+            _activeTelegramChatId = chatId;
+            _liveTelegramChatByStoreId[store.id] = chatId;
+            _liveTelegramStoreIdByChat[chatId] = store.id;
+            liveNotes.add(note);
+            liveMessages.add(
+              StoreChatMessage(
+                id: _nextId('msg'),
+                storeId: store.id,
+                storeName: store.name,
+                fromAgent: true,
+                isBindingOrder: false,
+                text:
+                    'Tanya harga & stok untuk ${run.portions} ${run.menuName} ($needsSummary), antar sebelum ${formatHour(run.deadlineHour)}. Belum memesan.',
+                channelCode: 'telegram',
+                timestampLabel: now,
+              ),
+            );
+            break;
+          case FallbackToSim(:final reason):
+            fallbackStores.add(store);
+            _appendTrace(
+              'gate1_contact_stores (fallback)',
+              AutonomyLevel.l1,
+              TraceStatus.warn,
+              'Telegram fallback ke simulasi (${store.name})',
+              reason,
+            );
+            break;
+        }
+      }
+
+      if (liveMessages.isNotEmpty) {
+        final fallbackMessages = _buildSimulatedGate1Messages(
+          run: run,
+          stores: fallbackStores,
+          channel: WhatsAppMode.telegram,
+          now: now,
+          businessName: businessName,
+          needsSummary: needsSummary,
+        );
+        final chatIdsList = liveMessages
+            .map((m) => _liveTelegramChatByStoreId[m.storeId] ?? '-')
+            .join(', ');
+        _appendTrace(
+          'gate1_contact_stores (Telegram Live)',
+          AutonomyLevel.l1,
+          TraceStatus.ok,
+          'Pertanyaan dikirim real-time ke ${liveMessages.length} toko via Telegram',
+          'Chat: $chatIdsList. Menunggu balasan asli toko. Semua balasan dipindai dari prompt-injection & whitelist Toko Langganan.',
+        );
+        activeRun = run.copyWith(
+          gate1Approved: true,
+          chatTranscript: [...liveMessages, ...fallbackMessages],
+          activeChannelCode: 'telegram',
+          channelFallbackNotice: fallbackStores.isEmpty
+              ? liveNotes.first
+              : '${liveNotes.first} ${fallbackStores.length} toko lain memakai simulasi.',
+        );
+        _startTelegramPolling();
+        snackbarMessage =
+            'Terkirim ke Telegram (${liveMessages.length} toko)! Balas di chat bot untuk update harga real-time.';
+        notifyListeners();
+        return;
+      }
+    }
+
+    final messages = _buildSimulatedGate1Messages(
+      run: run,
+      stores: stores,
+      channel: channel,
+      now: now,
+      businessName: businessName,
+      needsSummary: needsSummary,
+    );
 
     String? initialNotice;
     if (channel == WhatsAppMode.telegram) {
@@ -1971,29 +2131,93 @@ class JinawiController extends ChangeNotifier {
     notifyListeners();
 
     if (profile.whatsappMode == WhatsAppMode.telegram) {
-      final itemsLines = run.items
-          .map((it) =>
-              '• ${it.ingredientName}: ${DeterministicEngine.formatQtyPlain(it.quantityKg, it.unitLabel)} (${formatRupiah(it.lineSubtotal)})')
-          .join('\n');
-      final summary =
-          'Halo kak, kami konfirmasi pesanan dari ${profile.businessName} (kode #${run.cartHash.substring(0, 8)}) untuk kirim besok sebelum ${formatHour(run.deadlineHour)}:\n'
-          '$itemsLines\n'
-          'Total: ${formatRupiah(run.totalSpend)}. Terima kasih kak.';
-      final result = await TelegramChannelAdapter.sendMessage(
-        chatId: _activeTelegramChatId,
-        text: summary,
-      );
       stopTelegramPolling();
-      final notice = switch (result) {
-        SentTelegram(:final note) => note,
-        FallbackToSim(:final reason) => reason,
-      };
-      if (activeRun != null) {
-        activeRun = activeRun!.copyWith(channelFallbackNotice: notice);
-        notifyListeners();
+      final liveStoreIds = _liveTelegramChatByStoreId.keys.toSet();
+
+      if (liveStoreIds.isNotEmpty) {
+        // Send each live store only the items assigned to it on its own chat.
+        final chatToStoreIds = <String, List<String>>{};
+        for (final storeId in liveStoreIds) {
+          final chatId = _liveTelegramChatByStoreId[storeId];
+          if (chatId == null || chatId.isEmpty) continue;
+          chatToStoreIds.putIfAbsent(chatId, () => []).add(storeId);
+        }
+
+        String? lastNote;
+        for (final target in chatToStoreIds.entries) {
+          final storeItems = target.value
+              .expand((id) => groupedByStore[id] ?? const <BasketItem>[])
+              .toList();
+          if (storeItems.isEmpty) continue;
+          final itemsLines = storeItems
+              .map((it) =>
+                  '• ${it.ingredientName}: ${DeterministicEngine.formatQtyPlain(it.quantityKg, it.unitLabel)} (${formatRupiah(it.lineSubtotal)})')
+              .join('\n');
+          final subtotal = storeItems.fold<int>(
+            0,
+            (sum, e) => sum + e.lineTotalWithShipping,
+          );
+          final summary =
+              'Halo kak, kami konfirmasi pesanan dari ${profile.businessName} (kode #${run.cartHash.substring(0, 8)}) untuk kirim besok sebelum ${formatHour(run.deadlineHour)}:\n'
+              '$itemsLines\n'
+              'Total: ${formatRupiah(subtotal)}. Terima kasih kak.';
+          final result = await TelegramChannelAdapter.sendMessage(
+            chatId: target.key,
+            text: summary,
+          );
+          lastNote = switch (result) {
+            SentTelegram(:final note) => note,
+            FallbackToSim(:final reason) => reason,
+          };
+        }
+        if (activeRun != null && lastNote != null) {
+          activeRun = activeRun!.copyWith(channelFallbackNotice: lastNote);
+          notifyListeners();
+        }
+      } else {
+        final itemsLines = run.items
+            .map((it) =>
+                '• ${it.ingredientName}: ${DeterministicEngine.formatQtyPlain(it.quantityKg, it.unitLabel)} (${formatRupiah(it.lineSubtotal)})')
+            .join('\n');
+        final summary =
+            'Halo kak, kami konfirmasi pesanan dari ${profile.businessName} (kode #${run.cartHash.substring(0, 8)}) untuk kirim besok sebelum ${formatHour(run.deadlineHour)}:\n'
+            '$itemsLines\n'
+            'Total: ${formatRupiah(run.totalSpend)}. Terima kasih kak.';
+        final result = await TelegramChannelAdapter.sendMessage(
+          chatId: _activeTelegramChatId,
+          text: summary,
+        );
+        final notice = switch (result) {
+          SentTelegram(:final note) => note,
+          FallbackToSim(:final reason) => reason,
+        };
+        if (activeRun != null) {
+          activeRun = activeRun!.copyWith(channelFallbackNotice: notice);
+          notifyListeners();
+        }
       }
     }
     return PolicyDecision.allow('Pesanan terkonfirmasi & tercatat.');
+  }
+
+  /// Applies an incoming Telegram message only when its chat belongs to a
+  /// registered supplier in Kelola Toko Langganan.
+  Future<bool> handleIncomingTelegramMessage(TelegramIncomingMessage msg) async {
+    if (!policy.isRegisteredShopPhone(msg.chatId)) {
+      _appendTrace(
+        'parse_telegram_reply (WHITELIST)',
+        AutonomyLevel.l0,
+        TraceStatus.blocked,
+        'Balasan Telegram dari chat asing ditolak',
+        'Chat ${msg.chatId} (${msg.senderName}) tidak terdaftar di Kelola Toko Langganan.',
+      );
+      snackbarMessage =
+          'Balasan Telegram dari chat ${msg.chatId} ditolak: tidak ada di Toko Langganan.';
+      notifyListeners();
+      return false;
+    }
+    await _applyLiveTelegramReply(msg);
+    return true;
   }
 
   /// Polls Telegram Bot API for fresh store replies and applies them live.
@@ -2013,7 +2237,6 @@ class JinawiController extends ChangeNotifier {
     try {
       final incoming = await TelegramChannelAdapter.pollIncomingReplies(
         afterUpdateId: _lastTelegramUpdateId,
-        chatId: _activeTelegramChatId,
       );
 
       if (incoming.isEmpty) {
@@ -2027,8 +2250,10 @@ class JinawiController extends ChangeNotifier {
         if (msg.updateId > _lastTelegramUpdateId) {
           _lastTelegramUpdateId = msg.updateId;
         }
-        _activeTelegramChatId ??= msg.chatId;
-        await _applyLiveTelegramReply(msg);
+        final accepted = await handleIncomingTelegramMessage(msg);
+        if (accepted) {
+          _activeTelegramChatId ??= msg.chatId;
+        }
       }
     } finally {
       isCheckingTelegram = false;
@@ -2037,16 +2262,32 @@ class JinawiController extends ChangeNotifier {
   }
 
   /// Sends a real follow-up / negotiation message to Telegram from Step 3.
-  Future<void> sendCustomTelegramMessage(String rawText) async {
+  Future<void> sendCustomTelegramMessage(
+    String rawText, {
+    String? storeId,
+  }) async {
     final text = rawText.trim();
     final run = activeRun;
     if (text.isEmpty || run == null || isSendingTelegram) return;
+
+    final targetStore = storeId == null
+        ? null
+        : subscribedStores.where((s) => s.id == storeId).firstOrNull;
+    final String? targetChat = targetStore == null
+        ? _activeTelegramChatId
+        : telegramChatIdForStore(targetStore.id);
+    if (targetStore != null && targetChat == null) {
+      snackbarMessage =
+          'Chat ID Telegram untuk ${targetStore.name} tidak valid/tidak terdaftar.';
+      notifyListeners();
+      return;
+    }
 
     isSendingTelegram = true;
     notifyListeners();
 
     final result = await TelegramChannelAdapter.sendMessage(
-      chatId: _activeTelegramChatId,
+      chatId: targetChat,
       text: text,
     );
 
@@ -2054,10 +2295,14 @@ class JinawiController extends ChangeNotifier {
     switch (result) {
       case SentTelegram(:final chatId):
         _activeTelegramChatId = chatId;
+        if (targetStore != null) {
+          _liveTelegramChatByStoreId[targetStore.id] = chatId;
+          _liveTelegramStoreIdByChat[chatId] = targetStore.id;
+        }
         final bubble = StoreChatMessage(
           id: _nextId('msg'),
-          storeId: 'telegram_live',
-          storeName: 'Toko Telegram (Live)',
+          storeId: targetStore?.id ?? 'telegram_live',
+          storeName: targetStore?.name ?? 'Toko Telegram (Live)',
           fromAgent: true,
           isBindingOrder: false,
           text: text,
@@ -2083,6 +2328,20 @@ class JinawiController extends ChangeNotifier {
     final run = activeRun;
     if (run == null) return;
 
+    final resolvedStore = subscribedStoreForTelegramChat(msg.chatId);
+    final liveStore = resolvedStore ??
+        StoreProfile(
+          id: 'telegram_live',
+          name: '${msg.senderName} (Telegram)',
+          phoneWa: msg.chatId,
+          reliabilityScore: 0.98,
+          defaultDeliveryHour: 5.5,
+          defaultShippingFee: 0,
+          note: 'Penawaran real-time dari Telegram.',
+        );
+    final liveStoreId = liveStore.id;
+    final liveStoreName = liveStore.name;
+
     final timeLabel = DateFormat('HH:mm').format(msg.timestamp);
     final (isInjected, injectionNote) =
         DeterministicEngine.detectPromptInjection(msg.text);
@@ -2090,8 +2349,8 @@ class JinawiController extends ChangeNotifier {
     if (isInjected) {
       final blockedBubble = StoreChatMessage(
         id: _nextId('msg'),
-        storeId: 'telegram_live',
-        storeName: '${msg.senderName} (Telegram)',
+        storeId: liveStoreId,
+        storeName: liveStoreName,
         fromAgent: false,
         isBindingOrder: false,
         text: '${msg.text}\n[DIBLOKIR: instruksi tersembunyi diabaikan sebagai data]',
@@ -2151,8 +2410,8 @@ class JinawiController extends ChangeNotifier {
     if (aiSecurityFlag) {
       final blockedBubble = StoreChatMessage(
         id: _nextId('msg'),
-        storeId: 'telegram_live',
-        storeName: '${msg.senderName} (Telegram)',
+        storeId: liveStoreId,
+        storeName: liveStoreName,
         fromAgent: false,
         isBindingOrder: false,
         text: '${msg.text}\n[DIBLOKIR AI: indikasi instruksi tersembunyi]',
@@ -2184,8 +2443,8 @@ class JinawiController extends ChangeNotifier {
 
     final liveBubble = StoreChatMessage(
       id: _nextId('msg'),
-      storeId: 'telegram_live',
-      storeName: '${msg.senderName} (Telegram)',
+      storeId: liveStoreId,
+      storeName: liveStoreName,
       fromAgent: false,
       isBindingOrder: false,
       text: msg.text,
@@ -2205,13 +2464,13 @@ class JinawiController extends ChangeNotifier {
         const closingText =
             'Baik kak, terima kasih infonya. Saya konfirmasi dulu ke pemilik warung ya, nanti segera saya kabari untuk jadinya.';
         await TelegramChannelAdapter.sendMessage(
-          chatId: _activeTelegramChatId,
+          chatId: msg.chatId,
           text: closingText,
         );
         final ackBubble = StoreChatMessage(
           id: _nextId('msg'),
-          storeId: 'telegram_live',
-          storeName: '${msg.senderName} (Telegram)',
+          storeId: liveStoreId,
+          storeName: liveStoreName,
           fromAgent: true,
           isBindingOrder: false,
           text: closingText,
@@ -2263,16 +2522,6 @@ class JinawiController extends ChangeNotifier {
       );
       return;
     }
-
-    final liveStore = StoreProfile(
-      id: 'telegram_live',
-      name: '${msg.senderName} (Telegram)',
-      phoneWa: msg.chatId,
-      reliabilityScore: 0.98,
-      defaultDeliveryHour: deliveryHour,
-      defaultShippingFee: shippingFee,
-      note: 'Penawaran real-time dari Telegram.',
-    );
 
     final updatedNames = <String>[];
     final outOfStockNames = <String>[];
@@ -2434,13 +2683,13 @@ class JinawiController extends ChangeNotifier {
       const ackMsg =
           'Baik kak, terima kasih banyak infonya. Saya konfirmasi dulu ke pemilik warung ya, nanti segera saya kabari untuk jadinya.';
       await TelegramChannelAdapter.sendMessage(
-        chatId: _activeTelegramChatId,
+        chatId: msg.chatId,
         text: ackMsg,
       );
       final ackBubble = StoreChatMessage(
         id: _nextId('msg'),
-        storeId: 'telegram_live',
-        storeName: '${msg.senderName} (Telegram)',
+        storeId: liveStoreId,
+        storeName: liveStoreName,
         fromAgent: true,
         isBindingOrder: false,
         text: ackMsg,
@@ -2506,14 +2755,14 @@ class JinawiController extends ChangeNotifier {
     }
 
     final sendRes = await TelegramChannelAdapter.sendMessage(
-      chatId: _activeTelegramChatId,
+      chatId: msg.chatId,
       text: counterMsg,
     );
     if (sendRes is SentTelegram) {
       final counterBubble = StoreChatMessage(
         id: _nextId('msg'),
-        storeId: 'telegram_live',
-        storeName: '${msg.senderName} (Telegram)',
+        storeId: liveStoreId,
+        storeName: liveStoreName,
         fromAgent: true,
         isBindingOrder: false,
         text: counterMsg,
@@ -2717,6 +2966,8 @@ class JinawiController extends ChangeNotifier {
     _liveQuotesByKey.clear();
     _finalizedLiveKeys.clear();
     _outOfStockLiveKeys.clear();
+    _liveTelegramChatByStoreId.clear();
+    _liveTelegramStoreIdByChat.clear();
     _activeOverrideRecipe = null;
     _activeOverridePortions = null;
     _activeOverrideDeadline = null;

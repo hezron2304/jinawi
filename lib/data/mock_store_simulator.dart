@@ -363,6 +363,7 @@ class MockStoreSimulator {
     required double deadlineHour,
     required PriorityWeights weights,
     required ScenarioType scenario,
+    List<StoreProfile> extraStores = const [],
   }) {
     final quotes = <StoreQuote>[];
 
@@ -422,6 +423,28 @@ class MockStoreSimulator {
           (stores[2], murahPrice, need.quantityKg, 'Murah ${_formatPriceShort(murahPrice)}/$unitLabel tp ongkir 30rb brangkat jam 09.00'),
           (stores[4], tokoEPrice, need.quantityKg, '${need.name} super ${_formatPriceShort(tokoEPrice)}/$unitLabel ongkir 10rb krm 04.45'),
         ];
+      }
+
+      // Add subscribed stores outside the built-in mock catalog so owner-added
+      // suppliers participate in Gerbang 1 and the deterministic basket.
+      for (final store in extraStores) {
+        if (entries.any((entry) => entry.$1.id == store.id)) continue;
+        final catItem = catalogItems.where((c) => c.key == need.key).firstOrNull;
+        final customUnitLabel = catItem?.unit ?? 'kg';
+        final estPrice = (band != null && band.isAvailable)
+            ? ((band.minPrice + band.maxPrice) / 2).round()
+            : (catItem?.todayAvgPrice ?? 22000);
+        final availKg = need.quantityKg;
+        final shipLabel = store.defaultShippingFee == 0
+            ? 'free ongkir'
+            : 'ongkir ${_formatPriceShort(store.defaultShippingFee)}';
+        final deliveryHour = store.defaultDeliveryHour;
+        final hh = deliveryHour.floor().toString().padLeft(2, '0');
+        final mm =
+            ((deliveryHour - deliveryHour.floor()) * 60).round().toString().padLeft(2, '0');
+        final reply =
+            '${need.name} ready ${_fmt(availKg)}$customUnitLabel harga ${_formatPriceShort(estPrice)}/$customUnitLabel $shipLabel antar $hh.$mm';
+        entries.add((store, estPrice, availKg, reply));
       }
 
       for (final (store, price, availKg, reply) in entries) {

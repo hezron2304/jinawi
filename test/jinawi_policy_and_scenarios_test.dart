@@ -1,5 +1,6 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+import 'package:jinawi/data/telegram_channel_adapter.dart';
 import 'package:jinawi/domain/models.dart';
 import 'package:jinawi/domain/policy_engine.dart';
 import 'package:jinawi/ui/jinawi_controller.dart';
@@ -121,6 +122,124 @@ void main() {
       final removed = await controller.removeSubscribedStore(store.id);
       expect(removed, isTrue);
       expect(controller.policy.isRegisteredShopPhone('6287777777777'), isFalse);
+    });
+
+    test('9. Custom subscribed store appears in Gerbang 1 and is contacted',
+        () async {
+      final controller = JinawiController();
+      await Future<void>.delayed(const Duration(milliseconds: 10));
+
+      final added = await controller.addSubscribedStore(
+        name: 'Toko Custom',
+        contact: '123456789',
+        note: 'Layanan Telegram',
+      );
+      expect(added, isTrue);
+      final store = controller.subscribedStores
+          .firstWhere((s) => s.name == 'Toko Custom');
+
+      // New store participates in quotes and can be selected at Gate 1.
+      expect(
+        controller.activeRun!.quotes.any((q) => q.store.id == store.id),
+        isTrue,
+      );
+      controller.toggleStoreForGate1(store.id);
+      expect(
+        controller.activeRun!.selectedStoreIds.contains(store.id),
+        isTrue,
+      );
+
+      await controller.approveGate1AndChatStores();
+      expect(controller.activeRun!.gate1Approved, isTrue);
+      final customMessages = controller.activeRun!.chatTranscript
+          .where((m) => m.storeId == store.id)
+          .toList();
+      expect(customMessages, isNotEmpty);
+      expect(customMessages.any((m) => m.fromAgent), isTrue);
+    });
+
+    test('10. Removing a subscribed store removes it from quotes and basket',
+        () async {
+      final controller = JinawiController();
+      await Future<void>.delayed(const Duration(milliseconds: 10));
+
+      expect(
+        controller.activeRun!.quotes.any((q) => q.store.id == 'toko_e'),
+        isTrue,
+      );
+      final removed = await controller.removeSubscribedStore('toko_e');
+      expect(removed, isTrue);
+      expect(
+        controller.activeRun!.quotes.any((q) => q.store.id == 'toko_e'),
+        isFalse,
+      );
+      expect(
+        controller.activeRun!.items.any((i) => i.storeId == 'toko_e'),
+        isFalse,
+      );
+    });
+
+    test('11. Telegram chat IDs are validated for numeric format', () {
+      expect(TelegramChannelAdapter.isValidChatId('123456789'), isTrue);
+      expect(TelegramChannelAdapter.isValidChatId('-1001234567890'), isTrue);
+      expect(TelegramChannelAdapter.isValidChatId('+628123'), isFalse);
+      expect(TelegramChannelAdapter.isValidChatId('abc'), isFalse);
+    });
+
+    test('12. Incoming Telegram reply from unknown chat is rejected', () async {
+      final controller = JinawiController();
+      await Future<void>.delayed(const Duration(milliseconds: 10));
+      final before = controller.activeRun!.chatTranscript.length;
+
+      final accepted = await controller.handleIncomingTelegramMessage(
+        TelegramIncomingMessage(
+          updateId: 101,
+          chatId: '999888777',
+          senderName: 'Orang Asing',
+          text: 'Ayam 30000/kg ongkir 0',
+          timestamp: DateTime.now(),
+        ),
+      );
+
+      expect(accepted, isFalse);
+      expect(controller.activeRun!.chatTranscript.length, before);
+      expect(
+        controller.traceSteps.any(
+          (t) =>
+              t.status == TraceStatus.blocked &&
+              t.toolName.contains('WHITELIST'),
+        ),
+        isTrue,
+      );
+    });
+
+    test('13. Incoming Telegram reply from registered store chat is accepted',
+        () async {
+      final controller = JinawiController();
+      await Future<void>.delayed(const Duration(milliseconds: 10));
+      await controller.addSubscribedStore(
+        name: 'Toko Telegram',
+        contact: '123456789',
+      );
+      final store = controller.subscribedStores
+          .firstWhere((s) => s.name == 'Toko Telegram');
+      expect(controller.subscribedStoreForTelegramChat('123456789')?.id, store.id);
+
+      final accepted = await controller.handleIncomingTelegramMessage(
+        TelegramIncomingMessage(
+          updateId: 102,
+          chatId: '123456789',
+          senderName: 'Admin Toko',
+          text: 'Halo kak, barang ready semua besok pagi',
+          timestamp: DateTime.now(),
+        ),
+      );
+
+      expect(accepted, isTrue);
+      expect(
+        controller.activeRun!.chatTranscript.any((m) => m.storeId == store.id),
+        isTrue,
+      );
     });
   });
 
