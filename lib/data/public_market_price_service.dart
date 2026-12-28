@@ -68,8 +68,17 @@ class PublicMarketPriceService {
       if (response.statusCode < 200 || response.statusCode >= 300) {
         return const [];
       }
+      return parseBapanasResponse(response.body);
+    } catch (_) {
+      return const [];
+    }
+  }
 
-      final body = jsonDecode(response.body);
+  /// Parses a raw Bapanas JSON response into alerts. Exposed for tests and
+  /// offline fallbacks.
+  static List<PublicMarketAlert> parseBapanasResponse(String responseBody) {
+    try {
+      final body = jsonDecode(responseBody);
       if (body is! Map<String, dynamic>) return const [];
       final rawList = body['data'] as List<dynamic>? ?? const [];
       final parsed = <PublicMarketAlert>[];
@@ -77,12 +86,20 @@ class PublicMarketPriceService {
       for (final item in rawList) {
         if (item is! Map<String, dynamic>) continue;
         final name = (item['name'] as String? ?? '').trim();
-        final today = (item['today'] as num?)?.toInt() ?? 0;
+        final todayRaw = (item['today'] as num?)?.toInt() ?? 0;
+        final yesterdayRaw = (item['yesterday'] as num?)?.toInt() ?? 0;
+        // Bapanas can return today=0 right after midnight/weekend updates while
+        // yesterday still holds the latest published price. Use it as fallback.
+        final today = todayRaw > 0 ? todayRaw : yesterdayRaw;
         if (name.isEmpty || today <= 0) continue;
 
-        final yesterday = (item['yesterday'] as num?)?.toInt() ?? today;
-        final gapPct = (item['gap_percentage'] as num?)?.toDouble() ?? 0.0;
-        final gapChange = (item['gap_change'] as String? ?? '').toLowerCase();
+        final yesterday = yesterdayRaw > 0 ? yesterdayRaw : today;
+        final gapPct = todayRaw > 0
+            ? ((item['gap_percentage'] as num?)?.toDouble() ?? 0.0)
+            : 0.0;
+        final gapChange = todayRaw > 0
+            ? (item['gap_change'] as String? ?? '').toLowerCase()
+            : '';
         final isUp = gapChange == 'up' || gapPct > 0;
         final bg = (item['background'] as String? ?? '').trim();
         final rawSatuan = (item['satuan'] as String? ?? 'Rp./Kg');
@@ -128,6 +145,70 @@ class PublicMarketPriceService {
       return IngredientCategory.sayur;
     }
     return IngredientCategory.lainnya;
+  }
+
+  /// Maps live Bapanas commodity prices to reference [PriceBand]s keyed by
+  /// Jinawi ingredient keys. Only ingredients with a live match are returned;
+  /// callers keep their own fallback for the rest.
+  static Map<String, PriceBand> referenceBandsFromAlerts(
+    List<PublicMarketAlert> alerts, {
+    double spread = 0.10,
+  }) {
+    if (alerts.isEmpty) return const {};
+
+    const priorityMatchers = <String, List<String>>{
+      'ayam': ['daging ayam ras', 'daging ayam'],
+      'beras': ['beras medium', 'beras'],
+      'cabai_rawit': ['cabai rawit'],
+      'cabai_keriting': ['cabai merah keriting', 'cabai keriting'],
+      'sawi_hijau': ['sawi'],
+      'daging_sapi': ['daging sapi'],
+      'telur_ayam': ['telur ayam'],
+      'minyak_goreng': ['minyakita', 'minyak goreng kemasan', 'minyak goreng'],
+      'bawang_merah': ['bawang merah'],
+    };
+
+    const displayNames = <String, String>{
+      'ayam': 'Ayam Potong',
+      'beras': 'Beras Medium',
+      'cabai_rawit': 'Cabai Rawit',
+      'cabai_keriting': 'Cabai Keriting',
+      'sawi_hijau': 'Sawi Hijau Segar',
+      'daging_sapi': 'Daging Sapi Lokal',
+      'telur_ayam': 'Telur Ayam Negeri',
+      'minyak_goreng': 'Minyak Goreng Pouch',
+      'bawang_merah': 'Bawang Merah Brebes',
+    };
+
+    final result = <String, PriceBand>{};
+    for (final entry in priorityMatchers.entries) {
+      PublicMarketAlert? matched;
+      for (final keyword in entry.value) {
+        for (final alert in alerts) {
+          if (alert.todayPrice <= 0) continue;
+          final lowerName = alert.name.toLowerCase();
+          if (lowerName.contains(keyword)) {
+            matched = alert;
+            break;
+          }
+        }
+        if (matched != null) break;
+      }
+      if (matched == null) continue;
+
+      final price = matched.todayPrice;
+      final minPrice = ((price * (1 - spread)) / 100).round() * 100;
+      final maxPrice = ((price * (1 + spread)) / 100).round() * 100;
+      result[entry.key] = PriceBand(
+        ingredientKey: entry.key,
+        ingredientName: displayNames[entry.key] ?? matched.name,
+        minPrice: minPrice,
+        maxPrice: maxPrice < minPrice ? minPrice : maxPrice,
+        source: 'Panel Harga Bapanas • Live',
+        isAvailable: true,
+      );
+    }
+    return result;
   }
 
   /// Picks the top 5 most notable live movers (biggest % spikes & drops)

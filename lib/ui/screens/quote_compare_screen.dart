@@ -312,15 +312,23 @@ class _QuoteCompareScreenState extends State<QuoteCompareScreen> {
             ))
         .toList();
 
-    final priceBands =
-        MockStoreSimulator.referencePriceBands(c.selectedScenario);
+    final priceBands = MockStoreSimulator.referencePriceBands(
+      c.selectedScenario,
+      livePrices: c.liveMarketPrices,
+    );
+    final extraStores = c.subscribedStores
+        .where(
+          (s) => !MockStoreSimulator.stores.any((b) => b.id == s.id),
+        )
+        .toList();
     final allQuotes = MockStoreSimulator.generateQuotes(
       needs: needs,
       priceBands: priceBands,
       deadlineHour: deadlineHour,
       weights: c.profile.weights,
       scenario: c.selectedScenario,
-    );
+      extraStores: extraStores,
+    ).where((q) => c.isSubscribedStore(q.store)).toList();
 
     final strategies = _buildStrategies(needs, allQuotes);
     final bestStrategy = strategies

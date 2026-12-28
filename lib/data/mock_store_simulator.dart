@@ -1,6 +1,7 @@
 import 'dart:math' as math;
 import '../domain/deterministic_engine.dart';
 import '../domain/models.dart';
+import 'public_market_price_service.dart';
 
 class IngredientStoreOffer {
   final StoreProfile store;
@@ -339,22 +340,28 @@ class MockStoreSimulator {
     return offers;
   }
 
-  static Map<String, PriceBand> referencePriceBands(ScenarioType scenario) {
+  static Map<String, PriceBand> referencePriceBands(
+    ScenarioType scenario, {
+    List<PublicMarketAlert> livePrices = const [],
+  }) {
     final unavailable = scenario == ScenarioType.dNoRefPrice;
-    final src = unavailable
+    final fallbackSource = unavailable
         ? 'API gagal / cache kosong'
-        : 'Data sintetis (model PIHPS)';
-    return {
-      'ayam': PriceBand(ingredientKey: 'ayam', ingredientName: 'Ayam Potong', minPrice: 34000, maxPrice: 42000, source: src, isAvailable: !unavailable),
-      'beras': PriceBand(ingredientKey: 'beras', ingredientName: 'Beras Medium', minPrice: 13000, maxPrice: 15500, source: src, isAvailable: !unavailable),
-      'cabai_rawit': PriceBand(ingredientKey: 'cabai_rawit', ingredientName: 'Cabai Rawit', minPrice: 85000, maxPrice: 105000, source: src, isAvailable: !unavailable),
-      'cabai_keriting': PriceBand(ingredientKey: 'cabai_keriting', ingredientName: 'Cabai Keriting', minPrice: 40000, maxPrice: 52000, source: src, isAvailable: !unavailable),
-      'sawi_hijau': PriceBand(ingredientKey: 'sawi_hijau', ingredientName: 'Sawi Hijau Segar', minPrice: 5500, maxPrice: 7500, source: src, isAvailable: !unavailable),
-      'daging_sapi': PriceBand(ingredientKey: 'daging_sapi', ingredientName: 'Daging Sapi Lokal', minPrice: 120000, maxPrice: 138000, source: src, isAvailable: !unavailable),
-      'telur_ayam': PriceBand(ingredientKey: 'telur_ayam', ingredientName: 'Telur Ayam Negeri', minPrice: 26000, maxPrice: 30000, source: src, isAvailable: !unavailable),
-      'minyak_goreng': PriceBand(ingredientKey: 'minyak_goreng', ingredientName: 'Minyak Goreng Pouch', minPrice: 16000, maxPrice: 19000, source: src, isAvailable: !unavailable),
-      'bawang_merah': PriceBand(ingredientKey: 'bawang_merah', ingredientName: 'Bawang Merah Brebes', minPrice: 32000, maxPrice: 40000, source: src, isAvailable: !unavailable),
+        : 'Fallback sintetis (Bapanas belum termuat)';
+    final bands = <String, PriceBand>{
+      'ayam': PriceBand(ingredientKey: 'ayam', ingredientName: 'Ayam Potong', minPrice: 34000, maxPrice: 42000, source: fallbackSource, isAvailable: !unavailable),
+      'beras': PriceBand(ingredientKey: 'beras', ingredientName: 'Beras Medium', minPrice: 13000, maxPrice: 15500, source: fallbackSource, isAvailable: !unavailable),
+      'cabai_rawit': PriceBand(ingredientKey: 'cabai_rawit', ingredientName: 'Cabai Rawit', minPrice: 85000, maxPrice: 105000, source: fallbackSource, isAvailable: !unavailable),
+      'cabai_keriting': PriceBand(ingredientKey: 'cabai_keriting', ingredientName: 'Cabai Keriting', minPrice: 40000, maxPrice: 52000, source: fallbackSource, isAvailable: !unavailable),
+      'sawi_hijau': PriceBand(ingredientKey: 'sawi_hijau', ingredientName: 'Sawi Hijau Segar', minPrice: 5500, maxPrice: 7500, source: fallbackSource, isAvailable: !unavailable),
+      'daging_sapi': PriceBand(ingredientKey: 'daging_sapi', ingredientName: 'Daging Sapi Lokal', minPrice: 120000, maxPrice: 138000, source: fallbackSource, isAvailable: !unavailable),
+      'telur_ayam': PriceBand(ingredientKey: 'telur_ayam', ingredientName: 'Telur Ayam Negeri', minPrice: 26000, maxPrice: 30000, source: fallbackSource, isAvailable: !unavailable),
+      'minyak_goreng': PriceBand(ingredientKey: 'minyak_goreng', ingredientName: 'Minyak Goreng Pouch', minPrice: 16000, maxPrice: 19000, source: fallbackSource, isAvailable: !unavailable),
+      'bawang_merah': PriceBand(ingredientKey: 'bawang_merah', ingredientName: 'Bawang Merah Brebes', minPrice: 32000, maxPrice: 40000, source: fallbackSource, isAvailable: !unavailable),
     };
+    if (unavailable || livePrices.isEmpty) return bands;
+    bands.addAll(PublicMarketPriceService.referenceBandsFromAlerts(livePrices));
+    return bands;
   }
 
   static List<StoreQuote> generateQuotes({

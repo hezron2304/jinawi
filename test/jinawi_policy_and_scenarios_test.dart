@@ -1,5 +1,8 @@
+import 'dart:convert';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+import 'package:jinawi/data/mock_store_simulator.dart';
+import 'package:jinawi/data/public_market_price_service.dart';
 import 'package:jinawi/data/telegram_channel_adapter.dart';
 import 'package:jinawi/domain/models.dart';
 import 'package:jinawi/domain/policy_engine.dart';
@@ -238,6 +241,142 @@ void main() {
       expect(accepted, isTrue);
       expect(
         controller.activeRun!.chatTranscript.any((m) => m.storeId == store.id),
+        isTrue,
+      );
+    });
+
+    test('14. Bapanas parser falls back to yesterday when today is zero', () {
+      final alerts = PublicMarketPriceService.parseBapanasResponse(
+        jsonEncode({
+          'data': [
+            {
+              'id': 35,
+              'name': 'Daging Ayam Ras',
+              'satuan': 'Rp./Kg',
+              'today': 0,
+              'yesterday': 40297,
+              'gap_percentage': -100,
+              'gap_change': 'down',
+            },
+            {
+              'id': 36,
+              'name': 'Komoditas Kosong',
+              'today': 0,
+              'yesterday': 0,
+            },
+          ],
+        }),
+      );
+
+      expect(alerts, hasLength(1));
+      expect(alerts.first.name, 'Daging Ayam Ras');
+      expect(alerts.first.todayPrice, 40297);
+      expect(alerts.first.yesterdayPrice, 40297);
+      expect(alerts.first.gapPercent, 0);
+      expect(alerts.first.isUp, isFalse);
+      expect(alerts.first.trendLabel, 'Stabil');
+    });
+
+    test('15. Live Bapanas alerts map to price bands with priority match', () {
+      final alerts = [
+        const PublicMarketAlert(
+          id: '1',
+          name: 'Beras Premium',
+          unit: 'kg',
+          todayPrice: 16000,
+          yesterdayPrice: 16000,
+          gapPercent: 0,
+          isUp: false,
+          category: IngredientCategory.beras,
+        ),
+        const PublicMarketAlert(
+          id: '2',
+          name: 'Beras Medium',
+          unit: 'kg',
+          todayPrice: 14000,
+          yesterdayPrice: 14000,
+          gapPercent: 0,
+          isUp: false,
+          category: IngredientCategory.beras,
+        ),
+        const PublicMarketAlert(
+          id: '3',
+          name: 'Daging Ayam Ras',
+          unit: 'kg',
+          todayPrice: 40000,
+          yesterdayPrice: 40000,
+          gapPercent: 0,
+          isUp: false,
+          category: IngredientCategory.daging,
+        ),
+      ];
+
+      final bands =
+          PublicMarketPriceService.referenceBandsFromAlerts(alerts);
+      expect(bands.keys, containsAll(['ayam', 'beras']));
+      expect(bands['beras']!.minPrice, 12600);
+      expect(bands['beras']!.maxPrice, 15400);
+      expect(bands['ayam']!.minPrice, 36000);
+      expect(bands['ayam']!.maxPrice, 44000);
+      expect(bands['ayam']!.source, contains('Bapanas'));
+    });
+
+    test('16. Reference bands merge live prices and keep scenario D empty', () {
+      const live = [
+        PublicMarketAlert(
+          id: '1',
+          name: 'Daging Ayam Ras',
+          unit: 'kg',
+          todayPrice: 40000,
+          yesterdayPrice: 40000,
+          gapPercent: 0,
+          isUp: false,
+          category: IngredientCategory.daging,
+        ),
+      ];
+
+      final normal = MockStoreSimulator.referencePriceBands(
+        ScenarioType.aNormal,
+        livePrices: live,
+      );
+      expect(normal['ayam']!.source, contains('Bapanas'));
+      expect(normal['ayam']!.minPrice, 36000);
+      expect(normal['beras']!.source, contains('Fallback'));
+
+      final noRef = MockStoreSimulator.referencePriceBands(
+        ScenarioType.dNoRefPrice,
+        livePrices: live,
+      );
+      expect(noRef['ayam']!.isAvailable, isFalse);
+      expect(noRef['ayam']!.source, 'API gagal / cache kosong');
+    });
+
+    test('17. Controller recomputes reference bands from live Bapanas prices',
+        () {
+      final c = JinawiController();
+      c.liveMarketPrices = const [
+        PublicMarketAlert(
+          id: '1',
+          name: 'Daging Ayam Ras',
+          unit: 'kg',
+          todayPrice: 50000,
+          yesterdayPrice: 50000,
+          gapPercent: 0,
+          isUp: false,
+          category: IngredientCategory.daging,
+        ),
+      ];
+
+      c.selectScenario(ScenarioType.aNormal);
+
+      final ayamBand = c.activeRun!.priceBands['ayam']!;
+      expect(ayamBand.source, contains('Bapanas'));
+      expect(ayamBand.minPrice, 45000);
+      expect(ayamBand.maxPrice, 55000);
+      expect(
+        c.traceSteps.any(
+          (t) => t.summary.contains('Pita harga rujukan live dimuat'),
+        ),
         isTrue,
       );
     });

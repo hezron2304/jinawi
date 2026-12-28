@@ -293,7 +293,7 @@ class SettingsScreen extends StatelessWidget {
               onTap: () => _showInfoDialog(
                 context,
                 'Kebijakan Privasi',
-                'Riwayat pesanan dan preferensi disimpan secara lokal di perangkat Anda. Data demo toko dan pita harga pada mode simulasi bersifat sintetis.',
+                'Riwayat pesanan dan preferensi disimpan secara lokal di perangkat Anda. Pita harga rujukan memakai data Panel Harga Bapanas saat tersedia; bila belum termuat, aplikasi memakai fallback sintetis yang ditandai jelas. Data toko bawaan pada mode simulasi bersifat sintetis.',
               ),
             ),
           ],

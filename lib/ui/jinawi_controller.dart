@@ -238,6 +238,7 @@ class JinawiController extends ChangeNotifier {
 
   // Real-time public food price alerts (Badan Pangan Nasional / Bapanas)
   List<PublicMarketAlert> marketAlerts = const [];
+  List<PublicMarketAlert> liveMarketPrices = const [];
   bool isLoadingMarketAlerts = false;
   String? marketUpdatedAtLabel;
 
@@ -297,6 +298,7 @@ class JinawiController extends ChangeNotifier {
     try {
       final liveAll = await PublicMarketPriceService.fetchLiveBapanasPrices();
       if (liveAll.isNotEmpty) {
+        liveMarketPrices = liveAll;
         marketAlerts = PublicMarketPriceService.topBannerAlerts(liveAll);
         marketUpdatedAtLabel = 'Update ${_nowTimeString()}';
 
@@ -337,6 +339,9 @@ class JinawiController extends ChangeNotifier {
             bestStoreName: item.bestStoreName,
           );
         }).toList();
+
+        // Re-evaluate reference bands & quotes with live Bapanas prices.
+        _refreshActiveRunForReferencePrices();
 
         if (!silent) {
           snackbarMessage =
@@ -750,6 +755,21 @@ class JinawiController extends ChangeNotifier {
   void _refreshActiveRunAfterStoreChange() {
     final run = activeRun;
     if (run == null) return;
+    _executeDeterministicRun(
+      rawOrderText: run.rawOrderText,
+      scenario: run.scenario,
+      appliedRescueIds: run.appliedRescueIds,
+      preserveNotice: false,
+      preserveGate1: true,
+      formatOverrides: run.purchaseFormatOverrides,
+    );
+  }
+
+  void _refreshActiveRunForReferencePrices() {
+    final run = activeRun;
+    if (run == null) return;
+    if (run.scenario == ScenarioType.dNoRefPrice) return;
+    if (run.approvalStatus != ApprovalStatus.draft) return;
     _executeDeterministicRun(
       rawOrderText: run.rawOrderText,
       scenario: run.scenario,
@@ -1223,20 +1243,26 @@ class JinawiController extends ChangeNotifier {
     );
 
     // 3. fetch_reference_prices (L0)
-    final bands = MockStoreSimulator.referencePriceBands(scenario);
+    final bands = MockStoreSimulator.referencePriceBands(
+      scenario,
+      livePrices: liveMarketPrices,
+    );
+    final liveBandCount =
+        bands.values.where((b) => b.source.contains('Bapanas')).length;
+    final fallbackBandCount = bands.values.length - liveBandCount;
     addTrace(
       'fetch_reference_prices',
       AutonomyLevel.l0,
       scenario == ScenarioType.dNoRefPrice ? TraceStatus.warn : TraceStatus.ok,
       scenario == ScenarioType.dNoRefPrice
           ? 'Rujukan kosong — tidak menilai kewajaran'
-          : 'Pita harga rujukan dimuat',
+          : liveBandCount > 0
+              ? 'Pita harga rujukan live dimuat ($liveBandCount live • $fallbackBandCount fallback)'
+              : 'Pita harga rujukan fallback dimuat',
       scenario == ScenarioType.dNoRefPrice
           ? 'API rujukan gagal dan cache kosong. Penawaran tetap dibandingkan tanpa menebak pita.'
-          : bands.values
-              .map((b) =>
-                  '${b.ingredientName}: Rp${b.minPrice ~/ 1000}rb–${b.maxPrice ~/ 1000}rb')
-              .join(' • '),
+          : '${liveBandCount > 0 ? 'Sumber live: Panel Harga Bapanas • Fallback sintetis untuk bahan tanpa data live. ' : 'Bapanas belum termuat — memakai fallback sintetis. '}'
+              '${bands.values.map((b) => '${b.ingredientName}: Rp${b.minPrice ~/ 1000}rb–${b.maxPrice ~/ 1000}rb').join(' • ')}',
     );
 
     // 4. request_quotes & parse_quote_reply
