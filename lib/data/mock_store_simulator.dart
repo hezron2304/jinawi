@@ -371,15 +371,16 @@ class MockStoreSimulator {
     required PriorityWeights weights,
     required ScenarioType scenario,
     List<StoreProfile> extraStores = const [],
+    List<StoreProfile> overrideStores = const [],
   }) {
     final quotes = <StoreQuote>[];
 
     for (final need in needs) {
       final band = priceBands[need.key];
-      final List<(StoreProfile, int, double, String)> entries;
+      final List<(StoreProfile, int, double, String)> rawEntries;
 
       if (need.key == 'ayam') {
-        entries = [
+        rawEntries = [
           (stores[0], 40000, need.quantityKg, 'Ayam ready ${_fmt(need.quantityKg)}kg 40rb/kg free ongkir krm 05.00'),
           (
             stores[1],
@@ -401,7 +402,7 @@ class MockStoreSimulator {
           ),
         ];
       } else if (need.key == 'cabai_rawit') {
-        entries = [
+        rawEntries = [
           (stores[0], 98000, need.quantityKg, 'Rawit 98rb/kg ready, keriting 45rb/kg free ongkir'),
           (
             stores[1],
@@ -413,7 +414,7 @@ class MockStoreSimulator {
           ),
         ];
       } else if (need.key == 'beras') {
-        entries = [
+        rawEntries = [
           (stores[0], 14000, need.quantityKg, 'Beras medium 14rb/kg ready ikut pengiriman 05.00'),
           (stores[1], 14300, need.quantityKg, 'Beras 14.3rb/kg ready'),
         ];
@@ -424,13 +425,22 @@ class MockStoreSimulator {
         final berkahPrice = (estPrice * 0.96).round();
         final murahPrice = (estPrice * 0.92).round();
         final tokoEPrice = (estPrice * 1.12).round();
-        entries = [
+        rawEntries = [
           (stores[0], estPrice, need.quantityKg, '${need.name} ready ${_formatPriceShort(estPrice)}/$unitLabel ikut antar 05.00'),
           (stores[1], berkahPrice, need.quantityKg, '${need.name} ready ${_formatPriceShort(berkahPrice)}/$unitLabel ongkir 4rb krm 05.30'),
           (stores[2], murahPrice, need.quantityKg, 'Murah ${_formatPriceShort(murahPrice)}/$unitLabel tp ongkir 30rb brangkat jam 09.00'),
           (stores[4], tokoEPrice, need.quantityKg, '${need.name} super ${_formatPriceShort(tokoEPrice)}/$unitLabel ongkir 10rb krm 04.45'),
         ];
       }
+
+      // Apply owner edits to built-in stores (name/contact/note) while keeping
+      // their pricing behaviour from the scenario table.
+      final entries = rawEntries.map((entry) {
+        final override = overrideStores
+            .where((s) => s.id == entry.$1.id)
+            .firstOrNull;
+        return override == null ? entry : (override, entry.$2, entry.$3, entry.$4);
+      }).toList();
 
       // Add subscribed stores outside the built-in mock catalog so owner-added
       // suppliers participate in Gerbang 1 and the deterministic basket.

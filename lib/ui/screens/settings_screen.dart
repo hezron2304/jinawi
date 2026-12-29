@@ -437,6 +437,92 @@ class SettingsScreen extends StatelessWidget {
     final contactCtrl = TextEditingController();
     final noteCtrl = TextEditingController();
 
+    Future<void> showEditStoreDialog(StoreProfile store) async {
+      final editNameCtrl = TextEditingController(text: store.name);
+      final editContactCtrl = TextEditingController(text: store.phoneWa);
+      final editNoteCtrl = TextEditingController(text: store.note);
+      await showDialog<bool>(
+        context: context,
+        builder: (editCtx) => AlertDialog(
+          title: Text('Edit ${store.name}'),
+          content: SingleChildScrollView(
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                TextField(
+                  key: const Key('edit_store_name'),
+                  controller: editNameCtrl,
+                  decoration: const InputDecoration(
+                    labelText: 'Nama Toko',
+                  ),
+                ),
+                const SizedBox(height: 8),
+                TextField(
+                  key: const Key('edit_store_contact'),
+                  controller: editContactCtrl,
+                  keyboardType: TextInputType.text,
+                  decoration: const InputDecoration(
+                    labelText: 'Telegram Chat ID / Nomor Kontak',
+                  ),
+                ),
+                const SizedBox(height: 8),
+                TextField(
+                  key: const Key('edit_store_note'),
+                  controller: editNoteCtrl,
+                  decoration: const InputDecoration(
+                    labelText: 'Catatan (opsional)',
+                  ),
+                ),
+              ],
+            ),
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(editCtx, false),
+              child: const Text('Batal'),
+            ),
+            FilledButton(
+              onPressed: () async {
+                final ok = await c.updateSubscribedStore(
+                  storeId: store.id,
+                  name: editNameCtrl.text,
+                  contact: editContactCtrl.text,
+                  note: editNoteCtrl.text,
+                );
+                if (editCtx.mounted) Navigator.pop(editCtx, ok);
+              },
+              child: const Text('Simpan Perubahan'),
+            ),
+          ],
+        ),
+      );
+    }
+
+    Future<bool> confirmResetStores() async {
+      final confirmed = await showDialog<bool>(
+        context: context,
+        builder: (confirmCtx) => AlertDialog(
+          title: const Text('Reset Toko Langganan?'),
+          content: const Text(
+            'Daftar toko langganan akan dikembalikan ke 5 toko contoh bawaan. '
+            'Perubahan nama, kontak, dan catatan toko akan hilang.',
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(confirmCtx, false),
+              child: const Text('Batal'),
+            ),
+            FilledButton(
+              onPressed: () => Navigator.pop(confirmCtx, true),
+              child: const Text('Reset Sekarang'),
+            ),
+          ],
+        ),
+      );
+      return confirmed == true;
+    }
+
     showDialog<void>(
       context: context,
       builder: (ctx) => StatefulBuilder(
@@ -484,17 +570,34 @@ class SettingsScreen extends StatelessWidget {
                           overflow: TextOverflow.ellipsis,
                           style: tt.bodySmall,
                         ),
-                        trailing: IconButton(
-                          tooltip: 'Hapus toko',
-                          icon: Icon(
-                            Icons.delete_outline_rounded,
-                            color: cs.error,
-                            size: 21,
-                          ),
-                          onPressed: () async {
-                            await c.removeSubscribedStore(store.id);
-                            setDialogState(() {});
-                          },
+                        trailing: Row(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            IconButton(
+                              tooltip: 'Edit toko',
+                              icon: Icon(
+                                Icons.edit_outlined,
+                                color: cs.primary,
+                                size: 21,
+                              ),
+                              onPressed: () async {
+                                await showEditStoreDialog(store);
+                                setDialogState(() {});
+                              },
+                            ),
+                            IconButton(
+                              tooltip: 'Hapus toko',
+                              icon: Icon(
+                                Icons.delete_outline_rounded,
+                                color: cs.error,
+                                size: 21,
+                              ),
+                              onPressed: () async {
+                                await c.removeSubscribedStore(store.id);
+                                setDialogState(() {});
+                              },
+                            ),
+                          ],
                         ),
                       ),
                     ),
@@ -548,6 +651,23 @@ class SettingsScreen extends StatelessWidget {
                         },
                         icon: const Icon(Icons.add_rounded, size: 18),
                         label: const Text('Tambah Toko'),
+                      ),
+                    ),
+                    const SizedBox(height: 6),
+                    SizedBox(
+                      width: double.infinity,
+                      child: OutlinedButton.icon(
+                        onPressed: () async {
+                          final ok = await confirmResetStores();
+                          if (!ok) return;
+                          nameCtrl.clear();
+                          contactCtrl.clear();
+                          noteCtrl.clear();
+                          await c.resetSubscribedStoresToDefault();
+                          setDialogState(() {});
+                        },
+                        icon: const Icon(Icons.restart_alt_rounded, size: 18),
+                        label: const Text('Reset ke 5 Toko Contoh'),
                       ),
                     ),
                   ],

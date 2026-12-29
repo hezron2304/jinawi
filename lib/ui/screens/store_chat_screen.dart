@@ -57,6 +57,11 @@ class _StoreChatScreenState extends State<StoreChatScreen> {
 
     final isTelegramLive = run?.activeChannelCode == 'telegram';
     final bottomPad = MediaQuery.of(context).padding.bottom;
+    // When only one store is in the room we can target it automatically; with
+    // multiple stores the owner must pick a store tab before sending.
+    final composerStoreId =
+        activeFilter ?? (storeIds.length == 1 ? storeIds.first : null);
+    final canSendCustomMessage = composerStoreId != null;
 
     if (c.pendingNegotiationFinishAlert && run != null) {
       WidgetsBinding.instance.addPostFrameCallback((_) {
@@ -329,7 +334,9 @@ class _StoreChatScreenState extends State<StoreChatScreen> {
                       minLines: 1,
                       maxLines: 3,
                       decoration: InputDecoration(
-                        hintText: 'Kirim pesan tambahan ke Telegram...',
+                        hintText: canSendCustomMessage
+                            ? 'Kirim pesan tambahan ke Telegram...'
+                            : 'Pilih salah satu toko dulu untuk mengirim pesan...',
                         isDense: true,
                         contentPadding: const EdgeInsets.symmetric(
                           horizontal: 14,
@@ -350,17 +357,18 @@ class _StoreChatScreenState extends State<StoreChatScreen> {
                         padding: EdgeInsets.zero,
                         shape: const CircleBorder(),
                       ),
-                      onPressed: c.isSendingTelegram
-                          ? null
-                          : () {
-                              final txt = _msgCtrl.text.trim();
-                              if (txt.isEmpty) return;
-                              _msgCtrl.clear();
-                              c.sendCustomTelegramMessage(
-                                txt,
-                                storeId: activeFilter,
-                              );
-                            },
+                      onPressed:
+                          c.isSendingTelegram || !canSendCustomMessage
+                              ? null
+                              : () {
+                                  final txt = _msgCtrl.text.trim();
+                                  if (txt.isEmpty) return;
+                                  _msgCtrl.clear();
+                                  c.sendCustomTelegramMessage(
+                                    txt,
+                                    storeId: composerStoreId,
+                                  );
+                                },
                       child: c.isSendingTelegram
                           ? SizedBox(
                               width: 16,

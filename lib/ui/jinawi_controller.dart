@@ -228,6 +228,42 @@ class JinawiController extends ChangeNotifier {
   final Map<String, StoreQuote> _liveQuotesByKey = {};
   final Set<String> _finalizedLiveKeys = {};
   final Set<String> _outOfStockLiveKeys = {};
+  final Map<String, int> _liveNegotiationRoundByStore = {};
+  final Set<String> _liveFinalizedStoreIds = {};
+
+  String _liveQuoteKey(String storeId, String ingredientKey) =>
+      '$storeId::$ingredientKey';
+
+  Set<String> _activeLiveStoreIds() => {
+        ..._liveTelegramChatByStoreId.keys,
+        ..._liveQuotesByKey.values.map((q) => q.store.id),
+      };
+
+  /// Marks all quotes of [storeId] as final and reports whether every active
+  /// live store has now finished negotiating.
+  bool _markLiveStoreFinal(String storeId) {
+    _liveFinalizedStoreIds.add(storeId);
+    final prefix = '$storeId::';
+    for (final key in _liveQuotesByKey.keys.where((k) => k.startsWith(prefix))) {
+      _finalizedLiveKeys.add(key);
+    }
+    final active = {..._activeLiveStoreIds(), storeId};
+    final allDone = active.every(_liveFinalizedStoreIds.contains);
+    if (allDone) {
+      liveNegotiationFinished = true;
+      pendingNegotiationFinishAlert = true;
+      stopTelegramPolling();
+    }
+    return allDone;
+  }
+
+  void _clearLiveRunState() {
+    _liveQuotesByKey.clear();
+    _finalizedLiveKeys.clear();
+    _outOfStockLiveKeys.clear();
+    _liveNegotiationRoundByStore.clear();
+    _liveFinalizedStoreIds.clear();
+  }
 
   // Dynamic menu + user-editable ingredients before Gate 1
   Recipe? _activeOverrideRecipe;
@@ -743,11 +779,16 @@ class JinawiController extends ChangeNotifier {
   /// Telegram chat ID used to contact [storeId], if available.
   String? telegramChatIdForStore(String storeId) {
     final mapped = _liveTelegramChatByStoreId[storeId];
-    if (mapped != null && mapped.isNotEmpty) return mapped;
+    if (TelegramChannelAdapter.isValidChatId(mapped)) return mapped;
     final store =
         subscribedStores.where((s) => s.id == storeId).firstOrNull;
     if (store == null) return null;
-    if (_isBuiltInStore(store)) return null;
+    if (_isBuiltInStore(store)) {
+      final active = _activeTelegramChatId;
+      if (TelegramChannelAdapter.isValidChatId(active)) return active;
+      final fallback = TelegramChannelAdapter.defaultChatId;
+      return TelegramChannelAdapter.isValidChatId(fallback) ? fallback : null;
+    }
     final contact = store.phoneWa.trim();
     return TelegramChannelAdapter.isValidChatId(contact) ? contact : null;
   }
@@ -841,6 +882,18 @@ class JinawiController extends ChangeNotifier {
           quote.store.id == storeId ||
           quote.store.phoneWa.trim() == removed.phoneWa.trim(),
     );
+    _finalizedLiveKeys.removeWhere((k) => k.startsWith('$storeId::'));
+    _outOfStockLiveKeys.removeWhere((k) => k.startsWith('$storeId::'));
+    _liveNegotiationRoundByStore.remove(storeId);
+    _liveFinalizedStoreIds.remove(storeId);
+    final remainingLiveStores = _activeLiveStoreIds();
+    if (!liveNegotiationFinished &&
+        remainingLiveStores.isNotEmpty &&
+        remainingLiveStores.every(_liveFinalizedStoreIds.contains)) {
+      liveNegotiationFinished = true;
+      pendingNegotiationFinishAlert = true;
+      stopTelegramPolling();
+    }
     final run = activeRun;
     if (run != null) {
       activeRun = run.copyWith(
@@ -853,6 +906,76 @@ class JinawiController extends ChangeNotifier {
     snackbarMessage = 'Toko "${removed.name}" dihapus dari Toko Langganan.';
     notifyListeners();
     return true;
+  }
+
+  Future<bool> updateSubscribedStore({
+    required String storeId,
+    required String name,
+    required String contact,
+    String note = '',
+  }) async {
+    final cleanName = name.trim();
+    final cleanContact = contact.trim().replaceAll(RegExp(r'\s+'), '');
+    if (cleanName.isEmpty || cleanContact.isEmpty) {
+      snackbarMessage = 'Nama toko dan nomor/Telegram Chat ID wajib diisi.';
+      notifyListeners();
+      return false;
+    }
+    final existing =
+        subscribedStores.where((s) => s.id == storeId).firstOrNull;
+    if (existing == null) return false;
+    final duplicate = subscribedStores.any(
+      (s) =>
+          s.id != storeId &&
+          (s.phoneWa.trim() == cleanContact ||
+              s.name.toLowerCase() == cleanName.toLowerCase()),
+    );
+    if (duplicate) {
+      snackbarMessage =
+          'Toko "$cleanName" atau kontak $cleanContact sudah terdaftar.';
+      notifyListeners();
+      return false;
+    }
+    final updated = StoreProfile(
+      id: existing.id,
+      name: cleanName,
+      phoneWa: cleanContact,
+      reliabilityScore: existing.reliabilityScore,
+      defaultDeliveryHour: existing.defaultDeliveryHour,
+      defaultShippingFee: existing.defaultShippingFee,
+      note: note.trim(),
+    );
+    subscribedStores = subscribedStores
+        .map((s) => s.id == storeId ? updated : s)
+        .toList();
+    if (existing.phoneWa.trim() != cleanContact) {
+      _liveTelegramChatByStoreId.remove(storeId);
+      _liveTelegramStoreIdByChat.removeWhere((_, id) => id == storeId);
+    }
+    _syncPolicyWhitelist();
+    await _storage.saveSubscribedStores(subscribedStores);
+    _refreshActiveRunAfterStoreChange();
+    snackbarMessage = 'Toko "$cleanName" diperbarui.';
+    notifyListeners();
+    return true;
+  }
+
+  Future<void> resetSubscribedStoresToDefault() async {
+    subscribedStores = List<StoreProfile>.from(MockStoreSimulator.stores);
+    _syncPolicyWhitelist();
+    _liveTelegramChatByStoreId.clear();
+    _liveTelegramStoreIdByChat.clear();
+    _clearLiveRunState();
+    liveNegotiationRound = 0;
+    liveNegotiationFinished = false;
+    pendingNegotiationFinishAlert = false;
+    liveAgentEventBanner = null;
+    liveAgentEventIsAlert = false;
+    stopTelegramPolling();
+    await _storage.saveSubscribedStores(subscribedStores);
+    _refreshActiveRunAfterStoreChange();
+    snackbarMessage = 'Toko langganan dikembalikan ke 5 toko contoh bawaan.';
+    notifyListeners();
   }
 
   void updatePriorityWeights(
@@ -940,9 +1063,7 @@ class JinawiController extends ChangeNotifier {
     isAgentRunning = true;
     agentError = null;
     needsConfirmedByUser = false;
-    _liveQuotesByKey.clear();
-    _finalizedLiveKeys.clear();
-    _outOfStockLiveKeys.clear();
+    _clearLiveRunState();
     _liveTelegramChatByStoreId.clear();
     _liveTelegramStoreIdByChat.clear();
     liveNegotiationRound = 0;
@@ -1150,9 +1271,7 @@ class JinawiController extends ChangeNotifier {
     );
     _activeOverrideRecipe = customRecipe;
     needsConfirmedByUser = true;
-    _liveQuotesByKey.clear();
-    _finalizedLiveKeys.clear();
-    _outOfStockLiveKeys.clear();
+    _clearLiveRunState();
     _liveTelegramChatByStoreId.clear();
     _liveTelegramStoreIdByChat.clear();
     liveNegotiationRound = 0;
@@ -1276,6 +1395,7 @@ class JinawiController extends ChangeNotifier {
       weights: profile.weights,
       scenario: scenario,
       extraStores: extraStores,
+      overrideStores: subscribedStores,
     );
     final rawQuotes = _liveQuotesByKey.isEmpty
         ? baseQuotes
@@ -2229,7 +2349,10 @@ class JinawiController extends ChangeNotifier {
   /// Applies an incoming Telegram message only when its chat belongs to a
   /// registered supplier in Kelola Toko Langganan.
   Future<bool> handleIncomingTelegramMessage(TelegramIncomingMessage msg) async {
-    if (!policy.isRegisteredShopPhone(msg.chatId)) {
+    // Direct store contacts and chats mapped from a live Gate 1 inquiry are
+    // both valid only while that store remains in Kelola Toko Langganan.
+    final resolvedStore = subscribedStoreForTelegramChat(msg.chatId);
+    if (resolvedStore == null) {
       _appendTrace(
         'parse_telegram_reply (WHITELIST)',
         AutonomyLevel.l0,
@@ -2299,10 +2422,11 @@ class JinawiController extends ChangeNotifier {
     final targetStore = storeId == null
         ? null
         : subscribedStores.where((s) => s.id == storeId).firstOrNull;
+    final builtInTarget = targetStore != null && _isBuiltInStore(targetStore);
     final String? targetChat = targetStore == null
         ? _activeTelegramChatId
         : telegramChatIdForStore(targetStore.id);
-    if (targetStore != null && targetChat == null) {
+    if (targetStore != null && !builtInTarget && targetChat == null) {
       snackbarMessage =
           'Chat ID Telegram untuk ${targetStore.name} tidak valid/tidak terdaftar.';
       notifyListeners();
@@ -2484,9 +2608,7 @@ class JinawiController extends ChangeNotifier {
     if (parsedItems.isEmpty) {
       // Plain conversational reply (e.g. "harga sudah pas / tidak bisa kurang")
       if (storeSaysFinal) {
-        liveNegotiationFinished = true;
-        pendingNegotiationFinishAlert = true;
-        stopTelegramPolling();
+        final allDone = _markLiveStoreFinal(liveStoreId);
         const closingText =
             'Baik kak, terima kasih infonya. Saya konfirmasi dulu ke pemilik warung ya, nanti segera saya kabari untuk jadinya.';
         await TelegramChannelAdapter.sendMessage(
@@ -2503,8 +2625,9 @@ class JinawiController extends ChangeNotifier {
           channelCode: 'telegram',
           timestampLabel: _nowTimeString(),
         );
-        final statusText =
-            'Harga sudah final dari ${msg.senderName} (tidak bisa kurang). Silakan cek Margin untuk mengambil keputusan.';
+        final statusText = allDone
+            ? 'Harga sudah final dari $liveStoreName (tidak bisa kurang). Silakan cek Margin untuk mengambil keputusan.'
+            : 'Harga dari $liveStoreName sudah final. Menunggu balasan toko lain...';
         liveAgentEventBanner = statusText;
         liveAgentEventIsAlert = false;
         activeRun = run.copyWith(
@@ -2514,7 +2637,9 @@ class JinawiController extends ChangeNotifier {
         notifications = [
           NotificationItem(
             id: _nextId('notif'),
-            title: 'Negosiasi selesai — Harga final dari ${msg.senderName}',
+            title: allDone
+                ? 'Negosiasi selesai — Harga final dari $liveStoreName'
+                : 'Harga final dari $liveStoreName',
             subtitle: statusText,
             timeAgo: 'Baru saja',
             isUnread: true,
@@ -2527,10 +2652,12 @@ class JinawiController extends ChangeNotifier {
           AutonomyLevel.l1,
           TraceStatus.ok,
           'Toko menyatakan harga sudah final',
-          'Agen menghentikan tawar-menawar dan menyerahkan keputusan ke pemilik.',
+          'Agen menghentikan tawar-menawar dengan $liveStoreName dan menyerahkan keputusan ke pemilik.',
         );
-        snackbarMessage =
-            'Harga sudah fix dari toko! Silakan lanjut ke Margin.';
+        snackbarMessage = allDone
+            ? 'Harga sudah fix dari toko! Silakan lanjut ke Margin.'
+            : 'Harga dari $liveStoreName sudah fix. Menunggu toko lain...';
+        notifyListeners();
         return;
       }
 
@@ -2553,6 +2680,15 @@ class JinawiController extends ChangeNotifier {
     final outOfStockNames = <String>[];
     final newlyFinalNames = <String>[];
     final newlyNegotiableKeys = <String>{};
+    final storePrefix = '$liveStoreId::';
+
+    if (!storeSaysFinal) {
+      // A fresh negotiable reply reopens this store's negotiation if it had
+      // previously been marked final.
+      _liveFinalizedStoreIds.remove(liveStoreId);
+      liveNegotiationFinished = false;
+      pendingNegotiationFinishAlert = false;
+    }
 
     for (final item in parsedItems) {
       final matchedNeed = run.needs
@@ -2562,22 +2698,23 @@ class JinawiController extends ChangeNotifier {
                   DeterministicEngine.normalizeIngredientKey(item.ingredientKey))
           .firstOrNull;
       if (matchedNeed == null) continue;
+      final liveKey = _liveQuoteKey(liveStoreId, matchedNeed.key);
 
       if (item.outOfStock || item.availableKg <= 0) {
-        _liveQuotesByKey.remove(matchedNeed.key);
-        _finalizedLiveKeys.add(matchedNeed.key);
-        _outOfStockLiveKeys.add(matchedNeed.key);
+        _liveQuotesByKey.remove(liveKey);
+        _finalizedLiveKeys.add(liveKey);
+        _outOfStockLiveKeys.add(liveKey);
         outOfStockNames.add(matchedNeed.name);
         continue;
       }
 
-      _outOfStockLiveKeys.remove(matchedNeed.key);
+      _outOfStockLiveKeys.remove(liveKey);
       if (item.isFinal) {
-        _finalizedLiveKeys.add(matchedNeed.key);
+        _finalizedLiveKeys.add(liveKey);
         newlyFinalNames.add(matchedNeed.name);
       } else {
         // Store offered a new negotiable price -> keep negotiating this item!
-        _finalizedLiveKeys.remove(matchedNeed.key);
+        _finalizedLiveKeys.remove(liveKey);
         newlyNegotiableKeys.add(matchedNeed.key);
       }
 
@@ -2594,7 +2731,7 @@ class JinawiController extends ChangeNotifier {
         weights: profile.weights,
       );
 
-      _liveQuotesByKey[matchedNeed.key] = StoreQuote(
+      _liveQuotesByKey[liveKey] = StoreQuote(
         id: _nextId('live_q'),
         store: liveStore,
         ingredientKey: matchedNeed.key,
@@ -2616,14 +2753,15 @@ class JinawiController extends ChangeNotifier {
       );
     }
 
-    // If seller said "selain itu sudah fix" / "yang lain pas", lock all OTHER items!
+    // If seller said "selain itu sudah fix" / "yang lain pas", lock all OTHER items
+    // belonging to this store only (other stores keep negotiating independently).
     if (finalizedOthers && newlyNegotiableKeys.isNotEmpty) {
-      for (final k in _liveQuotesByKey.keys) {
-        if (!newlyNegotiableKeys.contains(k)) {
-          _finalizedLiveKeys.add(k);
-          final q = _liveQuotesByKey[k];
-          if (q != null && !newlyFinalNames.contains(q.ingredientName)) {
-            newlyFinalNames.add(q.ingredientName);
+      for (final entry in _liveQuotesByKey.entries) {
+        if (!entry.key.startsWith(storePrefix)) continue;
+        if (!newlyNegotiableKeys.contains(entry.value.ingredientKey)) {
+          _finalizedLiveKeys.add(entry.key);
+          if (!newlyFinalNames.contains(entry.value.ingredientName)) {
+            newlyFinalNames.add(entry.value.ingredientName);
           }
         }
       }
@@ -2631,7 +2769,8 @@ class JinawiController extends ChangeNotifier {
 
     // If the entire message was global final AND no item was explicitly marked negotiable
     if (storeSaysFinal && newlyNegotiableKeys.isEmpty) {
-      for (final k in _liveQuotesByKey.keys) {
+      for (final k in _liveQuotesByKey.keys
+          .where((k) => k.startsWith(storePrefix))) {
         _finalizedLiveKeys.add(k);
       }
     }
@@ -2684,25 +2823,34 @@ class JinawiController extends ChangeNotifier {
       '${updatedNames.join(' • ')} • Ongkir ${formatRupiah(shippingFee)} • Antar ${formatHour(deliveryHour)} ($parserLabel).',
     );
 
-    // --- AUTONOMOUS PER-ITEM NEGOTIATION LOOP ---
+    // --- AUTONOMOUS PER-STORE NEGOTIATION LOOP ---
+    // Separate stores negotiate independently: each store keeps its own round
+    // counter and finalization state, and polling only stops once every active
+    // live store has finished.
     final latestRun = activeRun;
     if (latestRun == null) return;
 
     final negotiableQuotes = _liveQuotesByKey.values
-        .where((q) => !_finalizedLiveKeys.contains(q.ingredientKey))
+        .where(
+          (q) =>
+              q.store.id == liveStoreId &&
+              !_finalizedLiveKeys
+                  .contains(_liveQuoteKey(q.store.id, q.ingredientKey)),
+        )
         .toList();
 
     final maxLiveRounds = math.max(profile.maxCounterRounds, 4);
-    final allFinalized = negotiableQuotes.isEmpty ||
+    final storeFinalized = negotiableQuotes.isEmpty ||
         (storeSaysFinal && newlyNegotiableKeys.isEmpty);
+    final storeRound = _liveNegotiationRoundByStore[liveStoreId] ?? 0;
 
-    if (allFinalized || liveNegotiationRound >= maxLiveRounds) {
-      liveNegotiationFinished = true;
-      pendingNegotiationFinishAlert = true;
-      stopTelegramPolling();
-      final statusNote = allFinalized
-          ? 'Semua harga sudah final dari ${msg.senderName}. Silakan lanjut ke Margin untuk mengambil keputusan.'
-          : 'Negosiasi selesai. Harga terbaik sudah dicatat — silakan lanjut ke Margin untuk keputusan Anda.';
+    if (storeFinalized || storeRound >= maxLiveRounds) {
+      final allDone = _markLiveStoreFinal(liveStoreId);
+      final statusNote = allDone
+          ? (storeFinalized
+              ? 'Semua harga sudah final dari ${msg.senderName}. Silakan lanjut ke Margin untuk mengambil keputusan.'
+              : 'Negosiasi selesai. Harga terbaik sudah dicatat — silakan lanjut ke Margin untuk keputusan Anda.')
+          : 'Harga dari $liveStoreName sudah final. Menunggu balasan toko lain...';
       liveAgentEventBanner = statusNote;
       liveAgentEventIsAlert = false;
 
@@ -2729,7 +2877,9 @@ class JinawiController extends ChangeNotifier {
       notifications = [
         NotificationItem(
           id: _nextId('notif'),
-          title: 'Negosiasi selesai — Harga final dari ${msg.senderName}',
+          title: allDone
+              ? 'Negosiasi selesai — Harga final dari ${msg.senderName}'
+              : 'Harga final dari $liveStoreName',
           subtitle: statusNote,
           timeAgo: 'Baru saja',
           isUnread: true,
@@ -2737,19 +2887,28 @@ class JinawiController extends ChangeNotifier {
         ),
         ...notifications,
       ];
-      snackbarMessage = 'Negosiasi selesai! Silakan lanjut ke Margin.';
+      snackbarMessage = allDone
+          ? 'Negosiasi selesai! Silakan lanjut ke Margin.'
+          : 'Harga dari $liveStoreName sudah fix. Menunggu toko lain...';
+      notifyListeners();
       return;
     }
 
-    // Keep negotiating ONLY the non-final items with natural human-like phrasing (ZERO emojis!)
-    liveNegotiationRound += 1;
+    // Keep negotiating ONLY this store's non-final items with natural
+    // human-like phrasing (ZERO emojis!)
+    final roundForThisStore = storeRound + 1;
+    _liveNegotiationRoundByStore[liveStoreId] = roundForThisStore;
+    liveNegotiationRound = _liveNegotiationRoundByStore.values.fold<int>(
+      0,
+      math.max,
+    );
     final targetProposals = <String>[];
     for (final q in negotiableQuotes.take(4)) {
       final band = latestRun.priceBands[q.ingredientKey];
       final floor = (band != null && band.isAvailable)
           ? band.minPrice
           : (q.unitPrice * 0.80).round();
-      final discountFactor = liveNegotiationRound == 1 ? 0.90 : 0.95;
+      final discountFactor = roundForThisStore == 1 ? 0.90 : 0.95;
       final rawTarget = ((q.unitPrice * discountFactor) / 500).round() * 500;
       final safeTarget = math.max(rawTarget, floor);
       if (safeTarget < q.unitPrice) {
@@ -2765,7 +2924,7 @@ class JinawiController extends ChangeNotifier {
       sellerReply: msg.text,
       targetOffers: targetProposals,
       acceptedFixedItems: newlyFinalNames,
-      round: liveNegotiationRound,
+      round: roundForThisStore,
     );
     switch (composed) {
       case AiSuccess<String>(:final data):
@@ -2796,7 +2955,7 @@ class JinawiController extends ChangeNotifier {
         timestampLabel: _nowTimeString(),
       );
       final bannerMsg =
-          'Agen menawar (${negotiableQuotes.length} bahan belum fix, putaran $liveNegotiationRound): $proposalText';
+          'Agen menawar ke $liveStoreName (${negotiableQuotes.length} bahan belum fix, putaran $roundForThisStore): $proposalText';
       liveAgentEventBanner = bannerMsg;
       liveAgentEventIsAlert = false;
       activeRun = latestRun.copyWith(
@@ -2806,7 +2965,7 @@ class JinawiController extends ChangeNotifier {
       notifications = [
         NotificationItem(
           id: _nextId('notif'),
-          title: 'Agen menawar ke ${msg.senderName} (Putaran $liveNegotiationRound)',
+          title: 'Agen menawar ke ${msg.senderName} (Putaran $roundForThisStore)',
           subtitle: proposalText,
           timeAgo: 'Baru saja',
           isUnread: true,
@@ -2814,15 +2973,17 @@ class JinawiController extends ChangeNotifier {
         ),
         ...notifications,
       ];
-      snackbarMessage = 'Agen mengirim penawaran balik putaran $liveNegotiationRound!';
+      snackbarMessage =
+          'Agen mengirim penawaran balik putaran $roundForThisStore!';
       _appendTrace(
         'negotiate_live_counter',
         AutonomyLevel.l1,
         TraceStatus.ok,
-        'Agen menawar putaran $liveNegotiationRound (${negotiableQuotes.length} bahan)',
+        'Agen menawar $liveStoreName putaran $roundForThisStore (${negotiableQuotes.length} bahan)',
         proposalText,
       );
     }
+    notifyListeners();
   }
 
   bool _detectOtherItemsFinalized(String raw) {
@@ -2989,9 +3150,7 @@ class JinawiController extends ChangeNotifier {
 
   void resetFlow() {
     stopTelegramPolling();
-    _liveQuotesByKey.clear();
-    _finalizedLiveKeys.clear();
-    _outOfStockLiveKeys.clear();
+    _clearLiveRunState();
     _liveTelegramChatByStoreId.clear();
     _liveTelegramStoreIdByChat.clear();
     _activeOverrideRecipe = null;

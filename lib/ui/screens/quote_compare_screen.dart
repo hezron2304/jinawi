@@ -328,6 +328,7 @@ class _QuoteCompareScreenState extends State<QuoteCompareScreen> {
       weights: c.profile.weights,
       scenario: c.selectedScenario,
       extraStores: extraStores,
+      overrideStores: c.subscribedStores,
     ).where((q) => c.isSubscribedStore(q.store)).toList();
 
     final strategies = _buildStrategies(needs, allQuotes);

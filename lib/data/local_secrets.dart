@@ -24,7 +24,12 @@ class LocalSecrets {
     if (_loaded) return;
     _loaded = true;
     try {
-      final raw = await rootBundle.loadString('assets/config/local_secrets.json');
+      const assetPath = 'assets/config/local_secrets.json';
+      // The secrets file is optional and gitignored; check the manifest first
+      // so web builds don't log a noisy 404 when it is absent.
+      final manifest = await AssetManifest.loadFromAssetBundle(rootBundle);
+      if (!manifest.listAssets().contains(assetPath)) return;
+      final raw = await rootBundle.loadString(assetPath);
       final decoded = jsonDecode(raw);
       if (decoded is Map<String, dynamic>) {
         _fileGeminiKey = (decoded['GEMINI_API_KEY'] as String? ?? '').trim();

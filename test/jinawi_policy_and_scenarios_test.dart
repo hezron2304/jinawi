@@ -380,6 +380,179 @@ void main() {
         isTrue,
       );
     });
+
+    test('18. Editing a store updates quotes, whitelist, and rejects duplicates',
+        () async {
+      final c = JinawiController();
+      await Future<void>.delayed(const Duration(milliseconds: 10));
+
+      final ok = await c.updateSubscribedStore(
+        storeId: 'pak_joko',
+        name: 'Pak Joko Baru',
+        contact: '6285555555555',
+        note: 'Ayam saja',
+      );
+      expect(ok, isTrue);
+      expect(c.policy.isRegisteredShopPhone('6285555555555'), isTrue);
+      expect(c.policy.isRegisteredShopPhone('6281234560001'), isFalse);
+
+      final quotes =
+          c.activeRun!.quotes.where((q) => q.store.id == 'pak_joko').toList();
+      expect(quotes, isNotEmpty);
+      expect(quotes.every((q) => q.store.name == 'Pak Joko Baru'), isTrue);
+      expect(quotes.every((q) => q.store.phoneWa == '6285555555555'), isTrue);
+
+      final duplicate = await c.updateSubscribedStore(
+        storeId: 'pak_joko',
+        name: 'Toko Berkah',
+        contact: '6281234560002',
+      );
+      expect(duplicate, isFalse);
+      expect(
+        c.subscribedStores.firstWhere((s) => s.id == 'pak_joko').name,
+        'Pak Joko Baru',
+      );
+    });
+
+    test('19. Reset restores the five default sample stores', () async {
+      final c = JinawiController();
+      await Future<void>.delayed(const Duration(milliseconds: 10));
+
+      await c.updateSubscribedStore(
+        storeId: 'pak_joko',
+        name: 'Pak Joko Baru',
+        contact: '6285555555555',
+      );
+      await c.addSubscribedStore(
+        name: 'Toko Tambahan',
+        contact: '6287777777777',
+      );
+      await c.removeSubscribedStore('toko_e');
+
+      await c.resetSubscribedStoresToDefault();
+      expect(c.subscribedStores.length, MockStoreSimulator.stores.length);
+      expect(
+        c.subscribedStores.map((s) => s.id).toSet(),
+        MockStoreSimulator.stores.map((s) => s.id).toSet(),
+      );
+      expect(
+        c.subscribedStores.firstWhere((s) => s.id == 'pak_joko').name,
+        'Pak Joko',
+      );
+      expect(c.policy.isRegisteredShopPhone('6287777777777'), isFalse);
+      expect(
+        c.activeRun!.quotes.any((q) => q.store.id == 'toko_e'),
+        isTrue,
+      );
+    });
+
+    test('20. Built-in store replies are accepted and followed up via Telegram',
+        () async {
+      final c = JinawiController();
+      await Future<void>.delayed(const Duration(milliseconds: 10));
+
+      final accepted = await c.handleIncomingTelegramMessage(
+        TelegramIncomingMessage(
+          updateId: 120,
+          chatId: '6281234560001',
+          senderName: 'Pak Joko',
+          text: 'Halo kak, ayam ready besok pagi',
+          timestamp: DateTime.now(),
+        ),
+      );
+      expect(accepted, isTrue);
+      expect(
+        c.activeRun!.chatTranscript.any(
+          (m) => m.storeId == 'pak_joko' && !m.fromAgent,
+        ),
+        isTrue,
+      );
+
+      await c.sendCustomTelegramMessage('Halo Pak Joko', storeId: 'pak_joko');
+      expect(c.snackbarMessage, isNot(contains('tidak valid')));
+    });
+
+    test('21. Multi-store Telegram quotes negotiate and finalize per store',
+        () async {
+      final c = JinawiController();
+      await Future<void>.delayed(const Duration(milliseconds: 10));
+      await c.addSubscribedStore(name: 'Toko A', contact: '111111111');
+      await c.addSubscribedStore(name: 'Toko B', contact: '222222222');
+      final storeA =
+          c.subscribedStores.firstWhere((s) => s.name == 'Toko A');
+      final storeB =
+          c.subscribedStores.firstWhere((s) => s.name == 'Toko B');
+      await c.approveGate1AndChatStores();
+      expect(c.activeRun!.gate1Approved, isTrue);
+
+      Future<bool> send(String chatId, String sender, String text) =>
+          c.handleIncomingTelegramMessage(
+            TelegramIncomingMessage(
+              updateId: 300,
+              chatId: chatId,
+              senderName: sender,
+              text: text,
+              timestamp: DateTime.now(),
+            ),
+          );
+
+      expect(
+        await send('111111111', 'Admin A', 'Ayam 33000/kg ongkir 0'),
+        isTrue,
+      );
+      expect(c.liveNegotiationRound, 1);
+      expect(c.liveNegotiationFinished, isFalse);
+
+      expect(
+        await send(
+          '222222222',
+          'Admin B',
+          'Beras 12000/kg, Ayam 45000/kg ongkir 0',
+        ),
+        isTrue,
+      );
+      expect(c.liveNegotiationRound, 1);
+      final liveTraceB = c.traceSteps.firstWhere(
+        (t) => t.toolName == 'parse_telegram_reply (LIVE)',
+      );
+      expect(liveTraceB.detail, contains('Beras Medium Rp12.000/kg'));
+      expect(liveTraceB.detail, contains('Ayam Potong Rp45.000/kg'));
+      final ayamItem = c.activeRun!.items
+          .firstWhere((i) => i.ingredientKey == 'ayam');
+      expect(ayamItem.storeId, storeA.id);
+      expect(ayamItem.unitPrice, 33000);
+      expect(storeA.id, isNot(storeB.id));
+
+      // B finalizes first: A must still be negotiated, polling stays active.
+      expect(
+        await send('222222222', 'Admin B', 'Harga sudah fix kak'),
+        isTrue,
+      );
+      expect(c.liveNegotiationFinished, isFalse);
+      expect(c.pendingNegotiationFinishAlert, isFalse);
+      expect(c.liveAgentEventBanner, contains('Menunggu'));
+      expect(
+        c.activeRun!.items
+            .firstWhere((i) => i.ingredientKey == 'ayam')
+            .storeId,
+        storeA.id,
+      );
+
+      // A continues with its own round counter, independent from B.
+      expect(
+        await send('111111111', 'Admin A', 'Ayam 34000/kg ongkir 0'),
+        isTrue,
+      );
+      expect(c.liveNegotiationRound, 2);
+      expect(c.liveNegotiationFinished, isFalse);
+
+      expect(
+        await send('111111111', 'Admin A', 'Harga sudah fix kak'),
+        isTrue,
+      );
+      expect(c.liveNegotiationFinished, isTrue);
+      expect(c.pendingNegotiationFinishAlert, isTrue);
+    });
   });
 
   group('JinawiController scenarios A-E + reject/reset', () {

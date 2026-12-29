@@ -141,4 +141,48 @@ void main() {
       findsNothing,
     );
   });
+
+  testWidgets('Settings Kelola Toko Langganan edits and resets stores',
+      (tester) async {
+    await tester.pumpWidget(
+      ChangeNotifierProvider(
+        create: (_) => JinawiController(),
+        child: const JinawiApp(),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.byKey(const Key('nav_settings')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Kelola Toko Langganan'));
+    await tester.pumpAndSettle();
+
+    final editButton = find.byTooltip('Edit toko').first;
+    await tester.ensureVisible(editButton);
+    await tester.pumpAndSettle();
+    await tester.tap(editButton);
+    await tester.pumpAndSettle();
+    expect(find.text('Edit Pak Joko'), findsOneWidget);
+
+    await tester.enterText(
+      find.byKey(const Key('edit_store_name')),
+      'Pak Joko Baru',
+    );
+    await tester.tap(find.widgetWithText(FilledButton, 'Simpan Perubahan'));
+    await tester.pumpAndSettle();
+    expect(find.widgetWithText(ListTile, 'Pak Joko Baru'), findsOneWidget);
+
+    final resetButton =
+        find.widgetWithText(OutlinedButton, 'Reset ke 5 Toko Contoh');
+    await tester.ensureVisible(resetButton);
+    await tester.pumpAndSettle();
+    await tester.tap(resetButton);
+    await tester.pumpAndSettle();
+    expect(find.text('Reset Toko Langganan?'), findsOneWidget);
+    await tester.tap(find.text('Reset Sekarang'));
+    await tester.pumpAndSettle();
+
+    expect(find.widgetWithText(ListTile, 'Pak Joko'), findsOneWidget);
+    expect(find.widgetWithText(ListTile, 'Pak Joko Baru'), findsNothing);
+  });
 }
