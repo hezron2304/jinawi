@@ -3,7 +3,6 @@ import '../../domain/deterministic_engine.dart';
 import '../../domain/models.dart';
 import '../components/formatters.dart';
 import '../components/image_mappers.dart';
-import '../components/jinawi_header.dart';
 import '../jinawi_controller.dart';
 import '../theme/jinawi_theme.dart';
 
@@ -23,8 +22,13 @@ class MenuRecipesScreen extends StatefulWidget {
   State<MenuRecipesScreen> createState() => _MenuRecipesScreenState();
 }
 
+enum _MenuFilter { all, underFive, verified }
+
 class _MenuRecipesScreenState extends State<MenuRecipesScreen> {
+  final TextEditingController _searchCtrl = TextEditingController();
   bool _sheetOpen = false;
+  String _query = '';
+  _MenuFilter _filter = _MenuFilter.all;
 
   @override
   void initState() {
@@ -34,6 +38,12 @@ class _MenuRecipesScreenState extends State<MenuRecipesScreen> {
     }
   }
 
+  @override
+  void dispose() {
+    _searchCtrl.dispose();
+    super.dispose();
+  }
+
   void _openRecipeSheet() {
     if (_sheetOpen) return;
     _sheetOpen = true;
@@ -41,8 +51,9 @@ class _MenuRecipesScreenState extends State<MenuRecipesScreen> {
       context: context,
       isScrollControlled: true,
       useSafeArea: true,
+      backgroundColor: Colors.white,
       shape: const RoundedRectangleBorder(
-        borderRadius: BorderRadius.vertical(top: Radius.circular(28)),
+        borderRadius: BorderRadius.vertical(top: Radius.circular(16)),
       ),
       builder: (ctx) => _RecipeBottomSheet(controller: widget.controller),
     ).whenComplete(() {
@@ -53,63 +64,233 @@ class _MenuRecipesScreenState extends State<MenuRecipesScreen> {
     });
   }
 
+  List<Recipe> _filteredRecipes(List<Recipe> all) {
+    final q = _query.trim().toLowerCase();
+    return all.where((r) {
+      final matchesQuery = q.isEmpty || r.menuName.toLowerCase().contains(q);
+      if (!matchesQuery) return false;
+
+      return switch (_filter) {
+        _MenuFilter.all => true,
+        _MenuFilter.underFive => r.ingredients.length < 5,
+        _MenuFilter.verified => r.ingredients.every(
+            (i) => DeterministicEngine.hasReferencePriceBand(i.key),
+          ),
+      };
+    }).toList();
+  }
+
   @override
   Widget build(BuildContext context) {
     final c = widget.controller;
-    final tt = Theme.of(context).textTheme;
+    final allRecipes = c.recipes;
+    final filtered = _filteredRecipes(allRecipes);
+    final showSearchAndFilter = allRecipes.length > 5;
 
     return Scaffold(
-      floatingActionButton: FloatingActionButton.extended(
-        onPressed: _openRecipeSheet,
-        icon: const Icon(Icons.auto_awesome_rounded, size: 19),
-        label: const Text('Draf AI'),
-      ),
+      backgroundColor: const Color(0xFFF9FAFB),
       body: Column(
         children: [
-          SizedBox(height: MediaQuery.of(context).padding.top),
-          SubScreenTopBar(
-            title: 'Menu & Resep',
-            subtitle: 'Setup sekali • agen otomatis hitung kebutuhan belanja',
-            onBack: widget.onBack,
-          ),
-          Expanded(
-            child: ListView(
-              padding: const EdgeInsets.fromLTRB(16, 6, 16, 96),
+          // Top App Bar padat + Aksi utama (+) di kanan atas
+          Container(
+            padding: EdgeInsets.fromLTRB(
+              8,
+              MediaQuery.of(context).padding.top + 8,
+              16,
+              12,
+            ),
+            decoration: const BoxDecoration(
+              color: Colors.white,
+              border: Border(
+                bottom: BorderSide(color: Color(0xFFE5E7EB), width: 1),
+              ),
+            ),
+            child: Row(
               children: [
-                Padding(
-                  padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 6),
-                  child: Row(
-                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                    children: [
-                      Text(
-                        'Menu Tersimpan (${c.recipes.length})',
-                        style: tt.titleMedium
-                            ?.copyWith(fontWeight: FontWeight.w800),
-                      ),
-                      Text('Ketuk kartu untuk resep', style: tt.labelSmall),
-                    ],
+                IconButton(
+                  onPressed: widget.onBack,
+                  icon: const Icon(
+                    Icons.arrow_back_rounded,
+                    color: Color(0xFF111827),
+                    size: 22,
+                  ),
+                  tooltip: 'Kembali',
+                ),
+                const SizedBox(width: 4),
+                const Expanded(
+                  child: Text(
+                    'Menu & Resep',
+                    style: TextStyle(
+                      fontSize: 18,
+                      fontWeight: FontWeight.w700,
+                      color: Color(0xFF111827),
+                      letterSpacing: -0.2,
+                    ),
                   ),
                 ),
-                GridView.builder(
-                  shrinkWrap: true,
-                  physics: const NeverScrollableScrollPhysics(),
-                  gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
-                    crossAxisCount: 2,
-                    crossAxisSpacing: 12,
-                    mainAxisSpacing: 12,
-                    childAspectRatio: 0.72,
+                Text(
+                  '${allRecipes.length} menu',
+                  style: const TextStyle(
+                    fontSize: 12,
+                    fontWeight: FontWeight.w600,
+                    color: Color(0xFF6B7280),
+                    fontFeatures: [FontFeature.tabularFigures()],
                   ),
-                  itemCount: c.recipes.length,
-                  itemBuilder: (context, index) {
-                    final recipe = c.recipes[index];
-                    return _FoodMenuGridCard(
-                      recipe: recipe,
-                      onTap: () => widget.onOpenRecipeDetail(recipe),
-                    );
-                  },
+                ),
+                const SizedBox(width: 12),
+                SizedBox(
+                  height: 36,
+                  child: FilledButton.icon(
+                    onPressed: _openRecipeSheet,
+                    style: FilledButton.styleFrom(
+                      backgroundColor: JinawiColors.emeraldPrimary,
+                      foregroundColor: Colors.white,
+                      elevation: 0,
+                      padding: const EdgeInsets.symmetric(horizontal: 12),
+                      shape: RoundedRectangleBorder(
+                        borderRadius: BorderRadius.circular(8),
+                      ),
+                    ),
+                    icon: const Icon(Icons.add_rounded, size: 18),
+                    label: const Text(
+                      'Buat Menu',
+                      style: TextStyle(
+                        fontSize: 13,
+                        fontWeight: FontWeight.w600,
+                      ),
+                    ),
+                  ),
                 ),
               ],
             ),
+          ),
+
+          // Search bar & Filter Chips (muncul otomatis jika menu > 5)
+          if (showSearchAndFilter)
+            Container(
+              width: double.infinity,
+              padding: const EdgeInsets.fromLTRB(16, 10, 16, 10),
+              decoration: const BoxDecoration(
+                color: Colors.white,
+                border: Border(
+                  bottom: BorderSide(color: Color(0xFFE5E7EB), width: 1),
+                ),
+              ),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  SizedBox(
+                    height: 38,
+                    child: TextField(
+                      controller: _searchCtrl,
+                      onChanged: (v) => setState(() => _query = v),
+                      style: const TextStyle(
+                        fontSize: 13,
+                        color: Color(0xFF111827),
+                      ),
+                      decoration: InputDecoration(
+                        hintText: 'Cari nama menu...',
+                        hintStyle: const TextStyle(
+                          fontSize: 13,
+                          color: Color(0xFF9CA3AF),
+                        ),
+                        prefixIcon: const Icon(
+                          Icons.search_rounded,
+                          size: 18,
+                          color: Color(0xFF6B7280),
+                        ),
+                        suffixIcon: _query.isNotEmpty
+                            ? IconButton(
+                                icon: const Icon(Icons.close_rounded, size: 16),
+                                onPressed: () {
+                                  _searchCtrl.clear();
+                                  setState(() => _query = '');
+                                },
+                              )
+                            : null,
+                        filled: true,
+                        fillColor: const Color(0xFFF3F4F6),
+                        contentPadding: const EdgeInsets.symmetric(vertical: 0),
+                        border: OutlineInputBorder(
+                          borderRadius: BorderRadius.circular(8),
+                          borderSide: BorderSide.none,
+                        ),
+                      ),
+                    ),
+                  ),
+                  const SizedBox(height: 8),
+                  SingleChildScrollView(
+                    scrollDirection: Axis.horizontal,
+                    child: Row(
+                      children: [
+                        _FilterChipItem(
+                          label: 'Semua',
+                          selected: _filter == _MenuFilter.all,
+                          onTap: () => setState(() => _filter = _MenuFilter.all),
+                        ),
+                        const SizedBox(width: 6),
+                        _FilterChipItem(
+                          label: 'Bahan < 5',
+                          selected: _filter == _MenuFilter.underFive,
+                          onTap: () =>
+                              setState(() => _filter = _MenuFilter.underFive),
+                        ),
+                        const SizedBox(width: 6),
+                        _FilterChipItem(
+                          label: 'Terpantau Lengkap',
+                          selected: _filter == _MenuFilter.verified,
+                          onTap: () =>
+                              setState(() => _filter = _MenuFilter.verified),
+                        ),
+                      ],
+                    ),
+                  ),
+                ],
+              ),
+            ),
+
+          // Responsive Grid: Mobile 1 kolom, Tablet/Desktop multi-kolom
+          Expanded(
+            child: filtered.isEmpty
+                ? Center(
+                    child: Text(
+                      allRecipes.isEmpty
+                          ? 'Belum ada menu tersimpan.'
+                          : 'Menu tidak ditemukan.',
+                      style: const TextStyle(
+                        fontSize: 13,
+                        color: Color(0xFF6B7280),
+                      ),
+                    ),
+                  )
+                : LayoutBuilder(
+                    builder: (context, constraints) {
+                      final isMobile = constraints.maxWidth < 600;
+                      return GridView.builder(
+                        padding: const EdgeInsets.all(16),
+                        gridDelegate: isMobile
+                            ? const SliverGridDelegateWithFixedCrossAxisCount(
+                                crossAxisCount: 1,
+                                mainAxisExtent: 255,
+                                mainAxisSpacing: 14,
+                              )
+                            : const SliverGridDelegateWithMaxCrossAxisExtent(
+                                maxCrossAxisExtent: 260,
+                                mainAxisExtent: 255,
+                                crossAxisSpacing: 14,
+                                mainAxisSpacing: 14,
+                              ),
+                        itemCount: filtered.length,
+                        itemBuilder: (context, index) {
+                          final recipe = filtered[index];
+                          return _FoodMenuSquareCard(
+                            recipe: recipe,
+                            onTap: () => widget.onOpenRecipeDetail(recipe),
+                          );
+                        },
+                      );
+                    },
+                  ),
           ),
         ],
       ),
@@ -117,28 +298,69 @@ class _MenuRecipesScreenState extends State<MenuRecipesScreen> {
   }
 }
 
-class _FoodMenuGridCard extends StatelessWidget {
-  final Recipe recipe;
+class _FilterChipItem extends StatelessWidget {
+  final String label;
+  final bool selected;
   final VoidCallback onTap;
 
-  const _FoodMenuGridCard({required this.recipe, required this.onTap});
+  const _FilterChipItem({
+    required this.label,
+    required this.selected,
+    required this.onTap,
+  });
 
   @override
   Widget build(BuildContext context) {
-    final cs = Theme.of(context).colorScheme;
-    final tt = Theme.of(context).textTheme;
-    final refCount = recipe.ingredients
-        .where((i) => DeterministicEngine.hasReferencePriceBand(i.key))
-        .length;
-    final unrefCount = recipe.ingredients.length - refCount;
+    return InkWell(
+      onTap: onTap,
+      borderRadius: BorderRadius.circular(6),
+      child: Container(
+        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
+        decoration: BoxDecoration(
+          color: selected
+              ? JinawiColors.emeraldPrimary.withValues(alpha: 0.1)
+              : const Color(0xFFF3F4F6),
+          borderRadius: BorderRadius.circular(6),
+          border: Border.all(
+            color: selected
+                ? JinawiColors.emeraldPrimary
+                : const Color(0xFFE5E7EB),
+            width: 1,
+          ),
+        ),
+        child: Text(
+          label,
+          style: TextStyle(
+            fontSize: 12,
+            fontWeight: selected ? FontWeight.w600 : FontWeight.w500,
+            color: selected
+                ? JinawiColors.emeraldPrimary
+                : const Color(0xFF4B5563),
+          ),
+        ),
+      ),
+    );
+  }
+}
 
+class _FoodMenuSquareCard extends StatelessWidget {
+  final Recipe recipe;
+  final VoidCallback onTap;
+
+  const _FoodMenuSquareCard({
+    required this.recipe,
+    required this.onTap,
+  });
+
+  @override
+  Widget build(BuildContext context) {
     return Material(
-      color: cs.surface,
+      color: Colors.white,
       elevation: 1.5,
-      shadowColor: Colors.black12,
+      shadowColor: Colors.black.withValues(alpha: 0.08),
       shape: RoundedRectangleBorder(
-        borderRadius: BorderRadius.circular(20),
-        side: BorderSide(color: cs.outline.withValues(alpha: 0.65)),
+        borderRadius: BorderRadius.circular(18),
+        side: const BorderSide(color: Color(0xFFF0F0F0), width: 1),
       ),
       clipBehavior: Clip.antiAlias,
       child: InkWell(
@@ -146,104 +368,96 @@ class _FoodMenuGridCard extends StatelessWidget {
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
+            // Foto di atas
             SizedBox(
-              height: 116,
+              height: 140,
               width: double.infinity,
-              child: Stack(
-                fit: StackFit.expand,
-                children: [
-                  Image.asset(
-                    JinawiAssets.recipeImage(recipe),
-                    fit: BoxFit.cover,
-                  ),
-                  Positioned(
-                    top: 8,
-                    left: 8,
-                    child: Container(
-                      padding: const EdgeInsets.symmetric(
-                        horizontal: 8,
-                        vertical: 3,
-                      ),
-                      decoration: BoxDecoration(
-                        color: Colors.white.withValues(alpha: 0.92),
-                        borderRadius: BorderRadius.circular(50),
-                      ),
-                      child: Text(
-                        '${recipe.ingredients.length} bahan',
-                        style: tt.labelSmall?.copyWith(
-                          fontWeight: FontWeight.w700,
-                          fontSize: 10,
-                          color: JinawiColors.emeraldDark,
-                        ),
-                      ),
-                    ),
-                  ),
-                ],
+              child: Image.asset(
+                JinawiAssets.recipeImage(recipe),
+                fit: BoxFit.cover,
               ),
             ),
+
+            // Area teks di bawah
             Expanded(
               child: Padding(
-                padding: const EdgeInsets.symmetric(horizontal: 11, vertical: 9),
+                padding: const EdgeInsets.fromLTRB(12, 10, 12, 12),
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   mainAxisAlignment: MainAxisAlignment.spaceBetween,
                   children: [
+                    // Judul & jumlah bahan
                     Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
                         Text(
                           recipe.menuName,
-                          style: tt.titleSmall?.copyWith(
-                            fontWeight: FontWeight.w800,
-                            height: 1.25,
-                          ),
-                          maxLines: 2,
+                          maxLines: 1,
                           overflow: TextOverflow.ellipsis,
+                          style: const TextStyle(
+                            fontSize: 14.5,
+                            fontWeight: FontWeight.w800,
+                            color: Color(0xFF111827),
+                            height: 1.2,
+                          ),
                         ),
                         const SizedBox(height: 3),
                         Text(
-                          'Tetap ${formatRupiah(recipe.fixedCostPerPortion)}/porsi',
-                          style: tt.labelSmall,
+                          '${recipe.ingredients.length} bahan resep',
                           maxLines: 1,
                           overflow: TextOverflow.ellipsis,
+                          style: const TextStyle(
+                            fontSize: 12,
+                            fontWeight: FontWeight.w400,
+                            color: Color(0xFF6B7280),
+                          ),
                         ),
                       ],
                     ),
+
+                    // Baris Bawah: Harga BOLD + Tombol Aksi Bulat
                     Row(
                       mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                      crossAxisAlignment: CrossAxisAlignment.center,
                       children: [
-                        Row(
-                          children: [
-                            Icon(
-                              unrefCount == 0
-                                  ? Icons.verified_user_rounded
-                                  : Icons.check_circle_rounded,
-                              size: 13,
-                              color: unrefCount == 0
-                                  ? cs.primary
-                                  : JinawiColors.goldTertiary,
-                            ),
-                            const SizedBox(width: 3),
-                            Text(
-                              unrefCount == 0
-                                  ? '$refCount pita'
-                                  : '$refCount/${recipe.ingredients.length} pita',
-                              style: tt.labelSmall?.copyWith(fontSize: 10.5),
-                            ),
-                          ],
-                        ),
-                        Row(
-                          children: [
-                            Text(
-                              'Lihat',
-                              style: tt.labelSmall?.copyWith(
-                                fontWeight: FontWeight.w700,
-                                color: cs.primary,
+                        Expanded(
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              Text(
+                                formatRupiah(recipe.fixedCostPerPortion),
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: const TextStyle(
+                                  fontSize: 16,
+                                  fontWeight: FontWeight.w900,
+                                  color: Color(0xFF111827),
+                                  fontFeatures: [FontFeature.tabularFigures()],
+                                ),
                               ),
-                            ),
-                            Icon(Icons.arrow_forward_rounded,
-                                size: 13, color: cs.primary),
-                          ],
+                              const Text(
+                                'biaya tetap / porsi',
+                                style: TextStyle(
+                                  fontSize: 10,
+                                  color: Color(0xFF9CA3AF),
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
+                        Container(
+                          width: 34,
+                          height: 34,
+                          decoration: const BoxDecoration(
+                            color: JinawiColors.emeraldPrimary,
+                            shape: BoxShape.circle,
+                          ),
+                          child: const Icon(
+                            Icons.arrow_forward_rounded,
+                            size: 18,
+                            color: Colors.white,
+                          ),
                         ),
                       ],
                     ),
@@ -274,50 +488,48 @@ class _RecipeBottomSheet extends StatelessWidget {
 
         if (!draft.isEditorVisible) {
           return Padding(
-            padding: EdgeInsets.fromLTRB(20, 16, 20, 24 + viewInsets),
+            padding: EdgeInsets.fromLTRB(20, 18, 20, 24 + viewInsets),
             child: Column(
               mainAxisSize: MainAxisSize.min,
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 Row(
+                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
                   children: [
-                    Container(
-                      width: 42,
-                      height: 42,
-                      decoration: BoxDecoration(
-                        color: cs.primaryContainer,
-                        shape: BoxShape.circle,
+                    const Text(
+                      'Buat Menu Baru',
+                      style: TextStyle(
+                        fontSize: 16,
+                        fontWeight: FontWeight.w700,
+                        color: Color(0xFF111827),
                       ),
-                      child: Icon(Icons.auto_awesome_rounded,
-                          color: cs.primary, size: 21),
                     ),
-                    const SizedBox(width: 12),
-                    Expanded(
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Text(
-                            'Tambah Menu dengan Draf AI',
-                            style: tt.titleMedium
-                                ?.copyWith(fontWeight: FontWeight.w800),
-                          ),
-                          Text(
-                            'Ketik nama makanan, lalu koreksi takarannya',
-                            style: tt.bodySmall,
-                          ),
-                        ],
+                    IconButton(
+                      onPressed: () => Navigator.pop(context),
+                      icon: const Icon(
+                        Icons.close_rounded,
+                        size: 20,
+                        color: Color(0xFF6B7280),
                       ),
+                      visualDensity: VisualDensity.compact,
                     ),
                   ],
                 ),
-                const SizedBox(height: 14),
+                const SizedBox(height: 12),
                 TextFormField(
                   initialValue: draft.promptInput,
                   onChanged: controller.updateDraftMenuPrompt,
+                  style:
+                      const TextStyle(fontSize: 14, color: Color(0xFF111827)),
                   decoration: InputDecoration(
+                    labelText: 'Nama Menu',
                     hintText: 'Contoh: Nasi Goreng, Soto Ayam, Mie Goreng',
                     border: OutlineInputBorder(
-                      borderRadius: BorderRadius.circular(16),
+                      borderRadius: BorderRadius.circular(8),
+                    ),
+                    enabledBorder: OutlineInputBorder(
+                      borderRadius: BorderRadius.circular(8),
+                      borderSide: const BorderSide(color: Color(0xFFD1D5DB)),
                     ),
                   ),
                 ),
@@ -336,36 +548,52 @@ class _RecipeBottomSheet extends StatelessWidget {
                   children: [
                     Expanded(
                       child: SizedBox(
-                        height: 48,
-                        child: FilledButton.icon(
+                        height: 44,
+                        child: FilledButton(
                           onPressed: draft.isDrafting
                               ? null
                               : controller.requestAiRecipeDraft,
-                          icon: draft.isDrafting
-                              ? SizedBox(
+                          style: FilledButton.styleFrom(
+                            backgroundColor: JinawiColors.emeraldPrimary,
+                            elevation: 0,
+                            shape: RoundedRectangleBorder(
+                              borderRadius: BorderRadius.circular(8),
+                            ),
+                          ),
+                          child: draft.isDrafting
+                              ? const SizedBox(
                                   width: 16,
                                   height: 16,
                                   child: CircularProgressIndicator(
                                     strokeWidth: 2,
-                                    color: cs.onPrimary,
+                                    color: Colors.white,
                                   ),
                                 )
-                              : const Icon(Icons.auto_awesome_rounded, size: 18),
-                          label: Text(
-                            draft.isDrafting ? 'Menyusun...' : 'Susun Draf AI',
-                          ),
+                              : const Text(
+                                  'Ekstrak dari Teks (AI)',
+                                  style: TextStyle(fontWeight: FontWeight.w600),
+                                ),
                         ),
                       ),
                     ),
                     const SizedBox(width: 10),
                     SizedBox(
-                      height: 48,
-                      child: OutlinedButton.icon(
+                      height: 44,
+                      child: OutlinedButton(
                         onPressed: draft.isDrafting
                             ? null
                             : controller.startBlankRecipeEditor,
-                        icon: const Icon(Icons.add_rounded, size: 18),
-                        label: const Text('Manual'),
+                        style: OutlinedButton.styleFrom(
+                          foregroundColor: const Color(0xFF111827),
+                          side: const BorderSide(color: Color(0xFFD1D5DB)),
+                          shape: RoundedRectangleBorder(
+                            borderRadius: BorderRadius.circular(8),
+                          ),
+                        ),
+                        child: const Text(
+                          'Input Manual',
+                          style: TextStyle(fontWeight: FontWeight.w600),
+                        ),
                       ),
                     ),
                   ],
@@ -392,12 +620,13 @@ class _RecipeBottomSheet extends StatelessWidget {
                           draft.editingRecipeId != null
                               ? 'Ubah Resep'
                               : 'Koreksi Draf Resep',
-                          style: tt.titleMedium?.copyWith(
-                            fontWeight: FontWeight.w800,
-                            color: cs.primary,
+                          style: const TextStyle(
+                            fontSize: 16,
+                            fontWeight: FontWeight.w700,
+                            color: Color(0xFF111827),
                           ),
                         ),
-                        const SizedBox(width: 6),
+                        const SizedBox(width: 8),
                         Container(
                           padding: const EdgeInsets.symmetric(
                             horizontal: 6,
@@ -406,13 +635,15 @@ class _RecipeBottomSheet extends StatelessWidget {
                           decoration: BoxDecoration(
                             color: JinawiColors.goldTertiary
                                 .withValues(alpha: 0.28),
-                            borderRadius: BorderRadius.circular(6),
+                            borderRadius: BorderRadius.circular(4),
                           ),
-                          child: Text(
-                            'L2',
-                            style: tt.labelSmall
-                                ?.copyWith(fontWeight: FontWeight.w700),
-                          ),
+                          child: tt.labelSmall != null
+                              ? Text(
+                                  'L2',
+                                  style: tt.labelSmall!
+                                      .copyWith(fontWeight: FontWeight.w700),
+                                )
+                              : const Text('L2'),
                         ),
                       ],
                     ),
@@ -425,31 +656,37 @@ class _RecipeBottomSheet extends StatelessWidget {
                     ),
                   ],
                 ),
+                const Divider(height: 16, color: Color(0xFFE5E7EB)),
                 Expanded(
                   child: ListView(
                     controller: scrollCtrl,
                     children: [
                       if (draft.aiNote != null)
                         Container(
-                          margin: const EdgeInsets.only(bottom: 10),
+                          margin: const EdgeInsets.only(bottom: 12),
                           padding: const EdgeInsets.symmetric(
                             horizontal: 10,
                             vertical: 8,
                           ),
                           decoration: BoxDecoration(
-                            color: cs.secondaryContainer.withValues(alpha: 0.85),
-                            borderRadius: BorderRadius.circular(12),
+                            color: const Color(0xFFF3F4F6),
+                            borderRadius: BorderRadius.circular(8),
+                            border: Border.all(color: const Color(0xFFE5E7EB)),
                           ),
                           child: Row(
                             children: [
-                              Icon(Icons.info_rounded,
-                                  color: cs.primary, size: 16),
+                              const Icon(
+                                Icons.info_outline_rounded,
+                                color: Color(0xFF4B5563),
+                                size: 16,
+                              ),
                               const SizedBox(width: 8),
                               Expanded(
                                 child: Text(
                                   draft.aiNote!,
-                                  style: tt.bodySmall?.copyWith(
-                                    color: cs.onSecondaryContainer,
+                                  style: const TextStyle(
+                                    fontSize: 12,
+                                    color: Color(0xFF374151),
                                   ),
                                 ),
                               ),
@@ -457,37 +694,45 @@ class _RecipeBottomSheet extends StatelessWidget {
                           ),
                         ),
                       TextFormField(
-                        key: ValueKey('menu_${draft.editingRecipeId}_${draft.isAiGenerated}'),
+                        key: ValueKey(
+                            'menu_${draft.editingRecipeId}_${draft.isAiGenerated}'),
                         initialValue: draft.menuName,
                         onChanged: controller.updateDraftMenuName,
                         decoration: InputDecoration(
                           labelText: 'Nama Menu',
                           border: OutlineInputBorder(
-                            borderRadius: BorderRadius.circular(14),
+                            borderRadius: BorderRadius.circular(8),
                           ),
                         ),
                       ),
                       const SizedBox(height: 10),
                       TextFormField(
-                        key: ValueKey('cost_${draft.editingRecipeId}_${draft.isAiGenerated}'),
+                        key: ValueKey(
+                            'cost_${draft.editingRecipeId}_${draft.isAiGenerated}'),
                         initialValue: draft.fixedCostText,
                         keyboardType: TextInputType.number,
                         onChanged: controller.updateDraftFixedCost,
+                        style: const TextStyle(
+                          fontFeatures: [FontFeature.tabularFigures()],
+                        ),
                         decoration: InputDecoration(
                           labelText: 'Biaya tetap bumbu/kemasan/porsi (Rp)',
                           border: OutlineInputBorder(
-                            borderRadius: BorderRadius.circular(14),
+                            borderRadius: BorderRadius.circular(8),
                           ),
                         ),
                       ),
-                      const SizedBox(height: 12),
+                      const SizedBox(height: 14),
                       Row(
                         mainAxisAlignment: MainAxisAlignment.spaceBetween,
                         children: [
-                          Text(
+                          const Text(
                             'Daftar Bahan per 1 Porsi',
-                            style: tt.titleSmall
-                                ?.copyWith(fontWeight: FontWeight.w700),
+                            style: TextStyle(
+                              fontSize: 14,
+                              fontWeight: FontWeight.w700,
+                              color: Color(0xFF111827),
+                            ),
                           ),
                           TextButton.icon(
                             onPressed: controller.addDraftIngredientRow,
@@ -502,12 +747,9 @@ class _RecipeBottomSheet extends StatelessWidget {
                           margin: const EdgeInsets.only(bottom: 10),
                           padding: const EdgeInsets.all(10),
                           decoration: BoxDecoration(
-                            color: cs.surfaceContainerHighest
-                                .withValues(alpha: 0.45),
-                            borderRadius: BorderRadius.circular(16),
-                            border: Border.all(
-                              color: cs.outline.withValues(alpha: 0.8),
-                            ),
+                            color: const Color(0xFFF9FAFB),
+                            borderRadius: BorderRadius.circular(8),
+                            border: Border.all(color: const Color(0xFFE5E7EB)),
                           ),
                           child: Column(
                             children: [
@@ -525,9 +767,11 @@ class _RecipeBottomSheet extends StatelessWidget {
                                       decoration: InputDecoration(
                                         hintText: 'Nama bahan',
                                         isDense: true,
+                                        fillColor: Colors.white,
+                                        filled: true,
                                         border: OutlineInputBorder(
                                           borderRadius:
-                                              BorderRadius.circular(12),
+                                              BorderRadius.circular(6),
                                         ),
                                       ),
                                     ),
@@ -541,6 +785,11 @@ class _RecipeBottomSheet extends StatelessWidget {
                                           const TextInputType.numberWithOptions(
                                         decimal: true,
                                       ),
+                                      style: const TextStyle(
+                                        fontFeatures: [
+                                          FontFeature.tabularFigures()
+                                        ],
+                                      ),
                                       onChanged: (v) =>
                                           controller.updateDraftIngredientRow(
                                         row.id,
@@ -549,9 +798,11 @@ class _RecipeBottomSheet extends StatelessWidget {
                                       decoration: InputDecoration(
                                         labelText: 'gram',
                                         isDense: true,
+                                        fillColor: Colors.white,
+                                        filled: true,
                                         border: OutlineInputBorder(
                                           borderRadius:
-                                              BorderRadius.circular(12),
+                                              BorderRadius.circular(6),
                                         ),
                                       ),
                                     ),
@@ -560,8 +811,11 @@ class _RecipeBottomSheet extends StatelessWidget {
                                     onPressed: () =>
                                         controller.removeDraftIngredientRow(
                                             row.id),
-                                    icon: Icon(Icons.delete_outline_rounded,
-                                        color: cs.error),
+                                    icon: Icon(
+                                      Icons.delete_outline_rounded,
+                                      color: cs.error,
+                                      size: 20,
+                                    ),
                                   ),
                                 ],
                               ),
@@ -569,13 +823,15 @@ class _RecipeBottomSheet extends StatelessWidget {
                               SingleChildScrollView(
                                 scrollDirection: Axis.horizontal,
                                 child: Row(
-                                  children: IngredientCategory.values.map((cat) {
+                                  children:
+                                      IngredientCategory.values.map((cat) {
                                     return Padding(
                                       padding: const EdgeInsets.only(right: 6),
                                       child: ChoiceChip(
                                         label: Text(
                                           cat.label,
-                                          style: const TextStyle(fontSize: 10.5),
+                                          style:
+                                              const TextStyle(fontSize: 10.5),
                                         ),
                                         selected: row.category == cat,
                                         onSelected: (_) =>
@@ -606,7 +862,7 @@ class _RecipeBottomSheet extends StatelessWidget {
                 const SizedBox(height: 10),
                 SizedBox(
                   width: double.infinity,
-                  height: 50,
+                  height: 46,
                   child: FilledButton.icon(
                     onPressed: () async {
                       await controller.saveDraftRecipe();
@@ -615,8 +871,18 @@ class _RecipeBottomSheet extends StatelessWidget {
                         Navigator.pop(context);
                       }
                     },
+                    style: FilledButton.styleFrom(
+                      backgroundColor: JinawiColors.emeraldPrimary,
+                      elevation: 0,
+                      shape: RoundedRectangleBorder(
+                        borderRadius: BorderRadius.circular(8),
+                      ),
+                    ),
                     icon: const Icon(Icons.save_rounded, size: 18),
-                    label: const Text('Simpan ke Daftar Menu (L2)'),
+                    label: const Text(
+                      'Simpan ke Daftar Menu (L2)',
+                      style: TextStyle(fontWeight: FontWeight.w600),
+                    ),
                   ),
                 ),
               ],
@@ -627,4 +893,3 @@ class _RecipeBottomSheet extends StatelessWidget {
     );
   }
 }
-
