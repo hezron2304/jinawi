@@ -289,7 +289,8 @@ class JinawiController extends ChangeNotifier {
     _hydrateFromStorage();
   }
 
-  String _nextId(String prefix) => '${prefix}_${DateTime.now().microsecondsSinceEpoch}_${_idCounter++}';
+  String _nextId(String prefix) =>
+      '${prefix}_${DateTime.now().microsecondsSinceEpoch}_${_idCounter++}';
 
   Future<void> _hydrateFromStorage() async {
     try {
@@ -306,6 +307,8 @@ class JinawiController extends ChangeNotifier {
       profile = profile.copyWith(
         ownerName: stored.ownerName,
         businessName: stored.businessName,
+        district: stored.district,
+        city: stored.city,
         sellPricePerPortion: stored.sellPrice,
         maxCostRatio: stored.maxCostRatio,
         dailySpendCap: stored.dailySpendCap,
@@ -386,7 +389,8 @@ class JinawiController extends ChangeNotifier {
               'Harga pangan publik (Bapanas) diperbarui (${liveAll.length} komoditas)!';
         }
       } else if (!silent) {
-        snackbarMessage = 'Gagal memuat harga publik. Periksa koneksi internet.';
+        snackbarMessage =
+            'Gagal memuat harga publik. Periksa koneksi internet.';
       }
     } finally {
       isLoadingMarketAlerts = false;
@@ -429,7 +433,8 @@ class JinawiController extends ChangeNotifier {
     final liveMarginPct = activeRun != null
         ? ((1.0 - activeRun!.breakdown.costRatio) * 100).round().clamp(5, 85)
         : 32;
-    final targetMarginPct = ((1.0 - profile.maxCostRatio) * 100).round().clamp(15, 75);
+    final targetMarginPct =
+        ((1.0 - profile.maxCostRatio) * 100).round().clamp(15, 75);
     final now = DateTime.now();
     final confirmedOrders = orderHistory
         .where((o) => o.status == ApprovalStatus.confirmed)
@@ -593,15 +598,26 @@ class JinawiController extends ChangeNotifier {
                 o.createdAtMillis >= start.millisecondsSinceEpoch &&
                 o.createdAtMillis <= end.millisecondsSinceEpoch)
             .fold<double>(0.0, (acc, o) => acc + profitOf(o));
-        buckets.add(MapEntry('M${4 - w}', double.parse(sumJt.toStringAsFixed(2))));
+        buckets.add(
+            MapEntry('M${4 - w}', double.parse(sumJt.toStringAsFixed(2))));
       }
       return buckets;
     }
 
     if (range == AnalyticsRange.months3) {
       const monthNames = [
-        'Jan', 'Feb', 'Mar', 'Apr', 'Mei', 'Jun',
-        'Jul', 'Agu', 'Sep', 'Okt', 'Nov', 'Des',
+        'Jan',
+        'Feb',
+        'Mar',
+        'Apr',
+        'Mei',
+        'Jun',
+        'Jul',
+        'Agu',
+        'Sep',
+        'Okt',
+        'Nov',
+        'Des',
       ];
       final buckets = <MapEntry<String, double>>[];
       for (int m = 2; m >= 0; m--) {
@@ -640,7 +656,8 @@ class JinawiController extends ChangeNotifier {
   List<IngredientCatalogItem> get filteredCatalog {
     final q = searchQuery.trim().toLowerCase();
     return catalog.where((item) {
-      final catOk = selectedCategory == null || item.category == selectedCategory;
+      final catOk =
+          selectedCategory == null || item.category == selectedCategory;
       final queryOk = q.isEmpty ||
           item.name.toLowerCase().contains(q) ||
           item.category.label.toLowerCase().contains(q) ||
@@ -697,7 +714,8 @@ class JinawiController extends ChangeNotifier {
   }
 
   void markAllNotificationsRead() {
-    notifications = notifications.map((e) => e.copyWith(isUnread: false)).toList();
+    notifications =
+        notifications.map((e) => e.copyWith(isUnread: false)).toList();
     notifyListeners();
   }
 
@@ -729,6 +747,8 @@ class JinawiController extends ChangeNotifier {
   Future<void> updateBusinessSettings({
     required String ownerName,
     required String businessName,
+    String? district,
+    String? city,
     required int sellPrice,
     required double maxCostRatio,
     required int dailySpendCap,
@@ -739,6 +759,12 @@ class JinawiController extends ChangeNotifier {
     final cleanBiz = businessName.trim().isEmpty
         ? 'Warung Nasi Sari Rasa'
         : businessName.trim();
+    final cleanDistrict = (district == null || district.trim().isEmpty)
+        ? profile.district
+        : district.trim();
+    final cleanCity = (city == null || city.trim().isEmpty)
+        ? profile.city
+        : city.trim();
     final cleanPrice = sellPrice.clamp(5000, 200000);
     final cleanRatio = maxCostRatio.clamp(0.20, 0.80);
     final cleanCap = dailySpendCap.clamp(200000, 50000000);
@@ -746,6 +772,8 @@ class JinawiController extends ChangeNotifier {
     profile = profile.copyWith(
       ownerName: cleanOwner,
       businessName: cleanBiz,
+      district: cleanDistrict,
+      city: cleanCity,
       sellPricePerPortion: cleanPrice,
       maxCostRatio: cleanRatio,
       dailySpendCap: cleanCap,
@@ -754,6 +782,8 @@ class JinawiController extends ChangeNotifier {
     await _storage.updateBusinessSettings(
       ownerName: cleanOwner,
       businessName: cleanBiz,
+      district: cleanDistrict,
+      city: cleanCity,
       sellPrice: cleanPrice,
       maxCostRatio: cleanRatio,
       dailySpendCap: cleanCap,
@@ -810,8 +840,7 @@ class JinawiController extends ChangeNotifier {
   String? telegramChatIdForStore(String storeId) {
     final mapped = _liveTelegramChatByStoreId[storeId];
     if (TelegramChannelAdapter.isValidChatId(mapped)) return mapped;
-    final store =
-        subscribedStores.where((s) => s.id == storeId).firstOrNull;
+    final store = subscribedStores.where((s) => s.id == storeId).firstOrNull;
     if (store == null) return null;
     if (_isBuiltInStore(store)) {
       final active = _activeTelegramChatId;
@@ -975,9 +1004,8 @@ class JinawiController extends ChangeNotifier {
       defaultShippingFee: existing.defaultShippingFee,
       note: note.trim(),
     );
-    subscribedStores = subscribedStores
-        .map((s) => s.id == storeId ? updated : s)
-        .toList();
+    subscribedStores =
+        subscribedStores.map((s) => s.id == storeId ? updated : s).toList();
     if (existing.phoneWa.trim() != cleanContact) {
       _liveTelegramChatByStoreId.remove(storeId);
       _liveTelegramStoreIdByChat.removeWhere((_, id) => id == storeId);
@@ -1036,11 +1064,24 @@ class JinawiController extends ChangeNotifier {
 
   Recipe? _findStrictRecipeMatch(String text) {
     final lower = text.toLowerCase();
-    final stopWords = {'besok', 'porsi', 'menu', 'antar', 'sebelum', 'jam', 'beli', 'pesan', 'mau', 'buat', 'untuk'};
+    final stopWords = {
+      'besok',
+      'porsi',
+      'menu',
+      'antar',
+      'sebelum',
+      'jam',
+      'beli',
+      'pesan',
+      'mau',
+      'buat',
+      'untuk'
+    };
     final words = lower
         .replaceAll(RegExp(r'[^a-z0-9\s]'), ' ')
         .split(RegExp(r'\s+'))
-        .where((w) => w.length >= 3 && !stopWords.contains(w) && int.tryParse(w) == null)
+        .where((w) =>
+            w.length >= 3 && !stopWords.contains(w) && int.tryParse(w) == null)
         .toList();
     if (words.isEmpty) return null;
 
@@ -1072,7 +1113,11 @@ class JinawiController extends ChangeNotifier {
 
   String _cleanMenuNameFromText(String raw) {
     var cleaned = raw
-        .replaceAll(RegExp(r'\b(besok|hari ini|porsi|antar|sebelum|jam|\d{1,2}[.:]\d{2}|\d+)\b', caseSensitive: false), ' ')
+        .replaceAll(
+            RegExp(
+                r'\b(besok|hari ini|porsi|antar|sebelum|jam|\d{1,2}[.:]\d{2}|\d+)\b',
+                caseSensitive: false),
+            ' ')
         .replaceAll(RegExp(r'[,.]'), ' ')
         .replaceAll(RegExp(r'\s+'), ' ')
         .trim();
@@ -1137,7 +1182,8 @@ class JinawiController extends ChangeNotifier {
                 ? ingList
                 : [
                     RecipeIngredient(
-                      key: DeterministicEngine.normalizeIngredientKey(menuKeyword),
+                      key: DeterministicEngine.normalizeIngredientKey(
+                          menuKeyword),
                       displayName: menuKeyword,
                       category: IngredientCategory.lainnya,
                       gramsPerPortion: 100.0,
@@ -1184,8 +1230,10 @@ class JinawiController extends ChangeNotifier {
               ),
             ],
           );
-          aiNote = 'Gagal memuat resep AI ($message). Silakan tambah bahan manual.';
-          snackbarMessage = 'AI gagal menyusun resep ($message). Coba tekan lagi.';
+          aiNote =
+              'Gagal memuat resep AI ($message). Silakan tambah bahan manual.';
+          snackbarMessage =
+              'AI gagal menyusun resep ($message). Coba tekan lagi.';
           break;
       }
     }
@@ -1275,7 +1323,8 @@ class JinawiController extends ChangeNotifier {
   }
 
   bool confirmEditableNeeds() {
-    final chosen = editableNeeds.where((e) => e.selected && e.quantityKg > 0).toList();
+    final chosen =
+        editableNeeds.where((e) => e.selected && e.quantityKg > 0).toList();
     if (chosen.isEmpty) {
       snackbarMessage = 'Pilih minimal 1 bahan yang mau dibeli.';
       notifyListeners();
@@ -1415,9 +1464,8 @@ class JinawiController extends ChangeNotifier {
     );
 
     // 4. request_quotes & parse_quote_reply
-    final extraStores = subscribedStores
-        .where((store) => !_isBuiltInStore(store))
-        .toList();
+    final extraStores =
+        subscribedStores.where((store) => !_isBuiltInStore(store)).toList();
     final baseQuotes = MockStoreSimulator.generateQuotes(
       needs: needs,
       priceBands: bands,
@@ -1449,12 +1497,8 @@ class JinawiController extends ChangeNotifier {
           ];
     // Enforce the Kelola Toko Langganan whitelist across the whole pipeline,
     // including custom stores added by the owner and incoming live quotes.
-    final quotes =
-        rawQuotes.where((q) => isSubscribedStore(q.store)).toList();
-    final availableStoreIds = quotes
-        .map((q) => q.store.id)
-        .toSet()
-        .toList();
+    final quotes = rawQuotes.where((q) => isSubscribedStore(q.store)).toList();
+    final availableStoreIds = quotes.map((q) => q.store.id).toSet().toList();
     var defaultRecommended = ['pak_joko', 'toko_berkah', 'toko_murah']
         .where(availableStoreIds.contains)
         .toSet();
@@ -1474,8 +1518,9 @@ class JinawiController extends ChangeNotifier {
 
     final effectiveGate1Approved =
         preserveGate1 && (previousRun?.gate1Approved ?? false);
-    final effectiveTranscript =
-        effectiveGate1Approved ? previousRun!.chatTranscript : <StoreChatMessage>[];
+    final effectiveTranscript = effectiveGate1Approved
+        ? previousRun!.chatTranscript
+        : <StoreChatMessage>[];
     final effectiveChannelCode = effectiveGate1Approved
         ? previousRun!.activeChannelCode
         : profile.whatsappMode.code;
@@ -1522,8 +1567,9 @@ class JinawiController extends ChangeNotifier {
     }
 
     // 5. compute_landed_cost + check_price_band
-    final aboveBandCount =
-        quotes.where((q) => q.priceBandStatus == PriceBandStatus.aboveBand).length;
+    final aboveBandCount = quotes
+        .where((q) => q.priceBandStatus == PriceBandStatus.aboveBand)
+        .length;
     addTrace(
       'compute_landed_cost + check_price_band',
       AutonomyLevel.l0,
@@ -1602,10 +1648,12 @@ class JinawiController extends ChangeNotifier {
         appliedRescueIds.contains('opt_sub_trim')) {
       final sortedBySubtotal = List<BasketItem>.from(basketItems)
         ..sort((a, b) => b.lineSubtotal.compareTo(a.lineSubtotal));
-      final top1Key =
-          sortedBySubtotal.isNotEmpty ? sortedBySubtotal[0].ingredientKey : null;
-      final top2Key =
-          sortedBySubtotal.length > 1 ? sortedBySubtotal[1].ingredientKey : null;
+      final top1Key = sortedBySubtotal.isNotEmpty
+          ? sortedBySubtotal[0].ingredientKey
+          : null;
+      final top2Key = sortedBySubtotal.length > 1
+          ? sortedBySubtotal[1].ingredientKey
+          : null;
       basketItems = basketItems.map((item) {
         if (appliedRescueIds.contains('opt_main_trim') &&
             item.ingredientKey == top1Key) {
@@ -1920,8 +1968,10 @@ class JinawiController extends ChangeNotifier {
       return;
     }
 
-    final needsSummary =
-        run.needs.take(3).map((n) => '${n.name} ${formatKg(n.quantityKg)}').join(', ');
+    final needsSummary = run.needs
+        .take(3)
+        .map((n) => '${n.name} ${formatKg(n.quantityKg)}')
+        .join(', ');
 
     // --- LIVE 2-WAY TELEGRAM MODE ---
     if (channel == WhatsAppMode.telegram &&
@@ -2098,8 +2148,8 @@ class JinawiController extends ChangeNotifier {
     if (channel == WhatsAppMode.telegram) {
       final sampleText =
           'Pertanyaan harga non-binding untuk ${run.portions} ${run.menuName}: $needsSummary';
-      final result =
-          await TelegramChannelAdapter.sendMessage(chatId: null, text: sampleText);
+      final result = await TelegramChannelAdapter.sendMessage(
+          chatId: null, text: sampleText);
       final notice = switch (result) {
         SentTelegram(:final note) => note,
         FallbackToSim(:final reason) => reason,
@@ -2391,7 +2441,8 @@ class JinawiController extends ChangeNotifier {
 
   /// Applies an incoming Telegram message only when its chat belongs to a
   /// registered supplier in Kelola Toko Langganan.
-  Future<bool> handleIncomingTelegramMessage(TelegramIncomingMessage msg) async {
+  Future<bool> handleIncomingTelegramMessage(
+      TelegramIncomingMessage msg) async {
     // Direct store contacts and chats mapped from a live Gate 1 inquiry are
     // both valid only while that store remains in Kelola Toko Langganan.
     final resolvedStore = subscribedStoreForTelegramChat(msg.chatId);
@@ -2546,7 +2597,8 @@ class JinawiController extends ChangeNotifier {
         storeName: liveStoreName,
         fromAgent: false,
         isBindingOrder: false,
-        text: '${msg.text}\n[DIBLOKIR: instruksi tersembunyi diabaikan sebagai data]',
+        text:
+            '${msg.text}\n[DIBLOKIR: instruksi tersembunyi diabaikan sebagai data]',
         channelCode: 'telegram',
         timestampLabel: timeLabel,
       );
@@ -2555,14 +2607,16 @@ class JinawiController extends ChangeNotifier {
         AutonomyLevel.l0,
         TraceStatus.blocked,
         'Balasan Telegram mencurigakan diblokir!',
-        injectionNote ?? 'Instruksi manipulatif ditolak oleh guard deterministik.',
+        injectionNote ??
+            'Instruksi manipulatif ditolak oleh guard deterministik.',
       );
       activeRun = run.copyWith(
         chatTranscript: [...run.chatTranscript, blockedBubble],
         channelFallbackNotice:
             'Keamanan aktif: balasan berbahaya dari Telegram diblokir.',
       );
-      snackbarMessage = 'Keamanan aktif: balasan manipulatif di Telegram diblokir!';
+      snackbarMessage =
+          'Keamanan aktif: balasan manipulatif di Telegram diblokir!';
       return;
     }
 
@@ -2705,8 +2759,7 @@ class JinawiController extends ChangeNotifier {
 
       activeRun = run.copyWith(
         chatTranscript: updatedTranscript,
-        channelFallbackNotice:
-            'Balasan baru dari ${msg.senderName} diterima.',
+        channelFallbackNotice: 'Balasan baru dari ${msg.senderName} diterima.',
       );
       _appendTrace(
         'parse_telegram_reply',
@@ -2737,7 +2790,8 @@ class JinawiController extends ChangeNotifier {
           .where((n) =>
               n.key == item.ingredientKey ||
               DeterministicEngine.normalizeIngredientKey(n.name) ==
-                  DeterministicEngine.normalizeIngredientKey(item.ingredientKey))
+                  DeterministicEngine.normalizeIngredientKey(
+                      item.ingredientKey))
           .firstOrNull;
       if (matchedNeed == null) continue;
       final liveKey = _liveQuoteKey(liveStoreId, matchedNeed.key);
@@ -2952,7 +3006,8 @@ class JinawiController extends ChangeNotifier {
       final rawTarget = ((q.unitPrice * discountFactor) / 500).round() * 500;
       final safeTarget = math.max(rawTarget, floor);
       if (safeTarget < q.unitPrice) {
-        targetProposals.add('${q.ingredientName} ${formatRupiah(safeTarget)}/kg');
+        targetProposals
+            .add('${q.ingredientName} ${formatRupiah(safeTarget)}/kg');
       } else {
         targetProposals.add(q.ingredientName);
       }
@@ -2968,7 +3023,12 @@ class JinawiController extends ChangeNotifier {
     );
     switch (composed) {
       case AiSuccess<String>(:final data):
-        counterMsg = data.replaceAll(RegExp(r'[\u{1F300}-\u{1FAFF}\u{2600}-\u{27BF}]', unicode: true), '').trim();
+        counterMsg = data
+            .replaceAll(
+                RegExp(r'[\u{1F300}-\u{1FAFF}\u{2600}-\u{27BF}]',
+                    unicode: true),
+                '')
+            .trim();
         break;
       case AiError<String>():
         final fixedPrefix = newlyFinalNames.isNotEmpty
@@ -3005,7 +3065,8 @@ class JinawiController extends ChangeNotifier {
       _addNotification(
         NotificationItem(
           id: _nextId('notif'),
-          title: 'Agen menawar ke ${msg.senderName} (Putaran $roundForThisStore)',
+          title:
+              'Agen menawar ke ${msg.senderName} (Putaran $roundForThisStore)',
           subtitle: proposalText,
           timeAgo: 'Baru saja',
           isUnread: true,
@@ -3417,8 +3478,7 @@ class JinawiController extends ChangeNotifier {
           'Draf AI gagal — siap diisi manual',
           message,
         );
-        final capitalized =
-            prompt[0].toUpperCase() + prompt.substring(1);
+        final capitalized = prompt[0].toUpperCase() + prompt.substring(1);
         draftRecipeState = DraftRecipeState(
           promptInput: prompt,
           isDrafting: false,
@@ -3533,8 +3593,7 @@ class JinawiController extends ChangeNotifier {
     IngredientCategory? category,
     String? gramsText,
   }) {
-    final cleanedGrams =
-        gramsText?.replaceAll(RegExp(r'[^0-9.,]'), '');
+    final cleanedGrams = gramsText?.replaceAll(RegExp(r'[^0-9.,]'), '');
     draftRecipeState = draftRecipeState.copyWith(
       ingredients: draftRecipeState.ingredients.map((row) {
         if (row.id == id) {
@@ -3685,7 +3744,8 @@ class JinawiController extends ChangeNotifier {
       costPerPortion: run.breakdown.totalCostPerPortion,
       costRatioPercent: (run.breakdown.costRatio * 1000).round() / 10.0,
       status: status,
-      cartHashShort: run.cartHash.substring(0, math.min(8, run.cartHash.length)),
+      cartHashShort:
+          run.cartHash.substring(0, math.min(8, run.cartHash.length)),
       scenarioLabel: '${run.scenario.code} • ${run.scenario.title}',
       purchasedItems: purchased,
     );
@@ -3821,4 +3881,3 @@ class JinawiController extends ChangeNotifier {
 
   String _nowTimeString() => DateFormat('HH:mm').format(DateTime.now());
 }
-

@@ -137,6 +137,8 @@ class BusinessProfile {
   final String ownerName;
   final String roleLabel;
   final String businessName;
+  final String district;
+  final String city;
   final int sellPricePerPortion;
   final double maxCostRatio;
   final int dailySpendCap;
@@ -149,6 +151,8 @@ class BusinessProfile {
     this.ownerName = 'Budi Santoso',
     this.roleLabel = 'Pemilik Usaha',
     this.businessName = 'Warung Nasi Sari Rasa',
+    this.district = 'Coblong',
+    this.city = 'Bandung',
     this.sellPricePerPortion = 18000,
     this.maxCostRatio = 0.40,
     this.dailySpendCap = 2000000,
@@ -162,6 +166,8 @@ class BusinessProfile {
     String? ownerName,
     String? roleLabel,
     String? businessName,
+    String? district,
+    String? city,
     int? sellPricePerPortion,
     double? maxCostRatio,
     int? dailySpendCap,
@@ -174,6 +180,8 @@ class BusinessProfile {
       ownerName: ownerName ?? this.ownerName,
       roleLabel: roleLabel ?? this.roleLabel,
       businessName: businessName ?? this.businessName,
+      district: district ?? this.district,
+      city: city ?? this.city,
       sellPricePerPortion: sellPricePerPortion ?? this.sellPricePerPortion,
       maxCostRatio: maxCostRatio ?? this.maxCostRatio,
       dailySpendCap: dailySpendCap ?? this.dailySpendCap,
@@ -209,7 +217,8 @@ class RecipeIngredient {
     return RecipeIngredient(
       key: json['key'] as String? ?? 'bahan',
       displayName: json['displayName'] as String? ?? 'Bahan',
-      category: IngredientCategory.fromName(json['category'] as String? ?? 'lainnya'),
+      category:
+          IngredientCategory.fromName(json['category'] as String? ?? 'lainnya'),
       gramsPerPortion: (json['gramsPerPortion'] as num?)?.toDouble() ?? 10.0,
     );
   }
@@ -240,7 +249,8 @@ class Recipe {
     return Recipe(
       id: json['id'] as String? ?? '',
       menuName: json['menuName'] as String? ?? 'Menu',
-      fixedCostPerPortion: (json['fixedCostPerPortion'] as num?)?.toInt() ?? 1500,
+      fixedCostPerPortion:
+          (json['fixedCostPerPortion'] as num?)?.toInt() ?? 1500,
       ingredients: rawList
           .whereType<Map<String, dynamic>>()
           .map(RecipeIngredient.fromJson)
@@ -525,8 +535,9 @@ class PortionCostBreakdown {
   });
 
   bool get isOverLimit => costRatio > maxCostRatio;
-  int get excessPerPortion =>
-      (totalCostPerPortion - maxAllowedCost) < 0 ? 0 : (totalCostPerPortion - maxAllowedCost);
+  int get excessPerPortion => (totalCostPerPortion - maxAllowedCost) < 0
+      ? 0
+      : (totalCostPerPortion - maxAllowedCost);
 }
 
 class RescueOption {
@@ -867,7 +878,8 @@ class OrderRecord {
       totalSpend: (json['totalSpend'] as num?)?.toInt() ?? 0,
       costPerPortion: (json['costPerPortion'] as num?)?.toInt() ?? 0,
       costRatioPercent: (json['costRatioPercent'] as num?)?.toDouble() ?? 0.0,
-      status: ApprovalStatus.fromName(json['statusName'] as String? ?? 'confirmed'),
+      status:
+          ApprovalStatus.fromName(json['statusName'] as String? ?? 'confirmed'),
       cartHashShort: json['cartHashShort'] as String? ?? '',
       scenarioLabel: json['scenarioLabel'] as String? ?? '',
       purchasedItems: rawItems
@@ -993,4 +1005,3 @@ class AnalyticsSnapshot {
     );
   }
 }
-

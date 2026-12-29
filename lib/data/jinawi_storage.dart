@@ -10,6 +10,8 @@ class StoredPrefs {
   final bool notificationsEnabled;
   final String ownerName;
   final String businessName;
+  final String district;
+  final String city;
   final int sellPrice;
   final double maxCostRatio;
   final int dailySpendCap;
@@ -21,6 +23,8 @@ class StoredPrefs {
     this.notificationsEnabled = true,
     this.ownerName = 'Budi Santoso',
     this.businessName = 'Warung Nasi Sari Rasa',
+    this.district = 'Coblong',
+    this.city = 'Bandung',
     this.sellPrice = 18000,
     this.maxCostRatio = 0.40,
     this.dailySpendCap = 2000000,
@@ -34,6 +38,8 @@ class JinawiStorage {
   static const _kNotifications = 'notifications_enabled';
   static const _kOwnerName = 'owner_name';
   static const _kBusinessName = 'business_name';
+  static const _kDistrict = 'district';
+  static const _kCity = 'city';
   static const _kSellPrice = 'sell_price';
   static const _kMaxCostRatio = 'max_cost_ratio';
   static const _kDailyCap = 'daily_spend_cap';
@@ -50,6 +56,8 @@ class JinawiStorage {
       notificationsEnabled: prefs.getBool(_kNotifications) ?? true,
       ownerName: prefs.getString(_kOwnerName) ?? 'Budi Santoso',
       businessName: prefs.getString(_kBusinessName) ?? 'Warung Nasi Sari Rasa',
+      district: prefs.getString(_kDistrict) ?? 'Coblong',
+      city: prefs.getString(_kCity) ?? 'Bandung',
       sellPrice: prefs.getInt(_kSellPrice) ?? 18000,
       maxCostRatio: prefs.getDouble(_kMaxCostRatio) ?? 0.40,
       dailySpendCap: prefs.getInt(_kDailyCap) ?? 2000000,
@@ -85,6 +93,8 @@ class JinawiStorage {
   Future<void> updateBusinessSettings({
     required String ownerName,
     required String businessName,
+    String? district,
+    String? city,
     required int sellPrice,
     required double maxCostRatio,
     required int dailySpendCap,
@@ -93,6 +103,8 @@ class JinawiStorage {
     final prefs = await SharedPreferences.getInstance();
     await prefs.setString(_kOwnerName, ownerName);
     await prefs.setString(_kBusinessName, businessName);
+    if (district != null) await prefs.setString(_kDistrict, district);
+    if (city != null) await prefs.setString(_kCity, city);
     await prefs.setInt(_kSellPrice, sellPrice);
     await prefs.setDouble(_kMaxCostRatio, maxCostRatio);
     await prefs.setInt(_kDailyCap, dailySpendCap);
@@ -168,4 +180,3 @@ class JinawiStorage {
     );
   }
 }
-

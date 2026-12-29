@@ -36,9 +36,9 @@ class SettingsScreen extends StatelessWidget {
         ),
         const SizedBox(height: 6),
 
-        // Profile Header
+        // Profile Header -> buka dialog Profil Akun
         InkWell(
-          onTap: () => _showBusinessDialog(context, c),
+          onTap: () => _showProfileDialog(context, c),
           child: Padding(
             padding: const EdgeInsets.symmetric(horizontal: 22, vertical: 12),
             child: Row(
@@ -89,7 +89,8 @@ class SettingsScreen extends StatelessWidget {
                             ?.copyWith(fontWeight: FontWeight.w700),
                       ),
                       Text(
-                        '${c.profile.roleLabel} • ${c.profile.businessName}',
+                        '${c.profile.roleLabel} • ${c.profile.businessName}\n'
+                        'Kec. ${c.profile.district}, ${c.profile.city}',
                         style: tt.bodyMedium
                             ?.copyWith(color: cs.onSurfaceVariant),
                       ),
@@ -506,7 +507,11 @@ class SettingsScreen extends StatelessWidget {
             ),
           ],
         ),
-      );
+      ).whenComplete(() {
+        editNameCtrl.dispose();
+        editContactCtrl.dispose();
+        editNoteCtrl.dispose();
+      });
     }
 
     Future<bool> confirmResetStores() async {
@@ -693,11 +698,88 @@ class SettingsScreen extends StatelessWidget {
           );
         },
       ),
-    );
+    ).whenComplete(() {
+      nameCtrl.dispose();
+      contactCtrl.dispose();
+      noteCtrl.dispose();
+    });
+  }
+
+  void _showProfileDialog(BuildContext context, JinawiController c) {
+    final ownerCtrl = TextEditingController(text: c.profile.ownerName);
+    final districtCtrl = TextEditingController(text: c.profile.district);
+    final cityCtrl = TextEditingController(text: c.profile.city);
+
+    showDialog<void>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: const Text('Profil Akun'),
+        content: SingleChildScrollView(
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              TextField(
+                controller: ownerCtrl,
+                decoration: const InputDecoration(labelText: 'Nama Pemilik'),
+              ),
+              const SizedBox(height: 8),
+              TextField(
+                controller: districtCtrl,
+                decoration: const InputDecoration(labelText: 'Kecamatan'),
+              ),
+              const SizedBox(height: 8),
+              TextField(
+                controller: cityCtrl,
+                decoration: const InputDecoration(labelText: 'Kota/Kabupaten'),
+              ),
+              const SizedBox(height: 12),
+              Text(
+                'Peran: ${c.profile.roleLabel}',
+                style: Theme.of(ctx).textTheme.bodySmall,
+              ),
+              Text(
+                'Usaha: ${c.profile.businessName}',
+                style: Theme.of(ctx).textTheme.bodySmall,
+              ),
+            ],
+          ),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(ctx),
+            child: const Text('Batal'),
+          ),
+          TextButton(
+            onPressed: () {
+              final owner = ownerCtrl.text.trim();
+              final district = districtCtrl.text.trim();
+              final city = cityCtrl.text.trim();
+              if (owner.isEmpty || district.isEmpty || city.isEmpty) return;
+              c.updateBusinessSettings(
+                ownerName: owner,
+                district: district,
+                city: city,
+                businessName: c.profile.businessName,
+                sellPrice: c.profile.sellPricePerPortion,
+                maxCostRatio: c.profile.maxCostRatio,
+                dailySpendCap: c.profile.dailySpendCap,
+                whatsappMode: c.profile.whatsappMode,
+              );
+              Navigator.pop(ctx);
+            },
+            child: const Text('Simpan'),
+          ),
+        ],
+      ),
+    ).whenComplete(() {
+      ownerCtrl.dispose();
+      districtCtrl.dispose();
+      cityCtrl.dispose();
+    });
   }
 
   void _showBusinessDialog(BuildContext context, JinawiController c) {
-    final ownerCtrl = TextEditingController(text: c.profile.ownerName);
     final bizCtrl = TextEditingController(text: c.profile.businessName);
     final sellCtrl =
         TextEditingController(text: c.profile.sellPricePerPortion.toString());
@@ -716,11 +798,6 @@ class SettingsScreen extends StatelessWidget {
               mainAxisSize: MainAxisSize.min,
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                TextField(
-                  controller: ownerCtrl,
-                  decoration: const InputDecoration(labelText: 'Nama Pemilik'),
-                ),
-                const SizedBox(height: 8),
                 TextField(
                   controller: bizCtrl,
                   decoration: const InputDecoration(labelText: 'Nama Warung'),
@@ -788,9 +865,11 @@ class SettingsScreen extends StatelessWidget {
             ),
             TextButton(
               onPressed: () {
+                final newBiz = bizCtrl.text.trim();
+                if (newBiz.isEmpty) return;
                 c.updateBusinessSettings(
-                  ownerName: ownerCtrl.text,
-                  businessName: bizCtrl.text,
+                  ownerName: c.profile.ownerName,
+                  businessName: newBiz,
                   sellPrice: int.tryParse(sellCtrl.text) ?? 18000,
                   maxCostRatio: maxRatio,
                   dailySpendCap: int.tryParse(capCtrl.text) ?? 2000000,
@@ -803,7 +882,11 @@ class SettingsScreen extends StatelessWidget {
           ],
         ),
       ),
-    );
+    ).whenComplete(() {
+      bizCtrl.dispose();
+      sellCtrl.dispose();
+      capCtrl.dispose();
+    });
   }
 }
 
@@ -942,4 +1025,3 @@ class _ThemePill extends StatelessWidget {
     );
   }
 }
-
