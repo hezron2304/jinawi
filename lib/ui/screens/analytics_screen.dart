@@ -1,6 +1,7 @@
 import 'dart:math' as math;
 import 'package:flutter/material.dart';
 import '../../domain/models.dart';
+import '../components/formatters.dart';
 import '../components/image_mappers.dart';
 import '../components/jinawi_header.dart';
 import '../jinawi_controller.dart';
@@ -153,10 +154,15 @@ class _AnalyticsScreenState extends State<AnalyticsScreen> {
                                     ),
                                   ),
                                   const SizedBox(width: 8),
-                                  Text(
-                                    'Keuntungan ${snapshot.range.label}',
-                                    style: tt.labelLarge?.copyWith(
-                                      color: Colors.white.withValues(alpha: 0.88),
+                                  Flexible(
+                                    child: Text(
+                                      'Keuntungan ${snapshot.range.label}',
+                                      maxLines: 1,
+                                      overflow: TextOverflow.ellipsis,
+                                      style: tt.labelLarge?.copyWith(
+                                        color:
+                                            Colors.white.withValues(alpha: 0.88),
+                                      ),
                                     ),
                                   ),
                                 ],
@@ -293,6 +299,178 @@ class _AnalyticsScreenState extends State<AnalyticsScreen> {
                   ],
                 ),
               ),
+            ),
+          ),
+        ),
+        const SizedBox(height: 14),
+
+        // Penghematan Nyata Card
+        Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 20),
+          child: Container(
+            key: const Key('analytics_savings_card'),
+            padding: const EdgeInsets.all(16),
+            decoration: BoxDecoration(
+              color: cs.surface,
+              borderRadius: BorderRadius.circular(24),
+              border: Border.all(color: cs.outline.withValues(alpha: 0.75)),
+            ),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Row(
+                  children: [
+                    Container(
+                      width: 34,
+                      height: 34,
+                      decoration: BoxDecoration(
+                        color: cs.primaryContainer,
+                        borderRadius: BorderRadius.circular(11),
+                      ),
+                      child: Icon(Icons.savings_rounded,
+                          color: cs.primary, size: 19),
+                    ),
+                    const SizedBox(width: 10),
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(
+                            'Penghematan Nyata',
+                            style: tt.titleMedium
+                                ?.copyWith(fontWeight: FontWeight.w800),
+                          ),
+                          Text(
+                            snapshot.confirmedOrderCount == 0
+                                ? 'Belum ada pesanan terkonfirmasi'
+                                : '${snapshot.savingsOrderCount} dari ${snapshot.confirmedOrderCount} pesanan tercatat lebih hemat',
+                            maxLines: 2,
+                            overflow: TextOverflow.ellipsis,
+                            style: tt.labelSmall,
+                          ),
+                        ],
+                      ),
+                    ),
+                    if (snapshot.totalSavings > 0) ...[
+                      const SizedBox(width: 8),
+                      Container(
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 10,
+                          vertical: 5,
+                        ),
+                        decoration: BoxDecoration(
+                          color: cs.primaryContainer,
+                          borderRadius: BorderRadius.circular(50),
+                        ),
+                        child: Text(
+                          '${snapshot.savingsPercent}%',
+                          style: tt.labelMedium?.copyWith(
+                            fontWeight: FontWeight.w800,
+                            color: cs.primary,
+                          ),
+                        ),
+                      ),
+                    ],
+                  ],
+                ),
+                const SizedBox(height: 12),
+                Row(
+                  crossAxisAlignment: CrossAxisAlignment.end,
+                  children: [
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text('Total hemat', style: tt.labelSmall),
+                          const SizedBox(height: 2),
+                          FittedBox(
+                            fit: BoxFit.scaleDown,
+                            alignment: Alignment.centerLeft,
+                            child: Text(
+                              formatRupiah(snapshot.totalSavings),
+                              style: tt.headlineSmall?.copyWith(
+                                fontWeight: FontWeight.w800,
+                                color: cs.primary,
+                              ),
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 12),
+                Container(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 12,
+                    vertical: 10,
+                  ),
+                  decoration: BoxDecoration(
+                    color: cs.surfaceContainerHighest.withValues(alpha: 0.45),
+                    borderRadius: BorderRadius.circular(16),
+                  ),
+                  child: Row(
+                    children: [
+                      Expanded(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Text('Harga awal', style: tt.labelSmall),
+                            const SizedBox(height: 2),
+                            FittedBox(
+                              fit: BoxFit.scaleDown,
+                              alignment: Alignment.centerLeft,
+                              child: Text(
+                                formatRupiah(snapshot.totalBaselineSpend),
+                                style: tt.titleSmall?.copyWith(
+                                  fontWeight: FontWeight.w700,
+                                  color: cs.onSurfaceVariant,
+                                ),
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                      Padding(
+                        padding: const EdgeInsets.symmetric(horizontal: 8),
+                        child: Icon(
+                          Icons.arrow_forward_rounded,
+                          size: 16,
+                          color: cs.onSurfaceVariant,
+                        ),
+                      ),
+                      Expanded(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Text('Setelah Jinawi', style: tt.labelSmall),
+                            const SizedBox(height: 2),
+                            FittedBox(
+                              fit: BoxFit.scaleDown,
+                              alignment: Alignment.centerLeft,
+                              child: Text(
+                                formatRupiah(snapshot.totalAfterSpend),
+                                style: tt.titleSmall?.copyWith(
+                                  fontWeight: FontWeight.w800,
+                                  color: cs.primary,
+                                ),
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+                const SizedBox(height: 8),
+                Text(
+                  'Estimasi dari harga awal sebelum negosiasi, pilihan format beli, dan optimasi keranjang.',
+                  style: tt.labelSmall?.copyWith(
+                    color: cs.onSurfaceVariant,
+                    fontSize: 10.5,
+                  ),
+                ),
+              ],
             ),
           ),
         ),

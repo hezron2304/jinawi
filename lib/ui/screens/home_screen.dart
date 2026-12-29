@@ -66,6 +66,8 @@ class _HomeScreenState extends State<HomeScreen> {
     final tt = Theme.of(context).textTheme;
     final isDark = c.darkTheme;
     final topPad = MediaQuery.of(context).padding.top;
+    final screenWidth = MediaQuery.sizeOf(context).width;
+    final compactHero = screenWidth < 360;
     final latest = c.notifications.firstOrNull;
     final run = c.activeRun;
 
@@ -74,7 +76,7 @@ class _HomeScreenState extends State<HomeScreen> {
       children: [
         // Hero Header with cozy Warung illustration
         SizedBox(
-          height: 276 + topPad,
+          height: (compactHero ? 336 : 276) + topPad,
           child: Stack(
             fit: StackFit.expand,
             children: [
@@ -289,7 +291,7 @@ class _HomeScreenState extends State<HomeScreen> {
             child: ClipRRect(
               borderRadius: BorderRadius.circular(24),
               child: SizedBox(
-                height: 174,
+                height: compactHero ? 232 : 174,
                 child: Stack(
                   fit: StackFit.expand,
                   children: [
@@ -315,7 +317,7 @@ class _HomeScreenState extends State<HomeScreen> {
                     Padding(
                       padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 18),
                       child: FractionallySizedBox(
-                        widthFactor: 0.68,
+                        widthFactor: compactHero ? 0.82 : 0.68,
                         alignment: Alignment.centerLeft,
                         child: Column(
                           crossAxisAlignment: CrossAxisAlignment.start,

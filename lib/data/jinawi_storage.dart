@@ -62,6 +62,11 @@ class JinawiStorage {
     );
   }
 
+  Future<void> resetAll() async {
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.clear();
+  }
+
   Future<void> setDarkTheme(bool enabled) async {
     final prefs = await SharedPreferences.getInstance();
     await prefs.setBool(_kDarkTheme, enabled);

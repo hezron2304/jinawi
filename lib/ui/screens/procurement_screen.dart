@@ -165,21 +165,26 @@ class _ProcurementScreenState extends State<ProcurementScreen> {
         Padding(
           padding: const EdgeInsets.symmetric(horizontal: 20),
           child: Row(
-            mainAxisAlignment: MainAxisAlignment.spaceBetween,
             children: [
-              Text(
-                'Kategori',
-                style: tt.titleLarge?.copyWith(
-                  fontWeight: FontWeight.w800,
-                  color: cs.primary,
+              Expanded(
+                child: Text(
+                  'Kategori',
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: tt.titleLarge?.copyWith(
+                    fontWeight: FontWeight.w800,
+                    color: cs.primary,
+                  ),
                 ),
               ),
+              const SizedBox(width: 8),
               InkWell(
                 onTap: () => widget.onOpenCategory(null),
                 borderRadius: BorderRadius.circular(50),
                 child: Padding(
                   padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 6),
                   child: Row(
+                    mainAxisSize: MainAxisSize.min,
                     children: [
                       Text('Lihat Semua',
                           style: tt.labelLarge?.copyWith(color: cs.primary)),
@@ -315,14 +320,18 @@ class _ProcurementScreenState extends State<ProcurementScreen> {
         Padding(
           padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 4),
           child: Row(
-            mainAxisAlignment: MainAxisAlignment.spaceBetween,
             children: [
-              Text(
-                c.selectedCategory != null
-                    ? 'Bahan: ${c.selectedCategory!.label}'
-                    : 'Pantauan Harga Hari Ini',
-                style: tt.titleMedium?.copyWith(fontWeight: FontWeight.w700),
+              Expanded(
+                child: Text(
+                  c.selectedCategory != null
+                      ? 'Bahan: ${c.selectedCategory!.label}'
+                      : 'Pantauan Harga Hari Ini',
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: tt.titleMedium?.copyWith(fontWeight: FontWeight.w700),
+                ),
               ),
+              const SizedBox(width: 8),
               Text('${filtered.length} item', style: tt.labelMedium),
             ],
           ),

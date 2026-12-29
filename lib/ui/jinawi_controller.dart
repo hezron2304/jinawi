@@ -299,7 +299,9 @@ class JinawiController extends ChangeNotifier {
       final savedStores = await _storage.loadSubscribedStores();
 
       darkTheme = stored.darkTheme;
-      language = stored.language;
+      // Antarmuka saat ini hanya Bahasa Indonesia; nilai lama 'English'
+      // dinormalisasi agar tidak menampilkan pilihan yang tidak berfungsi.
+      language = 'Bahasa Indonesia';
       notificationsEnabled = stored.notificationsEnabled;
       profile = profile.copyWith(
         ownerName: stored.ownerName,
@@ -394,6 +396,11 @@ class JinawiController extends ChangeNotifier {
 
   int get unreadCount => notifications.where((e) => e.isUnread).length;
 
+  void _addNotification(NotificationItem item) {
+    if (!notificationsEnabled) return;
+    notifications = [item, ...notifications];
+  }
+
   @override
   void dispose() {
     _telegramPollTimer?.cancel();
@@ -453,6 +460,23 @@ class JinawiController extends ChangeNotifier {
       totalFixed += fixedEst;
     }
     final totalProfit = math.max(0, totalRevenue - totalSpend - totalFixed);
+
+    int totalBaselineSpend = 0;
+    int totalSavings = 0;
+    int savingsOrderCount = 0;
+    for (final ord in effectiveOrders) {
+      final baseline =
+          ord.baselineSpend > 0 ? ord.baselineSpend : ord.totalSpend;
+      totalBaselineSpend += baseline;
+      final saved = ord.savingsAmount;
+      if (saved > 0) {
+        savingsOrderCount++;
+        totalSavings += saved;
+      }
+    }
+    final savingsPercent = totalBaselineSpend > 0
+        ? ((totalSavings / totalBaselineSpend) * 100).round()
+        : 0;
 
     // Composition percentages from actual spend vs fixed operational cost
     final totalCost = totalSpend + totalFixed;
@@ -521,6 +545,12 @@ class JinawiController extends ChangeNotifier {
       aiTipBody: (aiInsightText != null && aiInsightText!.trim().isNotEmpty)
           ? aiInsightText!
           : defaultTip,
+      totalSavings: totalSavings,
+      totalBaselineSpend: totalBaselineSpend,
+      totalAfterSpend: totalSpend,
+      savingsPercent: savingsPercent,
+      savingsOrderCount: savingsOrderCount,
+      confirmedOrderCount: effectiveOrders.length,
     );
   }
 
@@ -1397,6 +1427,18 @@ class JinawiController extends ChangeNotifier {
       extraStores: extraStores,
       overrideStores: subscribedStores,
     );
+    // Baseline spend = keranjang awal dari penawaran katalog sebelum negosiasi
+    // live, pilihan format beli, dan opsi penghematan diterapkan.
+    final baselineBasket = DeterministicEngine.buildOptimalBasket(
+      needs: needs,
+      quotes: baseQuotes,
+      deadlineHour: deadlineHour,
+      weights: profile.weights,
+    );
+    final baselineSpend = baselineBasket.fold<int>(
+      0,
+      (sum, item) => sum + item.lineTotalWithShipping,
+    );
     final rawQuotes = _liveQuotesByKey.isEmpty
         ? baseQuotes
         : [
@@ -1710,6 +1752,7 @@ class JinawiController extends ChangeNotifier {
       negotiations: negotiations,
       items: basketItems,
       totalSpend: totalSpend,
+      baselineSpend: baselineSpend,
       exceedsDailyCap: exceedsCap,
       breakdown: currentBreakdown,
       rescueOptions: rescueOptions,
@@ -2271,7 +2314,7 @@ class JinawiController extends ChangeNotifier {
 
     activeRun = confirmedRun;
     shoppingListText = shoppingList;
-    notifications = [newNotif, ...notifications];
+    _addNotification(newNotif);
     snackbarMessage =
         'Gerbang 2 disetujui! Pesanan final tercatat & siap dibagikan.';
     notifyListeners();
@@ -2634,7 +2677,7 @@ class JinawiController extends ChangeNotifier {
           chatTranscript: [...updatedTranscript, ackBubble],
           channelFallbackNotice: statusText,
         );
-        notifications = [
+        _addNotification(
           NotificationItem(
             id: _nextId('notif'),
             title: allDone
@@ -2645,8 +2688,7 @@ class JinawiController extends ChangeNotifier {
             isUnread: true,
             category: 'Negosiasi',
           ),
-          ...notifications,
-        ];
+        );
         _appendTrace(
           'negotiate_live_final',
           AutonomyLevel.l1,
@@ -2802,7 +2844,7 @@ class JinawiController extends ChangeNotifier {
         'Bahan habis dialihkan ke toko lain',
         rerouteNote,
       );
-      notifications = [
+      _addNotification(
         NotificationItem(
           id: _nextId('notif'),
           title: 'Bahan habis dialihkan ke toko lain',
@@ -2811,8 +2853,7 @@ class JinawiController extends ChangeNotifier {
           isUnread: true,
           category: 'Stok',
         ),
-        ...notifications,
-      ];
+      );
     }
 
     _appendTrace(
@@ -2874,7 +2915,7 @@ class JinawiController extends ChangeNotifier {
         chatTranscript: [...latestRun.chatTranscript, ackBubble],
         channelFallbackNotice: statusNote,
       );
-      notifications = [
+      _addNotification(
         NotificationItem(
           id: _nextId('notif'),
           title: allDone
@@ -2885,8 +2926,7 @@ class JinawiController extends ChangeNotifier {
           isUnread: true,
           category: 'Negosiasi',
         ),
-        ...notifications,
-      ];
+      );
       snackbarMessage = allDone
           ? 'Negosiasi selesai! Silakan lanjut ke Margin.'
           : 'Harga dari $liveStoreName sudah fix. Menunggu toko lain...';
@@ -2962,7 +3002,7 @@ class JinawiController extends ChangeNotifier {
         chatTranscript: [...latestRun.chatTranscript, counterBubble],
         channelFallbackNotice: bannerMsg,
       );
-      notifications = [
+      _addNotification(
         NotificationItem(
           id: _nextId('notif'),
           title: 'Agen menawar ke ${msg.senderName} (Putaran $roundForThisStore)',
@@ -2971,8 +3011,7 @@ class JinawiController extends ChangeNotifier {
           isUnread: true,
           category: 'Negosiasi',
         ),
-        ...notifications,
-      ];
+      );
       snackbarMessage =
           'Agen mengirim penawaran balik putaran $roundForThisStore!';
       _appendTrace(
@@ -3145,6 +3184,71 @@ class JinawiController extends ChangeNotifier {
     );
     shoppingListText = null;
     snackbarMessage = 'Pesanan ditolak & dibatalkan dengan aman.';
+    notifyListeners();
+  }
+
+  /// Mengembalikan seluruh data lokal (profil, toko langganan, resep, riwayat,
+  /// notifikasi, dan preferensi) ke kondisi contoh awal.
+  Future<void> resetAllLocalData() async {
+    stopTelegramPolling();
+    _clearLiveRunState();
+    _liveTelegramChatByStoreId.clear();
+    _liveTelegramStoreIdByChat.clear();
+    _lastTelegramUpdateId = 0;
+    _activeTelegramChatId = null;
+    liveReplyCount = 0;
+    liveNegotiationRound = 0;
+    liveNegotiationFinished = false;
+    pendingNegotiationFinishAlert = false;
+    liveAgentEventBanner = null;
+    liveAgentEventIsAlert = false;
+    _activeOverrideRecipe = null;
+    _activeOverridePortions = null;
+    _activeOverrideDeadline = null;
+    editableNeeds = [];
+    needsConfirmedByUser = false;
+    policy.resetIdempotency();
+
+    await _storage.resetAll();
+    darkTheme = false;
+    language = 'Bahasa Indonesia';
+    notificationsEnabled = true;
+    profile = const BusinessProfile();
+    subscribedStores = List<StoreProfile>.from(MockStoreSimulator.stores);
+    recipes = List<Recipe>.from(MockStoreSimulator.defaultRecipes);
+    catalog = List<IngredientCatalogItem>.from(MockStoreSimulator.catalogItems);
+    orderHistory = List<OrderRecord>.from(MockStoreSimulator.seedOrders);
+    notifications =
+        List<NotificationItem>.from(MockStoreSimulator.seedNotifications);
+    selectedCategory = null;
+    searchQuery = '';
+    orderPromptText = '';
+    selectedScenario = ScenarioType.aNormal;
+    selectedAnalyticsRange = AnalyticsRange.days7;
+    aiInsightStreaming = false;
+    aiInsightText = null;
+    aiInsightError = null;
+    manualReplyState = const ManualReplyParseState();
+    draftRecipeState = const DraftRecipeState();
+    shoppingListText = null;
+    marketAlerts = const [];
+    liveMarketPrices = const [];
+    marketUpdatedAtLabel = null;
+    hasUserRunAgent = false;
+    lastAiOrderSummary = null;
+
+    _syncPolicyWhitelist();
+    _executeDeterministicRun(
+      rawOrderText:
+          'Besok 150 nasi kotak, menu ayam goreng, antar sebelum jam 06.00.',
+      scenario: ScenarioType.aNormal,
+      appliedRescueIds: const {},
+      preserveNotice: false,
+    );
+    await _storage.saveOrders(orderHistory);
+    await _storage.saveRecipes(recipes);
+    await _storage.saveSubscribedStores(subscribedStores);
+    snackbarMessage = 'Data lokal dikembalikan ke kondisi awal.';
     notifyListeners();
   }
 
@@ -3577,6 +3681,7 @@ class JinawiController extends ChangeNotifier {
       portions: run.portions,
       storesSummary: run.items.map((e) => e.storeName).toSet().join(', '),
       totalSpend: run.totalSpend,
+      baselineSpend: run.baselineSpend,
       costPerPortion: run.breakdown.totalCostPerPortion,
       costRatioPercent: (run.breakdown.costRatio * 1000).round() / 10.0,
       status: status,

@@ -631,6 +631,7 @@ class ProcurementRun {
   final List<NegotiationRound> negotiations;
   final List<BasketItem> items;
   final int totalSpend;
+  final int baselineSpend;
   final bool exceedsDailyCap;
   final PortionCostBreakdown breakdown;
   final List<RescueOption> rescueOptions;
@@ -663,6 +664,7 @@ class ProcurementRun {
     required this.negotiations,
     required this.items,
     required this.totalSpend,
+    this.baselineSpend = 0,
     required this.exceedsDailyCap,
     required this.breakdown,
     required this.rescueOptions,
@@ -709,6 +711,7 @@ class ProcurementRun {
       negotiations: negotiations,
       items: items,
       totalSpend: totalSpend ?? this.totalSpend,
+      baselineSpend: baselineSpend,
       exceedsDailyCap: exceedsDailyCap,
       breakdown: breakdown,
       rescueOptions: rescueOptions,
@@ -803,6 +806,7 @@ class OrderRecord {
   final String cartHashShort;
   final String scenarioLabel;
   final List<PurchasedIngredient> purchasedItems;
+  final int baselineSpend;
 
   const OrderRecord({
     required this.id,
@@ -819,11 +823,18 @@ class OrderRecord {
     required this.cartHashShort,
     required this.scenarioLabel,
     this.purchasedItems = const [],
+    this.baselineSpend = 0,
   });
 
   String get purchasedSummary => purchasedItems.isNotEmpty
       ? purchasedItems.map((e) => '${e.quantityText} ${e.name}').join(', ')
       : '$portions porsi ($menuName)';
+
+  int get savingsAmount =>
+      baselineSpend > totalSpend ? baselineSpend - totalSpend : 0;
+
+  double get savingsRatio =>
+      baselineSpend > 0 ? savingsAmount / baselineSpend : 0.0;
 
   Map<String, dynamic> toJson() => {
         'id': id,
@@ -840,6 +851,7 @@ class OrderRecord {
         'cartHashShort': cartHashShort,
         'scenarioLabel': scenarioLabel,
         'purchasedItems': purchasedItems.map((e) => e.toJson()).toList(),
+        'baselineSpend': baselineSpend,
       };
 
   factory OrderRecord.fromJson(Map<String, dynamic> json) {
@@ -862,6 +874,7 @@ class OrderRecord {
           .whereType<Map<String, dynamic>>()
           .map(PurchasedIngredient.fromJson)
           .toList(),
+      baselineSpend: (json['baselineSpend'] as num?)?.toInt() ?? 0,
     );
   }
 
@@ -925,6 +938,12 @@ class AnalyticsSnapshot {
   final int targetMarginPct;
   final String aiTipTitle;
   final String aiTipBody;
+  final int totalSavings;
+  final int totalBaselineSpend;
+  final int totalAfterSpend;
+  final int savingsPercent;
+  final int savingsOrderCount;
+  final int confirmedOrderCount;
 
   const AnalyticsSnapshot({
     required this.range,
@@ -941,6 +960,12 @@ class AnalyticsSnapshot {
     required this.targetMarginPct,
     required this.aiTipTitle,
     required this.aiTipBody,
+    this.totalSavings = 0,
+    this.totalBaselineSpend = 0,
+    this.totalAfterSpend = 0,
+    this.savingsPercent = 0,
+    this.savingsOrderCount = 0,
+    this.confirmedOrderCount = 0,
   });
 
   AnalyticsSnapshot copyWith({String? aiTipBody}) {
@@ -959,6 +984,12 @@ class AnalyticsSnapshot {
       targetMarginPct: targetMarginPct,
       aiTipTitle: aiTipTitle,
       aiTipBody: aiTipBody ?? this.aiTipBody,
+      totalSavings: totalSavings,
+      totalBaselineSpend: totalBaselineSpend,
+      totalAfterSpend: totalAfterSpend,
+      savingsPercent: savingsPercent,
+      savingsOrderCount: savingsOrderCount,
+      confirmedOrderCount: confirmedOrderCount,
     );
   }
 }

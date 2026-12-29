@@ -34,6 +34,10 @@ migrate_working_dir/
 .kotlin
 local.properties
 debug.keystore
+android/key.properties
+key.properties
+*.jks
+*.keystore
 .env
 .dart_defines.json
 assets/config/local_secrets.json

@@ -553,6 +553,71 @@ void main() {
       expect(c.liveNegotiationFinished, isTrue);
       expect(c.pendingNegotiationFinishAlert, isTrue);
     });
+
+    test('22. Analytics computes real savings from baseline vs actual spend',
+        () async {
+      final c = JinawiController();
+      await Future<void>.delayed(const Duration(milliseconds: 10));
+
+      final seeded = c.analyticsSnapshot;
+      expect(seeded.totalBaselineSpend, 1690000);
+      expect(seeded.totalAfterSpend, 1571600);
+      expect(seeded.totalSavings, 118400);
+      expect(seeded.savingsPercent, 7);
+      expect(seeded.confirmedOrderCount, 2);
+
+      final decision = await c.approveAndConfirmOrder();
+      expect(decision.allowed, isTrue);
+      final latest = c.orderHistory.first;
+      expect(latest.baselineSpend, greaterThan(0));
+      expect(latest.baselineSpend, greaterThanOrEqualTo(latest.totalSpend));
+      expect(c.analyticsSnapshot.totalSavings, greaterThan(118400));
+    });
+
+    test('23. Reset Data Lokal restores profile, stores, and preferences',
+        () async {
+      final c = JinawiController();
+      await Future<void>.delayed(const Duration(milliseconds: 10));
+
+      await c.updateBusinessSettings(
+        ownerName: 'Pemilik Uji',
+        businessName: 'Warung Uji',
+        sellPrice: 25000,
+        maxCostRatio: 0.30,
+        dailySpendCap: 500000,
+        whatsappMode: WhatsAppMode.sim,
+      );
+      await c.setDarkTheme(true);
+      await c.addSubscribedStore(
+        name: 'Toko Uji Reset',
+        contact: '6287777000999',
+      );
+
+      await c.resetAllLocalData();
+
+      expect(c.profile.ownerName, 'Budi Santoso');
+      expect(c.profile.businessName, 'Warung Nasi Sari Rasa');
+      expect(c.darkTheme, isFalse);
+      expect(c.language, 'Bahasa Indonesia');
+      expect(c.subscribedStores.length, MockStoreSimulator.stores.length);
+      expect(c.policy.isRegisteredShopPhone('6287777000999'), isFalse);
+      expect(c.orderHistory.length, MockStoreSimulator.seedOrders.length);
+      expect(c.snackbarMessage, contains('dikembalikan'));
+    });
+
+    test('24. Notification toggle suppresses new in-app notifications',
+        () async {
+      final c = JinawiController();
+      await Future<void>.delayed(const Duration(milliseconds: 10));
+
+      await c.setNotificationsEnabled(false);
+      final before = c.notifications.length;
+      final decision = await c.approveAndConfirmOrder();
+
+      expect(decision.allowed, isTrue);
+      expect(c.orderHistory.first.status, ApprovalStatus.confirmed);
+      expect(c.notifications.length, before);
+    });
   });
 
   group('JinawiController scenarios A-E + reject/reset', () {

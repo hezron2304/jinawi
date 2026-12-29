@@ -207,43 +207,27 @@ class SettingsScreen extends StatelessWidget {
                         Text('Bahasa',
                             style: tt.titleSmall
                                 ?.copyWith(fontWeight: FontWeight.w700)),
-                        Text('Pilih bahasa aplikasi', style: tt.bodySmall),
+                        Text('Bahasa antarmuka aplikasi', style: tt.bodySmall),
                       ],
                     ),
                   ),
-                  PopupMenuButton<String>(
-                    onSelected: c.setLanguage,
-                    itemBuilder: (_) => const [
-                      PopupMenuItem(
-                        value: 'Bahasa Indonesia',
-                        child: Text('Bahasa Indonesia'),
-                      ),
-                      PopupMenuItem(
-                        value: 'English',
-                        child: Text('English'),
-                      ),
-                    ],
-                    child: Container(
-                      padding: const EdgeInsets.symmetric(
-                        horizontal: 12,
-                        vertical: 8,
-                      ),
-                      decoration: BoxDecoration(
-                        color: cs.surfaceContainerHighest,
-                        borderRadius: BorderRadius.circular(50),
-                      ),
-                      child: Row(
-                        children: [
-                          Text(
-                            c.language == 'Bahasa Indonesia'
-                                ? 'Indonesia'
-                                : 'English',
-                            style: tt.labelLarge,
-                          ),
-                          Icon(Icons.keyboard_arrow_down_rounded,
-                              size: 18, color: cs.onSurfaceVariant),
-                        ],
-                      ),
+                  Container(
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 12,
+                      vertical: 8,
+                    ),
+                    decoration: BoxDecoration(
+                      color: cs.surfaceContainerHighest,
+                      borderRadius: BorderRadius.circular(50),
+                    ),
+                    child: Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        Icon(Icons.check_circle_rounded,
+                            size: 15, color: cs.primary),
+                        const SizedBox(width: 5),
+                        Text('Indonesia', style: tt.labelLarge),
+                      ],
                     ),
                   ),
                 ],
@@ -300,27 +284,53 @@ class SettingsScreen extends StatelessWidget {
         ),
         const SizedBox(height: 16),
 
-        // Keluar Akun button
+        // Reset all local data
         Padding(
           padding: const EdgeInsets.symmetric(horizontal: 20),
           child: SizedBox(
             height: 54,
             child: FilledButton.icon(
-              onPressed: () => _showInfoDialog(
-                context,
-                'Keluar dari Mode Demo?',
-                'Seluruh data sintetis lokal tetap tersimpan di perangkat sehingga Anda dapat melanjutkan kapan saja.',
-              ),
+              onPressed: () => _confirmResetLocalData(context, c),
               style: FilledButton.styleFrom(
                 backgroundColor: cs.errorContainer,
                 foregroundColor: cs.error,
               ),
-              icon: const Icon(Icons.logout_rounded, size: 20),
-              label: const Text('Keluar Akun'),
+              icon: const Icon(Icons.restart_alt_rounded, size: 20),
+              label: const Text('Reset Data Lokal'),
             ),
           ),
         ),
       ],
+    );
+  }
+
+  void _confirmResetLocalData(BuildContext context, JinawiController c) {
+    showDialog<void>(
+      context: context,
+      builder: (dialogCtx) => AlertDialog(
+        title: const Text('Reset Data Lokal?'),
+        content: const Text(
+          'Semua data usaha, toko langganan, resep, riwayat pesanan, serta '
+          'preferensi di perangkat ini akan dikembalikan ke data contoh awal.',
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(dialogCtx).pop(),
+            child: const Text('Batal'),
+          ),
+          FilledButton(
+            onPressed: () async {
+              Navigator.of(dialogCtx).pop();
+              await c.resetAllLocalData();
+            },
+            style: FilledButton.styleFrom(
+              backgroundColor: Theme.of(context).colorScheme.error,
+              foregroundColor: Theme.of(context).colorScheme.onError,
+            ),
+            child: const Text('Reset Sekarang'),
+          ),
+        ],
+      ),
     );
   }
 

@@ -34,7 +34,12 @@ class HistoryDetailScreen extends StatelessWidget {
     buf
       ..writeln('Total Belanja: ${formatRupiah(order.totalSpend)}')
       ..writeln(
-          'Modal/porsi: ${formatRupiah(order.costPerPortion)} (${order.costRatioPercent}%)')
+          'Modal/porsi: ${formatRupiah(order.costPerPortion)} (${order.costRatioPercent}%)');
+    if (order.savingsAmount > 0) {
+      buf.writeln(
+          'Hemat vs harga awal: ${formatRupiah(order.savingsAmount)}');
+    }
+    buf
       ..writeln('Skenario: ${order.scenarioLabel}')
       ..writeln('Hash SHA-256: ${order.cartHashShort}')
       ..write('Idempotency Key: ${order.idempotencyKey}');
@@ -386,6 +391,13 @@ class HistoryDetailScreen extends StatelessWidget {
                           ),
                           const SizedBox(height: 10),
                           _DetailRow(label: 'Skenario', value: order.scenarioLabel),
+                          if (order.savingsAmount > 0) ...[
+                            const SizedBox(height: 8),
+                            _DetailRow(
+                              label: 'Hemat vs harga awal',
+                              value: formatRupiah(order.savingsAmount),
+                            ),
+                          ],
                           const SizedBox(height: 8),
                           _DetailRow(
                               label: 'Hash SHA-256',

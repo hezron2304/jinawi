@@ -91,6 +91,10 @@ void main() {
 
     await tester.tap(find.byKey(const Key('nav_analytics')));
     await tester.pumpAndSettle();
+    expect(find.byKey(const Key('analytics_savings_card')), findsOneWidget);
+    expect(find.text('Penghematan Nyata'), findsOneWidget);
+    await tester.drag(find.byType(ListView).first, const Offset(0, -320));
+    await tester.pumpAndSettle();
     expect(find.text('Tren Keuntungan'), findsOneWidget);
 
     await tester.tap(find.byKey(const Key('nav_history')));
@@ -184,5 +188,63 @@ void main() {
 
     expect(find.widgetWithText(ListTile, 'Pak Joko'), findsOneWidget);
     expect(find.widgetWithText(ListTile, 'Pak Joko Baru'), findsNothing);
+  });
+
+  testWidgets('Settings reset local data asks for confirmation',
+      (tester) async {
+    await tester.pumpWidget(
+      ChangeNotifierProvider(
+        create: (_) => JinawiController(),
+        child: const JinawiApp(),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.byKey(const Key('nav_settings')));
+    await tester.pumpAndSettle();
+
+    final resetButton = find.widgetWithText(FilledButton, 'Reset Data Lokal');
+    await tester.dragUntilVisible(
+      resetButton,
+      find.byType(ListView).first,
+      const Offset(0, -300),
+    );
+    await tester.pumpAndSettle();
+    await tester.tap(resetButton);
+    await tester.pumpAndSettle();
+
+    expect(find.text('Reset Data Lokal?'), findsOneWidget);
+    await tester.tap(find.widgetWithText(FilledButton, 'Reset Sekarang'));
+    await tester.pumpAndSettle();
+    expect(find.text('Data lokal dikembalikan ke kondisi awal.'),
+        findsOneWidget);
+  });
+
+  testWidgets('Main tabs render on a narrow phone screen without overflow',
+      (tester) async {
+    tester.view.physicalSize = const Size(320, 640);
+    tester.view.devicePixelRatio = 1.0;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+
+    await tester.pumpWidget(
+      ChangeNotifierProvider(
+        create: (_) => JinawiController(),
+        child: const JinawiApp(),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    for (final tabKey in [
+      'nav_analytics',
+      'nav_procurement',
+      'nav_history',
+      'nav_settings',
+      'nav_home',
+    ]) {
+      await tester.tap(find.byKey(Key(tabKey)));
+      await tester.pumpAndSettle();
+      expect(tester.takeException(), isNull, reason: 'overflow on $tabKey');
+    }
   });
 }
