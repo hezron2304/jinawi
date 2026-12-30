@@ -21,7 +21,7 @@ Semua perhitungan uang, margin, pita harga, *landed cost*, dan hash keranjang di
 - **Daftar Belanja** — checklist deterministik yang bisa disalin atau dibagikan lewat share sheet.
 - **Analitik** — tren keuntungan, komposisi biaya, indikator margin, rekomendasi AI, serta kartu **Penghematan Nyata** yang membandingkan total belanja aktual dengan estimasi harga awal sebelum negosiasi/optimasi keranjang.
 - **Riwayat Transaksi** — detail bahan yang dibeli, modal per porsi, audit hash, dan ringkasan struk.
-- **Pengaturan** — profil usaha, plafon belanja, batas rasio modal, tema terang/gelap, notifikasi aplikasi, keamanan agen, dan **Reset Data Lokal**.
+- **Pengaturan** — profil usaha, plafon belanja, batas rasio modal, tema terang/gelap, pilihan bahasa **Bahasa Indonesia / English**, notifikasi aplikasi, keamanan agen, dan **Reset Data Lokal**.
 
 ---
 
@@ -35,7 +35,7 @@ Semua perhitungan uang, margin, pita harga, *landed cost*, dan hash keranjang di
 | Harga pangan Bapanas | **Aktif opsional** | Butuh internet; bila gagal memakai fallback sintetis yang ditandai. |
 | WhatsApp (`wa.me`) | **Belum diimplementasikan** | Tautan WhatsApp hanya membuka chat manual; belum ada pembacaan balasan otomatis. |
 | Notifikasi OS (background) | **Belum ada** | Notifikasi saat ini tampil di dalam aplikasi. Toggle notifikasi memengaruhi pencatatan notifikasi baru. |
-| Bahasa Inggris | **Belum tersedia** | Antarmuka saat ini hanya Bahasa Indonesia. Pilihan yang tidak berfungsi sudah dihapus. |
+| Bahasa Inggris | **Tersedia** | Pilih **English** di Pengaturan → Bahasa. Pilihan tersimpan dan antarmuka (termasuk dialog, bottom sheet, serta notifikasi) diterjemahkan otomatis. |
 | API key di client | **Batasan demo** | Untuk produksi, panggilan Gemini sebaiknya dipindahkan ke backend proxy agar API key tidak terekspos di APK/traffic. |
 
 ---

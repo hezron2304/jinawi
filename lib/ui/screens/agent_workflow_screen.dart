@@ -1,5 +1,5 @@
 import 'dart:math' as math;
-import 'package:flutter/material.dart';
+import 'package:flutter/material.dart' hide Text;
 import 'package:flutter/services.dart';
 import 'package:share_plus/share_plus.dart';
 import '../../domain/deterministic_engine.dart';
@@ -9,6 +9,8 @@ import '../components/jinawi_header.dart';
 import '../jinawi_controller.dart';
 import '../theme/jinawi_theme.dart';
 import 'store_chat_screen.dart';
+import '../components/localized_text.dart';
+import '../localization.dart';
 
 class AgentWorkflowScreen extends StatefulWidget {
   final JinawiController controller;
@@ -226,7 +228,7 @@ class _AgentWorkflowScreenState extends State<AgentWorkflowScreen> {
                 IconButton(
                   onPressed: () => _showToolsSheet(context, c),
                   icon: Icon(Icons.tune_rounded, color: cs.primary),
-                  tooltip: 'Simulasi & Log Agen',
+                  tooltip: tr('Simulasi & Log Agen'),
                 ),
                 IconButton(
                   onPressed: () {
@@ -237,7 +239,7 @@ class _AgentWorkflowScreenState extends State<AgentWorkflowScreen> {
                     });
                   },
                   icon: Icon(Icons.refresh_rounded, color: cs.primary),
-                  tooltip: 'Reset Alur',
+                  tooltip: tr('Reset Alur'),
                 ),
               ],
             ),
@@ -544,7 +546,7 @@ class _AgentWorkflowScreenState extends State<AgentWorkflowScreen> {
                 minLines: 2,
                 decoration: InputDecoration(
                   hintText:
-                      'Contoh: Besok 50 pecel lele, sebelum jam 06.00',
+                      tr('Contoh: Besok 50 pecel lele, sebelum jam 06.00'),
                   border: OutlineInputBorder(
                     borderRadius: BorderRadius.circular(16),
                   ),
@@ -752,8 +754,8 @@ class _AgentWorkflowScreenState extends State<AgentWorkflowScreen> {
           children: [
             TextField(
               controller: nameCtrl,
-              decoration: const InputDecoration(
-                labelText: 'Nama bahan (misal: Gula Pasir)',
+              decoration: InputDecoration(
+                labelText: tr('Nama bahan (misal: Gula Pasir)'),
               ),
             ),
             const SizedBox(height: 10),
@@ -761,8 +763,8 @@ class _AgentWorkflowScreenState extends State<AgentWorkflowScreen> {
               controller: qtyCtrl,
               keyboardType:
                   const TextInputType.numberWithOptions(decimal: true),
-              decoration: const InputDecoration(
-                labelText: 'Jumlah (kg)',
+              decoration: InputDecoration(
+                labelText: tr('Jumlah (kg)'),
               ),
             ),
           ],
@@ -2076,7 +2078,7 @@ class _AgentWorkflowScreenState extends State<AgentWorkflowScreen> {
                             onChanged: c.updateManualReplyText,
                             maxLines: 2,
                             decoration: InputDecoration(
-                              labelText: 'Tempel balasan chat toko',
+                              labelText: tr('Tempel balasan chat toko'),
                               border: OutlineInputBorder(
                                 borderRadius: BorderRadius.circular(14),
                               ),

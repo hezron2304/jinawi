@@ -1,4 +1,4 @@
-import 'package:flutter/material.dart';
+import 'package:flutter/material.dart' hide Text;
 import '../../domain/deterministic_engine.dart';
 import '../../domain/models.dart';
 import '../components/formatters.dart';
@@ -6,6 +6,8 @@ import '../components/image_mappers.dart';
 import '../components/jinawi_header.dart';
 import '../jinawi_controller.dart';
 import '../theme/jinawi_theme.dart';
+import '../components/localized_text.dart';
+import '../localization.dart';
 
 class MenuRecipesScreen extends StatefulWidget {
   final JinawiController controller;
@@ -79,14 +81,24 @@ class _MenuRecipesScreenState extends State<MenuRecipesScreen> {
                 Padding(
                   padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 6),
                   child: Row(
-                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
                     children: [
-                      Text(
-                        'Menu Tersimpan (${c.recipes.length})',
-                        style: tt.titleMedium
-                            ?.copyWith(fontWeight: FontWeight.w800),
+                      Expanded(
+                        child: Text(
+                          'Menu Tersimpan (${c.recipes.length})',
+                          style: tt.titleMedium
+                              ?.copyWith(fontWeight: FontWeight.w800),
+                        ),
                       ),
-                      Text('Ketuk kartu untuk resep', style: tt.labelSmall),
+                      const SizedBox(width: 8),
+                      Flexible(
+                        child: Text(
+                          'Ketuk kartu untuk resep',
+                          textAlign: TextAlign.end,
+                          maxLines: 2,
+                          overflow: TextOverflow.ellipsis,
+                          style: tt.labelSmall,
+                        ),
+                      ),
                     ],
                   ),
                 ),
@@ -210,29 +222,37 @@ class _FoodMenuGridCard extends StatelessWidget {
                       ],
                     ),
                     Row(
-                      mainAxisAlignment: MainAxisAlignment.spaceBetween,
                       children: [
-                        Row(
-                          children: [
-                            Icon(
-                              unrefCount == 0
-                                  ? Icons.verified_user_rounded
-                                  : Icons.check_circle_rounded,
-                              size: 13,
-                              color: unrefCount == 0
-                                  ? cs.primary
-                                  : JinawiColors.goldTertiary,
-                            ),
-                            const SizedBox(width: 3),
-                            Text(
-                              unrefCount == 0
-                                  ? '$refCount pita'
-                                  : '$refCount/${recipe.ingredients.length} pita',
-                              style: tt.labelSmall?.copyWith(fontSize: 10.5),
-                            ),
-                          ],
+                        Expanded(
+                          child: Row(
+                            children: [
+                              Icon(
+                                unrefCount == 0
+                                    ? Icons.verified_user_rounded
+                                    : Icons.check_circle_rounded,
+                                size: 13,
+                                color: unrefCount == 0
+                                    ? cs.primary
+                                    : JinawiColors.goldTertiary,
+                              ),
+                              const SizedBox(width: 3),
+                              Flexible(
+                                child: Text(
+                                  unrefCount == 0
+                                      ? '$refCount pita'
+                                      : '$refCount/${recipe.ingredients.length} pita',
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
+                                  style:
+                                      tt.labelSmall?.copyWith(fontSize: 10.5),
+                                ),
+                              ),
+                            ],
+                          ),
                         ),
+                        const SizedBox(width: 4),
                         Row(
+                          mainAxisSize: MainAxisSize.min,
                           children: [
                             Text(
                               'Lihat',
@@ -315,7 +335,7 @@ class _RecipeBottomSheet extends StatelessWidget {
                   initialValue: draft.promptInput,
                   onChanged: controller.updateDraftMenuPrompt,
                   decoration: InputDecoration(
-                    hintText: 'Contoh: Nasi Goreng, Soto Ayam, Mie Goreng',
+                    hintText: tr('Contoh: Nasi Goreng, Soto Ayam, Mie Goreng'),
                     border: OutlineInputBorder(
                       borderRadius: BorderRadius.circular(16),
                     ),
@@ -461,7 +481,7 @@ class _RecipeBottomSheet extends StatelessWidget {
                         initialValue: draft.menuName,
                         onChanged: controller.updateDraftMenuName,
                         decoration: InputDecoration(
-                          labelText: 'Nama Menu',
+                          labelText: tr('Nama Menu'),
                           border: OutlineInputBorder(
                             borderRadius: BorderRadius.circular(14),
                           ),
@@ -474,7 +494,7 @@ class _RecipeBottomSheet extends StatelessWidget {
                         keyboardType: TextInputType.number,
                         onChanged: controller.updateDraftFixedCost,
                         decoration: InputDecoration(
-                          labelText: 'Biaya tetap bumbu/kemasan/porsi (Rp)',
+                          labelText: tr('Biaya tetap bumbu/kemasan/porsi (Rp)'),
                           border: OutlineInputBorder(
                             borderRadius: BorderRadius.circular(14),
                           ),
@@ -523,7 +543,7 @@ class _RecipeBottomSheet extends StatelessWidget {
                                         name: v,
                                       ),
                                       decoration: InputDecoration(
-                                        hintText: 'Nama bahan',
+                                        hintText: tr('Nama bahan'),
                                         isDense: true,
                                         border: OutlineInputBorder(
                                           borderRadius:
@@ -547,7 +567,7 @@ class _RecipeBottomSheet extends StatelessWidget {
                                         gramsText: v,
                                       ),
                                       decoration: InputDecoration(
-                                        labelText: 'gram',
+                                        labelText: tr('gram'),
                                         isDense: true,
                                         border: OutlineInputBorder(
                                           borderRadius:

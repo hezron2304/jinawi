@@ -1,5 +1,6 @@
-import 'package:flutter/material.dart';
+import 'package:flutter/material.dart' hide Text;
 import '../theme/jinawi_theme.dart';
+import '../components/localized_text.dart';
 
 enum JinawiTab {
   home('/home', 'Beranda', Icons.home_rounded, Icons.home_outlined, 'nav_home'),

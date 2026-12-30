@@ -1,9 +1,11 @@
 import 'dart:math' as math;
-import 'package:flutter/material.dart';
+import 'package:flutter/material.dart' hide Text;
 import 'package:provider/provider.dart';
 import '../../domain/models.dart';
 import '../components/jinawi_header.dart';
 import '../jinawi_controller.dart';
+import '../components/localized_text.dart';
+import '../localization.dart';
 
 /// Dedicated full-screen AI / Telegram chat room per store so Halaman 2 (Toko)
 /// stays clean and uncluttered even when negotiating with multiple stores.
@@ -123,7 +125,7 @@ class _StoreChatScreenState extends State<StoreChatScreen> {
                             ),
                           )
                         : Icon(Icons.sync_rounded, color: cs.primary),
-                    tooltip: 'Cek Balasan Telegram',
+                    tooltip: tr('Cek Balasan Telegram'),
                   )
                 : null,
           ),
@@ -335,8 +337,8 @@ class _StoreChatScreenState extends State<StoreChatScreen> {
                       maxLines: 3,
                       decoration: InputDecoration(
                         hintText: canSendCustomMessage
-                            ? 'Kirim pesan tambahan ke Telegram...'
-                            : 'Pilih salah satu toko dulu untuk mengirim pesan...',
+                            ? tr('Kirim pesan tambahan ke Telegram...')
+                            : tr('Pilih salah satu toko dulu untuk mengirim pesan...'),
                         isDense: true,
                         contentPadding: const EdgeInsets.symmetric(
                           horizontal: 14,

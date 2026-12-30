@@ -1,4 +1,4 @@
-import 'package:flutter/material.dart';
+import 'package:flutter/material.dart' hide Text;
 import 'package:url_launcher/url_launcher.dart';
 import '../../data/mock_store_simulator.dart';
 import '../../data/telegram_channel_adapter.dart';
@@ -6,6 +6,8 @@ import '../../domain/models.dart';
 import '../components/formatters.dart';
 import '../components/image_mappers.dart';
 import '../theme/jinawi_theme.dart';
+import '../components/localized_text.dart';
+import '../localization.dart';
 
 enum _StoreSortMode {
   cheapest('Termurah'),
@@ -232,14 +234,24 @@ class _IngredientStoresScreenState extends State<IngredientStoresScreen> {
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
                     Row(
-                      mainAxisAlignment: MainAxisAlignment.spaceBetween,
                       children: [
-                        Text(
-                          'Daftar Toko Penyedia',
-                          style: tt.titleMedium
-                              ?.copyWith(fontWeight: FontWeight.w800),
+                        Expanded(
+                          child: Text(
+                            'Daftar Toko Penyedia',
+                            style: tt.titleMedium
+                                ?.copyWith(fontWeight: FontWeight.w800),
+                          ),
                         ),
-                        Text('vs harga kemarin', style: tt.labelSmall),
+                        const SizedBox(width: 8),
+                        Flexible(
+                          child: Text(
+                            'vs harga kemarin',
+                            textAlign: TextAlign.end,
+                            maxLines: 2,
+                            overflow: TextOverflow.ellipsis,
+                            style: tt.labelSmall,
+                          ),
+                        ),
                       ],
                     ),
                     const SizedBox(height: 10),
@@ -248,7 +260,7 @@ class _IngredientStoresScreenState extends State<IngredientStoresScreen> {
                       children: [
                         // Shopee-style ↑↓ icon-only Sort dropdown with visible checkmarks
                         PopupMenuButton<_StoreSortMode>(
-                          tooltip: 'Urutkan (${_sortMode.label})',
+                          tooltip: tr('Urutkan (${_sortMode.label})'),
                           onSelected: (mode) =>
                               setState(() => _sortMode = mode),
                           shape: RoundedRectangleBorder(
@@ -464,8 +476,8 @@ class _IngredientStoresScreenState extends State<IngredientStoresScreen> {
                                     v.replaceAll(RegExp(r'[^0-9]'), ''),
                               ),
                               decoration: InputDecoration(
-                                labelText: 'Maks /${widget.item.unit}',
-                                hintText: 'cth 40000',
+                                labelText: tr('Maks /${widget.item.unit}'),
+                                hintText: tr('cth 40000'),
                                 isDense: true,
                                 border: OutlineInputBorder(
                                   borderRadius: BorderRadius.circular(12),
@@ -482,8 +494,8 @@ class _IngredientStoresScreenState extends State<IngredientStoresScreen> {
                                     v.replaceAll(RegExp(r'[^0-9]'), ''),
                               ),
                               decoration: InputDecoration(
-                                labelText: 'Maks ongkir',
-                                hintText: 'cth 10000',
+                                labelText: tr('Maks ongkir'),
+                                hintText: tr('cth 10000'),
                                 isDense: true,
                                 border: OutlineInputBorder(
                                   borderRadius: BorderRadius.circular(12),

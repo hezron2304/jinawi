@@ -1,10 +1,12 @@
-import 'package:flutter/material.dart';
+import 'package:flutter/material.dart' hide Text;
 import '../../domain/models.dart';
 import '../components/formatters.dart';
 import '../components/image_mappers.dart';
 import '../components/jinawi_header.dart';
 import '../jinawi_controller.dart';
 import '../theme/jinawi_theme.dart';
+import '../components/localized_text.dart';
+import '../localization.dart';
 
 class HomeScreen extends StatefulWidget {
   final JinawiController controller;
@@ -76,7 +78,7 @@ class _HomeScreenState extends State<HomeScreen> {
       children: [
         // Hero Header with cozy Warung illustration
         SizedBox(
-          height: (compactHero ? 336 : 276) + topPad,
+          height: (compactHero ? 352 : 306) + topPad,
           child: Stack(
             fit: StackFit.expand,
             children: [
@@ -198,7 +200,7 @@ class _HomeScreenState extends State<HomeScreen> {
                         onSubmitted: (_) => _submitPrompt(),
                         style: tt.bodyMedium?.copyWith(color: cs.onSurface),
                         decoration: InputDecoration(
-                          hintText: 'Coba ketik: “150 nasi kotak besok”',
+                          hintText: tr('Coba ketik: “150 nasi kotak besok”'),
                           hintStyle: tt.bodyMedium?.copyWith(
                             color: cs.onSurfaceVariant.withValues(alpha: 0.75),
                           ),
@@ -291,7 +293,7 @@ class _HomeScreenState extends State<HomeScreen> {
             child: ClipRRect(
               borderRadius: BorderRadius.circular(24),
               child: SizedBox(
-                height: compactHero ? 232 : 174,
+                height: compactHero ? 288 : 214,
                 child: Stack(
                   fit: StackFit.expand,
                   children: [
@@ -317,7 +319,7 @@ class _HomeScreenState extends State<HomeScreen> {
                     Padding(
                       padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 18),
                       child: FractionallySizedBox(
-                        widthFactor: compactHero ? 0.82 : 0.68,
+                        widthFactor: compactHero ? 0.88 : 0.78,
                         alignment: Alignment.centerLeft,
                         child: Column(
                           crossAxisAlignment: CrossAxisAlignment.start,
@@ -559,18 +561,25 @@ class _HomeScreenState extends State<HomeScreen> {
         Padding(
           padding: const EdgeInsets.symmetric(horizontal: 20),
           child: Row(
-            mainAxisAlignment: MainAxisAlignment.spaceBetween,
             children: [
-              Row(
-                children: [
-                  Icon(Icons.show_chart_rounded, color: cs.primary, size: 22),
-                  const SizedBox(width: 8),
-                  Text(
-                    'Aktivitas Terbaru',
-                    style: tt.titleMedium?.copyWith(fontWeight: FontWeight.w700),
-                  ),
-                ],
+              Expanded(
+                child: Row(
+                  children: [
+                    Icon(Icons.show_chart_rounded, color: cs.primary, size: 22),
+                    const SizedBox(width: 8),
+                    Flexible(
+                      child: Text(
+                        'Aktivitas Terbaru',
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: tt.titleMedium
+                            ?.copyWith(fontWeight: FontWeight.w700),
+                      ),
+                    ),
+                  ],
+                ),
               ),
+              const SizedBox(width: 8),
               InkWell(
                 onTap: widget.onOpenNotifications,
                 borderRadius: BorderRadius.circular(50),
