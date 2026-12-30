@@ -507,11 +507,7 @@ class SettingsScreen extends StatelessWidget {
             ),
           ],
         ),
-      ).whenComplete(() {
-        editNameCtrl.dispose();
-        editContactCtrl.dispose();
-        editNoteCtrl.dispose();
-      });
+      );
     }
 
     Future<bool> confirmResetStores() async {
@@ -698,11 +694,7 @@ class SettingsScreen extends StatelessWidget {
           );
         },
       ),
-    ).whenComplete(() {
-      nameCtrl.dispose();
-      contactCtrl.dispose();
-      noteCtrl.dispose();
-    });
+    );
   }
 
   void _showProfileDialog(BuildContext context, JinawiController c) {
@@ -772,11 +764,7 @@ class SettingsScreen extends StatelessWidget {
           ),
         ],
       ),
-    ).whenComplete(() {
-      ownerCtrl.dispose();
-      districtCtrl.dispose();
-      cityCtrl.dispose();
-    });
+    );
   }
 
   void _showBusinessDialog(BuildContext context, JinawiController c) {
@@ -882,11 +870,7 @@ class SettingsScreen extends StatelessWidget {
           ],
         ),
       ),
-    ).whenComplete(() {
-      bizCtrl.dispose();
-      sellCtrl.dispose();
-      capCtrl.dispose();
-    });
+    );
   }
 }
 
