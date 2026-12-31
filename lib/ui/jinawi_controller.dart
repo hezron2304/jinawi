@@ -1614,7 +1614,16 @@ class JinawiController extends ChangeNotifier {
     }
 
     // 7. build_basket + purchase format options
-    // When live Telegram quotes exist, prioritize them over simulated fallback stores
+    // Respect Gate 1 selected stores when Gate 1 is approved, and prioritize live Telegram quotes
+    final scopedQuotes = effectiveGate1Approved && effectiveSelectedStores.isNotEmpty
+        ? quotes
+            .where((q) =>
+                effectiveSelectedStores.contains(q.store.id) ||
+                q.store.id == 'telegram_live')
+            .toList()
+        : quotes;
+    final baseBasketQuotes = scopedQuotes.isNotEmpty ? scopedQuotes : quotes;
+
     final liveQuotes = _liveQuotesByKey.values
         .where((q) => isSubscribedStore(q.store))
         .toList();
@@ -1623,13 +1632,13 @@ class JinawiController extends ChangeNotifier {
     final effectiveQuotesForBasket = liveQuotes.isNotEmpty
         ? [
             ...liveQuotes,
-            ...quotes.where(
+            ...baseBasketQuotes.where(
               (q) =>
                   q.store.id != 'telegram_live' &&
                   !liveIngredientKeys.contains(q.ingredientKey),
             ),
           ]
-        : quotes;
+        : baseBasketQuotes;
 
     final effectiveFormatOverrides = formatOverrides ??
         (preserveGate1 && previousRun != null

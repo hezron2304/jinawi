@@ -1096,7 +1096,10 @@ class _AgentWorkflowScreenState extends State<AgentWorkflowScreen> {
       storeDisplayNames[m.storeId] = m.storeName;
     }
     for (final entry in itemsByStore.entries) {
-      storeDisplayNames[entry.key] = entry.value.first.storeName;
+      if (run.selectedStoreIds.isEmpty ||
+          run.selectedStoreIds.contains(entry.key)) {
+        storeDisplayNames[entry.key] = entry.value.first.storeName;
+      }
     }
 
     final storeIds = storeDisplayNames.keys.toList();
