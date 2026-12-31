@@ -5,7 +5,7 @@ import '../components/localized_text.dart';
 enum JinawiTab {
   home('/home', 'Beranda', Icons.home_rounded, Icons.home_outlined, 'nav_home'),
   analytics('/analytics', 'Analitik', Icons.bar_chart_rounded, Icons.bar_chart_outlined, 'nav_analytics'),
-  procurement('/procurement', 'Pengadaan', Icons.shopping_cart_rounded, Icons.shopping_cart_outlined, 'nav_procurement'),
+  margin('/agent_workflow', 'Margin', Icons.auto_awesome_rounded, Icons.auto_awesome_outlined, 'nav_margin'),
   history('/history', 'Riwayat', Icons.receipt_long_rounded, Icons.receipt_long_outlined, 'nav_history'),
   settings('/settings', 'Pengaturan', Icons.settings_rounded, Icons.settings_outlined, 'nav_settings');
 
@@ -39,7 +39,7 @@ class JinawiBottomNav extends StatelessWidget {
     final cs = Theme.of(context).colorScheme;
     final tt = Theme.of(context).textTheme;
     final bottomInset = MediaQuery.of(context).padding.bottom;
-    final isCenterSelected = currentRoute == JinawiTab.procurement.route;
+    final isCenterSelected = currentRoute == JinawiTab.margin.route;
 
     return SizedBox(
       height: 70 + bottomInset + 24,
@@ -90,7 +90,7 @@ class JinawiBottomNav extends StatelessWidget {
                   Expanded(
                     flex: 1,
                     child: GestureDetector(
-                      onTap: () => onTabSelected(JinawiTab.procurement),
+                      onTap: () => onTabSelected(JinawiTab.margin),
                       behavior: HitTestBehavior.opaque,
                       child: SizedBox(
                         height: 58,
@@ -98,7 +98,7 @@ class JinawiBottomNav extends StatelessWidget {
                           mainAxisAlignment: MainAxisAlignment.end,
                           children: [
                             Text(
-                              JinawiTab.procurement.label,
+                              JinawiTab.margin.label,
                               style: tt.labelMedium?.copyWith(
                                 fontWeight: isCenterSelected
                                     ? FontWeight.w800
@@ -136,7 +136,7 @@ class JinawiBottomNav extends StatelessWidget {
             ),
           ),
 
-          // Raised circular emerald Pengadaan button (DANA-style)
+          // Raised circular emerald Margin/Agen AI button (DANA-style)
           Positioned(
             top: 0,
             child: AnimatedScale(
@@ -144,8 +144,8 @@ class JinawiBottomNav extends StatelessWidget {
               duration: const Duration(milliseconds: 280),
               curve: Curves.elasticOut,
               child: GestureDetector(
-                key: Key(JinawiTab.procurement.testKey),
-                onTap: () => onTabSelected(JinawiTab.procurement),
+                key: Key(JinawiTab.margin.testKey),
+                onTap: () => onTabSelected(JinawiTab.margin),
                 child: Container(
                   width: 64,
                   height: 64,
@@ -177,8 +177,8 @@ class JinawiBottomNav extends StatelessWidget {
                   ),
                   child: Icon(
                     isCenterSelected
-                        ? Icons.shopping_cart_rounded
-                        : Icons.shopping_cart_outlined,
+                        ? Icons.auto_awesome_rounded
+                        : Icons.auto_awesome_outlined,
                     color: Colors.white,
                     size: 28,
                   ),

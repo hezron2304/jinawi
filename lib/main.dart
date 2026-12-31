@@ -20,6 +20,7 @@ import 'ui/screens/procurement_screen.dart';
 import 'ui/screens/quote_compare_screen.dart';
 import 'ui/screens/recipe_detail_screen.dart';
 import 'ui/screens/settings_screen.dart';
+import 'ui/screens/store_chat_screen.dart';
 import 'ui/theme/jinawi_theme.dart';
 import 'ui/components/localized_text.dart';
 
@@ -92,7 +93,13 @@ class _JinawiAppState extends State<JinawiApp> {
                 body: child,
                 bottomNavigationBar: JinawiBottomNav(
                   currentRoute: currentRoute,
-                  onTabSelected: (tab) => _navigateToTab(context, tab.route),
+                  onTabSelected: (tab) {
+                    if (tab == JinawiTab.margin) {
+                      context.push('/agent_workflow');
+                    } else {
+                      _navigateToTab(context, tab.route);
+                    }
+                  },
                 ),
               ),
             );
@@ -105,6 +112,7 @@ class _JinawiAppState extends State<JinawiApp> {
                 return HomeScreen(
                   controller: c,
                   onOpenAgentWorkflow: () => context.push('/agent_workflow'),
+                  onOpenStoreChat: () => context.push('/store_chat'),
                   onOpenCompare: () => context.push('/quote_compare'),
                   onOpenMenuRecipes: () => context.push('/menu_recipes'),
                   onOpenRecipeDetail: (r) =>
@@ -170,6 +178,10 @@ class _JinawiAppState extends State<JinawiApp> {
               },
             ),
           ],
+        ),
+        GoRoute(
+          path: '/store_chat',
+          builder: (context, state) => const StoreChatScreen(),
         ),
         GoRoute(
           path: '/history_detail/:orderId',

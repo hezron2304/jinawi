@@ -812,6 +812,7 @@ class AppI18n {
     'Gagal memuat harga publik. Periksa koneksi internet.':
         'Failed to load public prices. Check your internet connection.',
     'Manual': 'Manual',
+    'Chat': 'Chat',
     'Tercepat': 'Fastest',
     'Buat Menu': 'Create Menu',
     'Buat Menu Baru': 'Create New Menu',

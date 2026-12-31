@@ -11,6 +11,7 @@ import '../localization.dart';
 class HomeScreen extends StatefulWidget {
   final JinawiController controller;
   final VoidCallback onOpenAgentWorkflow;
+  final VoidCallback onOpenStoreChat;
   final VoidCallback onOpenCompare;
   final VoidCallback onOpenMenuRecipes;
   final ValueChanged<Recipe> onOpenRecipeDetail;
@@ -21,6 +22,7 @@ class HomeScreen extends StatefulWidget {
     super.key,
     required this.controller,
     required this.onOpenAgentWorkflow,
+    required this.onOpenStoreChat,
     required this.onOpenCompare,
     required this.onOpenMenuRecipes,
     required this.onOpenRecipeDetail,
@@ -257,9 +259,9 @@ class _HomeScreenState extends State<HomeScreen> {
                 const SizedBox(width: 4),
                 Expanded(
                   child: _QuickActionTile(
-                    icon: Icons.trending_up_rounded,
-                    label: 'Margin',
-                    onTap: widget.onOpenAgentWorkflow,
+                    icon: Icons.forum_rounded,
+                    label: 'Chat',
+                    onTap: widget.onOpenStoreChat,
                   ),
                 ),
                 const SizedBox(width: 4),

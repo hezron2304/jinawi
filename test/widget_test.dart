@@ -87,7 +87,8 @@ void main() {
 
     expect(find.text('Jinawi'), findsOneWidget);
     expect(find.text('Beranda'), findsOneWidget);
-    expect(find.text('Pengadaan'), findsOneWidget);
+    expect(find.text('Margin'), findsOneWidget);
+    expect(find.text('Chat'), findsOneWidget);
 
     await tester.tap(find.byKey(const Key('nav_analytics')));
     await tester.pumpAndSettle();
@@ -237,7 +238,6 @@ void main() {
 
     for (final tabKey in [
       'nav_analytics',
-      'nav_procurement',
       'nav_history',
       'nav_settings',
       'nav_home',
