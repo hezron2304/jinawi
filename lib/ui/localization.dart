@@ -696,6 +696,15 @@ class AppI18n {
     'Setujui G1 Dulu': 'Approve G1 First',
     'Menunggu Balasan Toko...': 'Waiting for Store Reply...',
     'Kunci Harga & ke Margin': 'Lock Prices & Go to Margin',
+    'Setujui Toko & ke Margin': 'Approve Store & Go to Margin',
+    'Perbandingan harga, ongkir & jam antar dari percakapan agen':
+        'Comparison of price, shipping & delivery time from agent chats',
+    'Menunggu': 'Waiting',
+    'Direkomendasikan': 'Recommended',
+    'Cadangan': 'Backup',
+    'Menunggu balasan harga & jam antar dari toko...':
+        'Waiting for price & delivery time reply from store...',
+    'Total Estimasi Belanja': 'Estimated Total Spend',
     'Grosir Raya': 'Grosir Raya',
     'Toko Sembako Ratih': 'Toko Sembako Ratih',
     'Toko Sembako Ratih + Grosir Raya': 'Toko Sembako Ratih + Grosir Raya',

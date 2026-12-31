@@ -297,7 +297,7 @@ class DeterministicEngine {
         lowerMenu.contains('rendang') ||
         breakdown.items.any((e) => e.key.toLowerCase().contains('ayam'));
 
-    if (hasChickenAndChili) {
+    if (hasChickenAndChili && baseCost <= 10500) {
       final isNasiKotak = lowerMenu.contains('ayam');
       final opt1Saving = isNasiKotak ? 530 : (baseCost * 0.065).round();
       final opt2Saving = isNasiKotak ? 380 : (baseCost * 0.048).round();

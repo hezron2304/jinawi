@@ -36,6 +36,7 @@ class _AgentWorkflowScreenState extends State<AgentWorkflowScreen> {
   int _step = 0;
   bool _ingredientsExpanded = false;
   bool _marginBreakdownExpanded = false;
+  bool _storeChoiceConfirmed = false;
   bool _marginReviewed = false;
   final Set<int> _checkedItemIndexes = {};
 
@@ -86,10 +87,13 @@ class _AgentWorkflowScreenState extends State<AgentWorkflowScreen> {
     if (!c.hasUserRunAgent || run == null) return false;
     if (index == 1) return c.needsConfirmedByUser;
     if (index == 2) {
-      return c.needsConfirmedByUser && _isStoreStepReadyForMargin(c, run);
+      return c.needsConfirmedByUser &&
+          _isStoreStepReadyForMargin(c, run) &&
+          (_storeChoiceConfirmed || run.approvalStatus == ApprovalStatus.confirmed);
     }
     return c.needsConfirmedByUser &&
         _isStoreStepReadyForMargin(c, run) &&
+        (_storeChoiceConfirmed || run.approvalStatus == ApprovalStatus.confirmed) &&
         (_marginReviewed || run.approvalStatus == ApprovalStatus.confirmed);
   }
 
@@ -225,7 +229,12 @@ class _AgentWorkflowScreenState extends State<AgentWorkflowScreen> {
           FilledButton(
             onPressed: () {
               Navigator.of(dialogCtx).pop();
-              if (mounted) setState(() => _step = 2);
+              if (mounted) {
+                setState(() {
+                  _storeChoiceConfirmed = true;
+                  _step = 2;
+                });
+              }
             },
             child: const Text('Lanjut ke Margin'),
           ),
@@ -287,6 +296,7 @@ class _AgentWorkflowScreenState extends State<AgentWorkflowScreen> {
                     setState(() {
                       _step = 0;
                       _ingredientsExpanded = false;
+                      _storeChoiceConfirmed = false;
                       _marginReviewed = false;
                       _checkedItemIndexes.clear();
                     });
@@ -445,15 +455,21 @@ class _AgentWorkflowScreenState extends State<AgentWorkflowScreen> {
           nextLabel = 'Menunggu Balasan Toko...';
           onNext = null;
         } else {
-          nextLabel = 'Kunci Harga & ke Margin';
+          nextLabel = 'Setujui Toko & ke Margin';
           onNext = () {
             c.stopTelegramPolling();
-            setState(() => _step = 2);
+            setState(() {
+              _storeChoiceConfirmed = true;
+              _step = 2;
+            });
           };
         }
       } else {
-        nextLabel = 'Lanjut ke Margin';
-        onNext = () => setState(() => _step = 2);
+        nextLabel = 'Setujui Toko & ke Margin';
+        onNext = () => setState(() {
+              _storeChoiceConfirmed = true;
+              _step = 2;
+            });
       }
     } else if (_step == 2) {
       nextLabel = 'Lanjut ke Pesan Final';
@@ -468,6 +484,7 @@ class _AgentWorkflowScreenState extends State<AgentWorkflowScreen> {
         setState(() {
           _step = 0;
           _ingredientsExpanded = false;
+          _storeChoiceConfirmed = false;
           _marginReviewed = false;
           _checkedItemIndexes.clear();
         });
@@ -1123,140 +1140,244 @@ class _AgentWorkflowScreenState extends State<AgentWorkflowScreen> {
     final cs = Theme.of(context).colorScheme;
     final tt = Theme.of(context).textTheme;
 
-    final itemsByStore = <String, List<BasketItem>>{};
-    for (final it in run.items) {
-      itemsByStore.putIfAbsent(it.storeId, () => []).add(it);
-    }
+    final selectedIds = run.selectedStoreIds.isNotEmpty
+        ? run.selectedStoreIds
+        : run.chatTranscript.map((m) => m.storeId).toSet();
 
-    final storeDisplayNames = <String, String>{};
-    for (final m in run.chatTranscript) {
-      storeDisplayNames[m.storeId] = m.storeName;
-    }
-    for (final entry in itemsByStore.entries) {
-      if (run.selectedStoreIds.isEmpty ||
-          run.selectedStoreIds.contains(entry.key)) {
-        storeDisplayNames[entry.key] = entry.value.first.storeName;
+    // Group quotes per selected store so we show REAL comparison (price, shipping, delivery time)
+    final quotesByStore = <String, List<StoreQuote>>{};
+    for (final q in run.quotes) {
+      if (selectedIds.contains(q.store.id)) {
+        quotesByStore.putIfAbsent(q.store.id, () => []).add(q);
       }
     }
 
-    final storeIds = storeDisplayNames.keys.toList();
+    // Group recommended basket items per store
+    final basketByStore = <String, List<BasketItem>>{};
+    for (final it in run.items) {
+      if (selectedIds.contains(it.storeId)) {
+        basketByStore.putIfAbsent(it.storeId, () => []).add(it);
+      }
+    }
 
-    return _SectionCard(
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Row(
+    final storeNames = <String, String>{};
+    for (final s in c.subscribedStores) {
+      if (selectedIds.contains(s.id)) storeNames[s.id] = s.name;
+    }
+    for (final m in run.chatTranscript) {
+      if (selectedIds.contains(m.storeId)) storeNames[m.storeId] = m.storeName;
+    }
+
+    final storeIds = storeNames.keys.toList();
+    final recommendedStoreCount = basketByStore.keys.length;
+
+    return Column(
+      children: [
+        // 1. Comparison per Store (Harga, Ongkir, Jam Antar) — NO Chat buttons here!
+        _SectionCard(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(
-                      'Toko yang Dihubungi (${storeIds.length})',
-                      style:
-                          tt.titleSmall?.copyWith(fontWeight: FontWeight.w800),
+              Text(
+                'Ringkasan Penawaran Toko (${storeIds.length})',
+                style: tt.titleSmall?.copyWith(fontWeight: FontWeight.w800),
+              ),
+              Text(
+                'Perbandingan harga, ongkir & jam antar dari percakapan agen',
+                style: tt.labelSmall?.copyWith(color: cs.onSurfaceVariant),
+              ),
+              const SizedBox(height: 10),
+              ...storeIds.map((sid) {
+                final name = storeNames[sid] ?? sid;
+                final sQuotes = quotesByStore[sid] ?? const <StoreQuote>[];
+                final sBasket = basketByStore[sid] ?? const <BasketItem>[];
+                final hasLiveReply = run.chatTranscript
+                    .any((m) => m.storeId == sid && !m.fromAgent);
+                final isTelegramStore = run.activeChannelCode == 'telegram';
+                final waitingReply = isTelegramStore && !hasLiveReply;
+
+                final sampleQuote = sQuotes.firstOrNull;
+                final isLate = sampleQuote?.isLate ?? false;
+                final deliveryStr = sampleQuote != null
+                    ? formatHour(sampleQuote.deliveryHour)
+                    : '-';
+                final shippingStr = sampleQuote != null
+                    ? (sampleQuote.shippingFee == 0
+                        ? 'Gratis ongkir'
+                        : 'Ongkir ${formatRupiah(sampleQuote.shippingFee)}')
+                    : '';
+
+                final isPicked = sBasket.isNotEmpty;
+                final pickedSubtotal = sBasket.fold<int>(
+                  0,
+                  (sum, e) => sum + e.lineTotalWithShipping,
+                );
+
+                return Container(
+                  margin: const EdgeInsets.only(bottom: 8),
+                  padding: const EdgeInsets.all(11),
+                  decoration: BoxDecoration(
+                    color: isPicked
+                        ? cs.primaryContainer.withValues(alpha: 0.35)
+                        : cs.surfaceContainerHighest.withValues(alpha: 0.32),
+                    borderRadius: BorderRadius.circular(14),
+                    border: Border.all(
+                      color: isPicked
+                          ? cs.primary.withValues(alpha: 0.55)
+                          : cs.outline.withValues(alpha: 0.55),
                     ),
-                    Text(
-                      'Obrolan lengkap tersimpan di halaman Riwayat Chat',
-                      style: tt.labelSmall?.copyWith(color: cs.onSurfaceVariant),
+                  ),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Row(
+                        children: [
+                          Expanded(
+                            child: Text(
+                              name,
+                              style: tt.bodyMedium
+                                  ?.copyWith(fontWeight: FontWeight.w800),
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                            ),
+                          ),
+                          _PillBadge(
+                            text: waitingReply
+                                ? 'Menunggu'
+                                : (isLate
+                                    ? 'Tiba $deliveryStr (Lewat)'
+                                    : (isPicked ? 'Direkomendasikan' : 'Cadangan')),
+                            bg: waitingReply
+                                ? cs.surfaceContainerHighest
+                                : (isLate
+                                    ? cs.errorContainer
+                                    : (isPicked
+                                        ? cs.primaryContainer
+                                        : cs.secondaryContainer)),
+                            fg: waitingReply
+                                ? cs.onSurfaceVariant
+                                : (isLate ? cs.error : cs.primary),
+                          ),
+                        ],
+                      ),
+                      const SizedBox(height: 4),
+                      if (waitingReply)
+                        Text(
+                          'Menunggu balasan harga & jam antar dari toko...',
+                          style: tt.labelSmall
+                              ?.copyWith(color: cs.onSurfaceVariant),
+                        )
+                      else ...[
+                        Text(
+                          'Antar $deliveryStr • $shippingStr',
+                          style: tt.labelSmall?.copyWith(
+                            color: isLate ? cs.error : cs.onSurfaceVariant,
+                            fontWeight: FontWeight.w600,
+                          ),
+                        ),
+                        if (isPicked) ...[
+                          const SizedBox(height: 3),
+                          Text(
+                            'Dipilih untuk ${sBasket.length} bahan • ${formatRupiah(pickedSubtotal)}',
+                            style: tt.labelSmall?.copyWith(
+                              color: cs.primary,
+                              fontWeight: FontWeight.w800,
+                            ),
+                          ),
+                        ],
+                      ],
+                    ],
+                  ),
+                );
+              }),
+            ],
+          ),
+        ),
+        const SizedBox(height: 10),
+
+        // 2. Concrete Agent Recommendation Summary (1 Store vs Split Stores)
+        if (run.items.isNotEmpty &&
+            (run.activeChannelCode != 'telegram' || c.liveReplyCount > 0))
+          _SectionCard(
+            borderColor: JinawiColors.emeraldPrimary.withValues(alpha: 0.55),
+            borderWidth: 1.5,
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Row(
+                  children: [
+                    Icon(Icons.auto_awesome_rounded,
+                        size: 18, color: cs.primary),
+                    const SizedBox(width: 7),
+                    Expanded(
+                      child: Text(
+                        recommendedStoreCount > 1
+                            ? 'Rekomendasi Agen: Pecah ke $recommendedStoreCount Toko'
+                            : 'Rekomendasi Agen: Beli di ${run.items.first.storeName}',
+                        style: tt.titleSmall?.copyWith(
+                          fontWeight: FontWeight.w800,
+                          color: cs.primary,
+                        ),
+                      ),
                     ),
                   ],
                 ),
-              ),
-              FilledButton.tonalIcon(
-                onPressed: () => _openStoreChatScreen(context),
-                icon: const Icon(Icons.forum_rounded, size: 16),
-                label: Text('Chat (${run.chatTranscript.length})'),
-                style: FilledButton.styleFrom(
-                  padding: const EdgeInsets.symmetric(horizontal: 10),
-                  visualDensity: VisualDensity.compact,
+                const SizedBox(height: 4),
+                Text(
+                  'Dipilih paling efisien berdasarkan harga bahan, ongkir & ketepatan jam antar (< ${formatHour(run.deadlineHour)}):',
+                  style: tt.labelSmall?.copyWith(color: cs.onSurfaceVariant),
                 ),
-              ),
-            ],
-          ),
-          const SizedBox(height: 10),
-          ...storeIds.map((sid) {
-            final name = storeDisplayNames[sid] ?? sid;
-            final storeItems = itemsByStore[sid] ?? const <BasketItem>[];
-            final subtotal = storeItems.fold<int>(
-              0,
-              (sum, e) => sum + e.lineTotalWithShipping,
-            );
-            final msgCount =
-                run.chatTranscript.where((m) => m.storeId == sid).length;
-            final isTelegramStore = sid == 'telegram_live';
-
-            return Container(
-              margin: const EdgeInsets.only(bottom: 8),
-              padding: const EdgeInsets.all(11),
-              decoration: BoxDecoration(
-                color: cs.surfaceContainerHighest.withValues(alpha: 0.35),
-                borderRadius: BorderRadius.circular(14),
-                border: Border.all(
-                  color: isTelegramStore
-                      ? cs.primary.withValues(alpha: 0.35)
-                      : cs.outline.withValues(alpha: 0.55),
-                ),
-              ),
-              child: Row(
-                children: [
-                  CircleAvatar(
-                    radius: 17,
-                    backgroundColor: cs.primaryContainer,
-                    child: Icon(
-                      isTelegramStore
-                          ? Icons.send_rounded
-                          : Icons.storefront_rounded,
-                      size: 16,
-                      color: cs.primary,
-                    ),
-                  ),
-                  const SizedBox(width: 10),
-                  Expanded(
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
+                const SizedBox(height: 8),
+                ...run.items.map((it) {
+                  final qty = DeterministicEngine.formatQtyPlain(
+                    it.quantityKg,
+                    it.unitLabel,
+                  );
+                  return Padding(
+                    padding: const EdgeInsets.only(bottom: 4),
+                    child: Row(
                       children: [
-                        Text(
-                          name,
-                          style: tt.bodyMedium
-                              ?.copyWith(fontWeight: FontWeight.w700),
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
+                        Expanded(
+                          child: Text(
+                            '${it.ingredientName} ($qty) → ${it.storeName}',
+                            style: tt.labelMedium
+                                ?.copyWith(fontWeight: FontWeight.w700),
+                            overflow: TextOverflow.ellipsis,
+                          ),
                         ),
                         Text(
-                          storeItems.isNotEmpty
-                              ? '${storeItems.length} bahan • ${formatRupiah(subtotal)}'
-                              : 'Menunggu penawaran harga...',
-                          style: tt.labelSmall?.copyWith(
-                            color: cs.onSurfaceVariant,
+                          formatRupiah(it.lineTotalWithShipping),
+                          style: tt.labelMedium?.copyWith(
+                            fontWeight: FontWeight.w800,
+                            color: cs.primary,
                           ),
                         ),
                       ],
                     ),
-                  ),
-                  OutlinedButton(
-                    onPressed: () => _openStoreChatScreen(context, sid),
-                    style: OutlinedButton.styleFrom(
-                      padding: const EdgeInsets.symmetric(
-                        horizontal: 10,
-                        vertical: 4,
-                      ),
-                      visualDensity: VisualDensity.compact,
+                  );
+                }),
+                const Divider(height: 14),
+                Row(
+                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                  children: [
+                    Text(
+                      'Total Estimasi Belanja',
+                      style: tt.labelMedium
+                          ?.copyWith(fontWeight: FontWeight.w700),
                     ),
-                    child: Text(
-                      msgCount > 0 ? 'Chat ($msgCount)' : 'Chat',
-                      style: tt.labelSmall?.copyWith(
-                        fontWeight: FontWeight.w700,
+                    Text(
+                      formatRupiah(run.totalSpend),
+                      style: tt.titleSmall?.copyWith(
+                        fontWeight: FontWeight.w800,
                         color: cs.primary,
                       ),
                     ),
-                  ),
-                ],
-              ),
-            );
-          }),
-        ],
-      ),
+                  ],
+                ),
+              ],
+            ),
+          ),
+      ],
     );
   }
 

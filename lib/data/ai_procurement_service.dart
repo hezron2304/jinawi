@@ -414,18 +414,21 @@ class AiProcurementService {
         'Penjual baru membalas: "$sellerReply".\n'
         '$fixedContext'
         'Tawar khusus bahan berikut saja: ${targetOffers.join(', ')}.\n'
-        'Ini tawar putaran ke-$round. Tulis 1-2 kalimat chat yang sangat alami, sopan, nyambung dengan ucapan penjual, seperti pembeli warung Indonesia sungguhan. '
-        'JANGAN mengulang kalimat yang sama dengan chat sebelumnya. JANGAN pakai emoji. JANGAN bilang "kalau sudah harga pas/fix kabari ya".';
+        'Ini tawar putaran ke-$round. Tulis 1-2 kalimat chat yang sangat alami, sopan, nyambung dengan ucapan penjual. '
+        'ATURAN WAJIB: '
+        '1) JANGAN pernah berjanji "langsung deal/langsung pesan/langsung proses sekarang" — selalu katakan nanti dikonfirmasi dulu ke pemilik warung. '
+        '2) JANGAN pernah membatalkan atau menolak toko sendiri tanpa persetujuan pemilik. '
+        '3) JANGAN mengulang kalimat sebelumnya, JANGAN pakai emoji, dan JANGAN bilang "kalau sudah harga pas/fix kabari ya".';
     return _callGemini(
       systemInstruction:
-          'Kamu adalah asisten pembeli warung makan Indonesia yang cerdas, ramah, dan nyambung saat bernegosiasi dengan pemasok. Tulis 1-2 kalimat singkat tanpa emoji, tanpa bullet, tanpa bahasa robot.',
+          'Kamu adalah asisten pembeli warung makan Indonesia yang sopan dan hati-hati. Kamu HANYA boleh menanyakan & menawar harga, DILARANG membuat kesepakatan final atau membatalkan/menolak toko sendiri tanpa keputusan pemilik. Tulis 1-2 kalimat singkat tanpa emoji.',
       userPrompt: prompt,
       expectJson: false,
     );
   }
 
   /// Replies smartly to conversational seller messages that don't contain prices yet
-  /// (e.g. "kirim ke mana kak?", "bentar cek stok dulu", "mau ambil berapa kg?").
+  /// (e.g. "kirim ke mana kak?", "bentar cek stok dulu", "gak bisa kak").
   Future<AiResult<String>> composeContextualStoreReply({
     required String sellerReply,
     required String businessName,
@@ -439,11 +442,14 @@ class AiProcurementService {
         'Kebutuhan: $orderSummary, kirim besok sebelum $deadlineLabel.\n'
         'Riwayat chat:\n$recentHistory\n\n'
         'Pesan terbaru penjual: "$sellerReply"\n'
-        'Balas pesan penjual secara singkat (1-2 kalimat), ramah, nyambung, dan akurat sesuai data di atas. '
-        'Ingat: BELUM memesan final (baru tanya harga & stok). JANGAN pakai emoji. Jika penjual hanya bilang sebentar/tunggu, jawab singkat ramah "Siap kak, ditunggu ya."';
+        'Balas pesan penjual secara singkat (1-2 kalimat), ramah, dan akurat sesuai data di atas. '
+        'ATURAN WAJIB: '
+        '1) JANGAN pernah menolak atau bilang "belum bisa lanjut / batal" sendiri — keputusan ada di pemilik warung! '
+        '2) Jika penjual bilang tidak bisa (jam antar atau harga), cukup jawab sopan bahwa info tersebut dicatat dulu dan akan disampaikan ke pemilik warung untuk keputusannya. '
+        '3) JANGAN pernah berjanji langsung pesan/proses. JANGAN pakai emoji.';
     return _callGemini(
       systemInstruction:
-          'Kamu adalah asisten pembeli warung makan Indonesia yang cerdas dan sopan saat chat dengan pemasok. Jawab 1-2 kalimat alami tanpa emoji, jangan membuat janji pesan final sebelum disetujui pemilik.',
+          'Kamu adalah asisten pembeli warung makan Indonesia yang sopan. Kamu DILARANG membatalkan, menolak toko, atau membuat pesanan final sendiri — selalu sampaikan bahwa semua info dicatat untuk keputusan pemilik warung. Jawab 1-2 kalimat alami tanpa emoji.',
       userPrompt: prompt,
       expectJson: false,
     );
