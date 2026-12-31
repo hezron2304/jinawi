@@ -686,8 +686,17 @@ class AppI18n {
     'Toko langganan pemilik': 'Owner’s subscribed store',
     'Minimal 1 toko langganan harus terdaftar.':
         'At least 1 subscribed store must be registered.',
-    'Toko langganan dikembalikan ke 5 toko contoh bawaan.':
-        'Subscribed stores restored to the 5 default sample stores.',
+    'Toko langganan dikembalikan ke 2 toko simulasi bawaan.':
+        'Subscribed stores restored to the 2 default simulation stores.',
+    'Reset ke 2 Toko Simulasi': 'Reset to 2 Simulation Stores',
+    'Daftar toko langganan akan dikembalikan ke 2 toko simulasi (Grosir Raya & Toko Sembako Ratih). Perubahan nama, kontak, dan catatan toko akan hilang.':
+        'Subscribed stores will be restored to the 2 simulation stores (Grosir Raya & Toko Sembako Ratih). Custom store names, contacts, and notes will be lost.',
+    'Hapus Riwayat Chat': 'Clear Chat History',
+    'Riwayat chat toko dikosongkan.': 'Store chat history cleared.',
+    'Grosir Raya': 'Grosir Raya',
+    'Toko Sembako Ratih': 'Toko Sembako Ratih',
+    'Toko Sembako Ratih + Grosir Raya': 'Toko Sembako Ratih + Grosir Raya',
+    'Grosir Raya + Toko Sembako Ratih': 'Grosir Raya + Toko Sembako Ratih',
     'Pesanan Khusus': 'Custom Order',
     'Pilih minimal 1 bahan yang mau dibeli.':
         'Select at least 1 ingredient to buy.',

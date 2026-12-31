@@ -110,8 +110,17 @@ class _StoreChatScreenState extends State<StoreChatScreen> {
                     : 'Telegram Live • Agen aktif memantau')
                 : 'Log percakapan agen dengan toko',
             onBack: () => Navigator.of(context).pop(),
-            trailing: isTelegramLive
-                ? IconButton(
+            trailing: Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                if (allMessages.isNotEmpty)
+                  IconButton(
+                    onPressed: c.clearChatHistory,
+                    icon: Icon(Icons.delete_outline_rounded, color: cs.error),
+                    tooltip: tr('Hapus Riwayat Chat'),
+                  ),
+                if (isTelegramLive)
+                  IconButton(
                     onPressed: c.isCheckingTelegram
                         ? null
                         : () => c.pollTelegramRepliesNow(silent: false),
@@ -126,8 +135,9 @@ class _StoreChatScreenState extends State<StoreChatScreen> {
                           )
                         : Icon(Icons.sync_rounded, color: cs.primary),
                     tooltip: tr('Cek Balasan Telegram'),
-                  )
-                : null,
+                  ),
+              ],
+            ),
           ),
 
           // Store Switcher Tabs (if chatting with multiple stores)

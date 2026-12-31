@@ -396,25 +396,54 @@ class AiProcurementService {
   }
 
   /// Composes a natural, polite, human-like Indonesian buyer negotiation reply
-  /// with ZERO emojis and no robotic "kalau fix kabari" phrasing.
+  /// with full recent chat context, ZERO emojis, and no robotic phrasing.
   Future<AiResult<String>> composeNaturalNegotiationReply({
     required String sellerReply,
     required List<String> targetOffers,
     required List<String> acceptedFixedItems,
     required int round,
+    String recentHistory = '',
   }) async {
     final fixedContext = acceptedFixedItems.isNotEmpty
         ? 'Bahan yang sudah disetujui harganya: ${acceptedFixedItems.join(', ')}. '
         : '';
+    final historyBlock =
+        recentHistory.trim().isNotEmpty ? 'Riwayat chat terakhir:\n$recentHistory\n\n' : '';
     final prompt =
+        '$historyBlock'
         'Penjual baru membalas: "$sellerReply".\n'
         '$fixedContext'
         'Tawar khusus bahan berikut saja: ${targetOffers.join(', ')}.\n'
-        'Ini tawar putaran ke-$round. Tulis 1-2 kalimat chat WA/Telegram yang sopan, singkat, alami seperti pembeli warung Indonesia biasa. '
-        'JANGAN pakai emoji sama sekali. JANGAN bilang "kalau sudah harga pas/fix kabari ya". Langsung tawar dengan ramah.';
+        'Ini tawar putaran ke-$round. Tulis 1-2 kalimat chat yang sangat alami, sopan, nyambung dengan ucapan penjual, seperti pembeli warung Indonesia sungguhan. '
+        'JANGAN mengulang kalimat yang sama dengan chat sebelumnya. JANGAN pakai emoji. JANGAN bilang "kalau sudah harga pas/fix kabari ya".';
     return _callGemini(
       systemInstruction:
-          'Kamu adalah asisten pembeli warung makan Indonesia yang ramah dan alami saat menawar harga ke pemasok. Tulis 1-2 kalimat singkat tanpa emoji, tanpa bullet, tanpa bahasa kaku/robot.',
+          'Kamu adalah asisten pembeli warung makan Indonesia yang cerdas, ramah, dan nyambung saat bernegosiasi dengan pemasok. Tulis 1-2 kalimat singkat tanpa emoji, tanpa bullet, tanpa bahasa robot.',
+      userPrompt: prompt,
+      expectJson: false,
+    );
+  }
+
+  /// Replies smartly to conversational seller messages that don't contain prices yet
+  /// (e.g. "kirim ke mana kak?", "bentar cek stok dulu", "mau ambil berapa kg?").
+  Future<AiResult<String>> composeContextualStoreReply({
+    required String sellerReply,
+    required String businessName,
+    required String locationLabel,
+    required String orderSummary,
+    required String deadlineLabel,
+    required String recentHistory,
+  }) async {
+    final prompt =
+        'Profil pembeli: $businessName ($locationLabel).\n'
+        'Kebutuhan: $orderSummary, kirim besok sebelum $deadlineLabel.\n'
+        'Riwayat chat:\n$recentHistory\n\n'
+        'Pesan terbaru penjual: "$sellerReply"\n'
+        'Balas pesan penjual secara singkat (1-2 kalimat), ramah, nyambung, dan akurat sesuai data di atas. '
+        'Ingat: BELUM memesan final (baru tanya harga & stok). JANGAN pakai emoji. Jika penjual hanya bilang sebentar/tunggu, jawab singkat ramah "Siap kak, ditunggu ya."';
+    return _callGemini(
+      systemInstruction:
+          'Kamu adalah asisten pembeli warung makan Indonesia yang cerdas dan sopan saat chat dengan pemasok. Jawab 1-2 kalimat alami tanpa emoji, jangan membuat janji pesan final sebelum disetujui pemilik.',
       userPrompt: prompt,
       expectJson: false,
     );

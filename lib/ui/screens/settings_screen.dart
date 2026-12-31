@@ -537,7 +537,7 @@ class SettingsScreen extends StatelessWidget {
         builder: (confirmCtx) => AlertDialog(
           title: const Text('Reset Toko Langganan?'),
           content: const Text(
-            'Daftar toko langganan akan dikembalikan ke 5 toko contoh bawaan. '
+            'Daftar toko langganan akan dikembalikan ke 2 toko simulasi (Grosir Raya & Toko Sembako Ratih). '
             'Perubahan nama, kontak, dan catatan toko akan hilang.',
           ),
           actions: [
@@ -699,7 +699,7 @@ class SettingsScreen extends StatelessWidget {
                           setDialogState(() {});
                         },
                         icon: const Icon(Icons.restart_alt_rounded, size: 18),
-                        label: const Text('Reset ke 5 Toko Contoh'),
+                        label: const Text('Reset ke 2 Toko Simulasi'),
                       ),
                     ),
                   ],

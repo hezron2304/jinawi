@@ -46,7 +46,7 @@ class JinawiStorage {
   static const _kWaMode = 'whatsapp_mode';
   static const _kOrdersJson = 'orders_v3_json';
   static const _kRecipesJson = 'recipes_v2_json';
-  static const _kSubscribedStoresJson = 'subscribed_stores_v1_json';
+  static const _kSubscribedStoresJson = 'subscribed_stores_v2_json';
 
   Future<StoredPrefs> loadPrefs() async {
     final prefs = await SharedPreferences.getInstance();

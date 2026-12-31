@@ -167,18 +167,18 @@ void main() {
     await tester.pumpAndSettle();
     await tester.tap(editButton);
     await tester.pumpAndSettle();
-    expect(find.text('Edit Pak Joko'), findsOneWidget);
+    expect(find.text('Edit Grosir Raya'), findsOneWidget);
 
     await tester.enterText(
       find.byKey(const Key('edit_store_name')),
-      'Pak Joko Baru',
+      'Grosir Raya Baru',
     );
     await tester.tap(find.widgetWithText(FilledButton, 'Simpan Perubahan'));
     await tester.pumpAndSettle();
-    expect(find.widgetWithText(ListTile, 'Pak Joko Baru'), findsOneWidget);
+    expect(find.widgetWithText(ListTile, 'Grosir Raya Baru'), findsOneWidget);
 
     final resetButton =
-        find.widgetWithText(OutlinedButton, 'Reset ke 5 Toko Contoh');
+        find.widgetWithText(OutlinedButton, 'Reset ke 2 Toko Simulasi');
     await tester.ensureVisible(resetButton);
     await tester.pumpAndSettle();
     await tester.tap(resetButton);
@@ -187,8 +187,8 @@ void main() {
     await tester.tap(find.text('Reset Sekarang'));
     await tester.pumpAndSettle();
 
-    expect(find.widgetWithText(ListTile, 'Pak Joko'), findsOneWidget);
-    expect(find.widgetWithText(ListTile, 'Pak Joko Baru'), findsNothing);
+    expect(find.widgetWithText(ListTile, 'Grosir Raya'), findsOneWidget);
+    expect(find.widgetWithText(ListTile, 'Grosir Raya Baru'), findsNothing);
   });
 
   testWidgets('Settings reset local data asks for confirmation',

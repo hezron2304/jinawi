@@ -167,17 +167,17 @@ void main() {
       await Future<void>.delayed(const Duration(milliseconds: 10));
 
       expect(
-        controller.activeRun!.quotes.any((q) => q.store.id == 'toko_e'),
+        controller.activeRun!.quotes.any((q) => q.store.id == 'toko_berkah'),
         isTrue,
       );
-      final removed = await controller.removeSubscribedStore('toko_e');
+      final removed = await controller.removeSubscribedStore('toko_berkah');
       expect(removed, isTrue);
       expect(
-        controller.activeRun!.quotes.any((q) => q.store.id == 'toko_e'),
+        controller.activeRun!.quotes.any((q) => q.store.id == 'toko_berkah'),
         isFalse,
       );
       expect(
-        controller.activeRun!.items.any((i) => i.storeId == 'toko_e'),
+        controller.activeRun!.items.any((i) => i.storeId == 'toko_berkah'),
         isFalse,
       );
     });
@@ -404,7 +404,7 @@ void main() {
 
       final duplicate = await c.updateSubscribedStore(
         storeId: 'pak_joko',
-        name: 'Toko Berkah',
+        name: 'Toko Sembako Ratih',
         contact: '6281234560002',
       );
       expect(duplicate, isFalse);
@@ -414,20 +414,20 @@ void main() {
       );
     });
 
-    test('19. Reset restores the five default sample stores', () async {
+    test('19. Reset restores the two default simulation stores', () async {
       final c = JinawiController();
       await Future<void>.delayed(const Duration(milliseconds: 10));
 
       await c.updateSubscribedStore(
         storeId: 'pak_joko',
-        name: 'Pak Joko Baru',
+        name: 'Grosir Raya Baru',
         contact: '6285555555555',
       );
       await c.addSubscribedStore(
         name: 'Toko Tambahan',
         contact: '6287777777777',
       );
-      await c.removeSubscribedStore('toko_e');
+      await c.removeSubscribedStore('toko_berkah');
 
       await c.resetSubscribedStoresToDefault();
       expect(c.subscribedStores.length, MockStoreSimulator.stores.length);
@@ -437,11 +437,11 @@ void main() {
       );
       expect(
         c.subscribedStores.firstWhere((s) => s.id == 'pak_joko').name,
-        'Pak Joko',
+        'Grosir Raya',
       );
       expect(c.policy.isRegisteredShopPhone('6287777777777'), isFalse);
       expect(
-        c.activeRun!.quotes.any((q) => q.store.id == 'toko_e'),
+        c.activeRun!.quotes.any((q) => q.store.id == 'toko_berkah'),
         isTrue,
       );
     });

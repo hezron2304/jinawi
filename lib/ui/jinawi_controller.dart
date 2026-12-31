@@ -1035,7 +1035,7 @@ class JinawiController extends ChangeNotifier {
     stopTelegramPolling();
     await _storage.saveSubscribedStores(subscribedStores);
     _refreshActiveRunAfterStoreChange();
-    snackbarMessage = 'Toko langganan dikembalikan ke 5 toko contoh bawaan.';
+    snackbarMessage = 'Toko langganan dikembalikan ke 2 toko simulasi bawaan.';
     notifyListeners();
   }
 
@@ -2507,6 +2507,31 @@ class JinawiController extends ChangeNotifier {
     }
   }
 
+  void clearChatHistory() {
+    stopTelegramPolling();
+    _liveQuotesByKey.clear();
+    _finalizedLiveKeys.clear();
+    _outOfStockLiveKeys.clear();
+    _liveNegotiationRoundByStore.clear();
+    _liveFinalizedStoreIds.clear();
+    _liveTelegramChatByStoreId.clear();
+    _liveTelegramStoreIdByChat.clear();
+    liveReplyCount = 0;
+    liveNegotiationRound = 0;
+    liveNegotiationFinished = false;
+    pendingNegotiationFinishAlert = false;
+    liveAgentEventBanner = null;
+    liveAgentEventIsAlert = false;
+    if (activeRun != null) {
+      activeRun = activeRun!.copyWith(
+        chatTranscript: const [],
+        clearFallbackNotice: true,
+      );
+    }
+    snackbarMessage = 'Riwayat chat toko dikosongkan.';
+    notifyListeners();
+  }
+
   /// Sends a real follow-up / negotiation message to Telegram from Step 3.
   Future<void> sendCustomTelegramMessage(
     String rawText, {
@@ -2760,17 +2785,72 @@ class JinawiController extends ChangeNotifier {
         return;
       }
 
+      // Smart conversational reply for non-price messages (e.g. "kirim ke mana?", "bentar cek stok")
+      final storeHistory = updatedTranscript
+          .where((m) => m.storeId == liveStoreId)
+          .toList();
+      final recentLines = storeHistory
+          .skip(math.max(0, storeHistory.length - 6))
+          .map((m) => '${m.fromAgent ? 'Pembeli' : 'Penjual'}: ${m.text}')
+          .join('\n');
+      final orderSummary = run.needs
+          .map((n) => '${n.name} ${formatKg(n.quantityKg)}')
+          .join(', ');
+      final locParts = [
+        if (profile.district.trim().isNotEmpty) 'Kec. ${profile.district.trim()}',
+        if (profile.city.trim().isNotEmpty) profile.city.trim(),
+      ].join(', ');
+      final contextualRes = await _aiService.composeContextualStoreReply(
+        sellerReply: msg.text,
+        businessName: profile.businessName,
+        locationLabel: locParts.isEmpty ? 'Indonesia' : locParts,
+        orderSummary: orderSummary,
+        deadlineLabel: formatHour(run.deadlineHour),
+        recentHistory: recentLines,
+      );
+
+      final nextTranscript = List<StoreChatMessage>.from(updatedTranscript);
+      if (contextualRes case AiSuccess<String>(:final data)) {
+        final cleanReply = data
+            .replaceAll(
+              RegExp(r'[\u{1F300}-\u{1FAFF}\u{2600}-\u{27BF}]', unicode: true),
+              '',
+            )
+            .trim();
+        if (cleanReply.isNotEmpty) {
+          final sendRes = await TelegramChannelAdapter.sendMessage(
+            chatId: msg.chatId,
+            text: cleanReply,
+          );
+          if (sendRes is SentTelegram) {
+            nextTranscript.add(
+              StoreChatMessage(
+                id: _nextId('msg'),
+                storeId: liveStoreId,
+                storeName: liveStoreName,
+                fromAgent: true,
+                isBindingOrder: false,
+                text: cleanReply,
+                channelCode: 'telegram',
+                timestampLabel: _nowTimeString(),
+              ),
+            );
+          }
+        }
+      }
+
       activeRun = run.copyWith(
-        chatTranscript: updatedTranscript,
-        channelFallbackNotice: 'Balasan baru dari ${msg.senderName} diterima.',
+        chatTranscript: nextTranscript,
+        channelFallbackNotice: 'Agen membalas chat dari $liveStoreName.',
       );
       _appendTrace(
         'parse_telegram_reply',
         AutonomyLevel.l0,
         TraceStatus.ok,
-        'Balasan teks diterima dari ${msg.senderName}',
+        'Balasan kontekstual ke $liveStoreName',
         msg.text,
       );
+      notifyListeners();
       return;
     }
 
@@ -3017,12 +3097,20 @@ class JinawiController extends ChangeNotifier {
     }
 
     final proposalText = targetProposals.join(', ');
+    final storeChatHistory = latestRun.chatTranscript
+        .where((m) => m.storeId == liveStoreId)
+        .toList();
+    final recentHistoryStr = storeChatHistory
+        .skip(math.max(0, storeChatHistory.length - 6))
+        .map((m) => '${m.fromAgent ? 'Pembeli' : 'Penjual'}: ${m.text}')
+        .join('\n');
     String counterMsg;
     final composed = await _aiService.composeNaturalNegotiationReply(
       sellerReply: msg.text,
       targetOffers: targetProposals,
       acceptedFixedItems: newlyFinalNames,
       round: roundForThisStore,
+      recentHistory: recentHistoryStr,
     );
     switch (composed) {
       case AiSuccess<String>(:final data):
