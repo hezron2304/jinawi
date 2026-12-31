@@ -1,0 +1,6 @@
+{
+  "name": "Jinawi",
+  "description": "Agen AI pengadaan bahan baku dan penjaga margin untuk warung makan dan katering kecil.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

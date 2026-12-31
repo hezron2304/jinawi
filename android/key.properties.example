@@ -1,0 +1,12 @@
+# Salin file ini menjadi android/key.properties lalu isi nilai asli.
+# File android/key.properties dan file keystore TIDAK boleh di-commit.
+#
+# Contoh membuat keystore rilis (jalankan dari folder android/):
+#   keytool -genkey -v -keystore jinawi-release.jks -keyalg RSA -keysize 2048 -validity 10000 -alias jinawi
+#
+# Path storeFile relatif terhadap folder android/app, atau gunakan path absolut.
+
+storePassword=GANTI_STORE_PASSWORD
+keyPassword=GANTI_KEY_PASSWORD
+keyAlias=jinawi
+storeFile=/path/absolut/ke/android/jinawi-release.jks
