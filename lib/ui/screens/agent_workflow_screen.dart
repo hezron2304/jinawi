@@ -36,6 +36,7 @@ class _AgentWorkflowScreenState extends State<AgentWorkflowScreen> {
   int _step = 0;
   bool _ingredientsExpanded = false;
   bool _marginBreakdownExpanded = false;
+  bool _marginReviewed = false;
   final Set<int> _checkedItemIndexes = {};
 
   @override
@@ -71,11 +72,25 @@ class _AgentWorkflowScreenState extends State<AgentWorkflowScreen> {
     super.dispose();
   }
 
+  bool _isStoreStepReadyForMargin(JinawiController c, ProcurementRun run) {
+    if (!run.gate1Approved) return false;
+    if (run.activeChannelCode == 'telegram') {
+      return c.liveNegotiationFinished || c.liveReplyCount > 0;
+    }
+    return true;
+  }
+
   bool _canAccessStep(int index, JinawiController c) {
     if (index == 0) return true;
-    if (!c.hasUserRunAgent || c.activeRun == null) return false;
+    final run = c.activeRun;
+    if (!c.hasUserRunAgent || run == null) return false;
     if (index == 1) return c.needsConfirmedByUser;
-    return c.needsConfirmedByUser && c.activeRun!.gate1Approved;
+    if (index == 2) {
+      return c.needsConfirmedByUser && _isStoreStepReadyForMargin(c, run);
+    }
+    return c.needsConfirmedByUser &&
+        _isStoreStepReadyForMargin(c, run) &&
+        (_marginReviewed || run.approvalStatus == ApprovalStatus.confirmed);
   }
 
   String _buildShareableChecklist(ProcurementRun run, JinawiController c) {
@@ -272,6 +287,7 @@ class _AgentWorkflowScreenState extends State<AgentWorkflowScreen> {
                     setState(() {
                       _step = 0;
                       _ingredientsExpanded = false;
+                      _marginReviewed = false;
                       _checkedItemIndexes.clear();
                     });
                   },
@@ -420,11 +436,31 @@ class _AgentWorkflowScreenState extends State<AgentWorkflowScreen> {
     VoidCallback? onNext;
 
     if (_step == 1) {
-      nextLabel = 'Lanjut ke Margin';
-      onNext = run.gate1Approved ? () => setState(() => _step = 2) : null;
+      if (!run.gate1Approved) {
+        nextLabel = 'Setujui G1 Dulu';
+        onNext = null;
+      } else if (run.activeChannelCode == 'telegram' &&
+          !c.liveNegotiationFinished) {
+        if (c.liveReplyCount == 0) {
+          nextLabel = 'Menunggu Balasan Toko...';
+          onNext = null;
+        } else {
+          nextLabel = 'Kunci Harga & ke Margin';
+          onNext = () {
+            c.stopTelegramPolling();
+            setState(() => _step = 2);
+          };
+        }
+      } else {
+        nextLabel = 'Lanjut ke Margin';
+        onNext = () => setState(() => _step = 2);
+      }
     } else if (_step == 2) {
       nextLabel = 'Lanjut ke Pesan Final';
-      onNext = () => setState(() => _step = 3);
+      onNext = () => setState(() {
+            _marginReviewed = true;
+            _step = 3;
+          });
     } else if (_step == 3 && run.approvalStatus == ApprovalStatus.confirmed) {
       nextLabel = 'Buat Pesanan Baru';
       onNext = () {
@@ -432,6 +468,7 @@ class _AgentWorkflowScreenState extends State<AgentWorkflowScreen> {
         setState(() {
           _step = 0;
           _ingredientsExpanded = false;
+          _marginReviewed = false;
           _checkedItemIndexes.clear();
         });
       };
