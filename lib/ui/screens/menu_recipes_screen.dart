@@ -1,10 +1,12 @@
-import 'package:flutter/material.dart';
+import 'package:flutter/material.dart' hide Text;
 import '../../domain/deterministic_engine.dart';
 import '../../domain/models.dart';
 import '../components/formatters.dart';
 import '../components/image_mappers.dart';
 import '../jinawi_controller.dart';
 import '../theme/jinawi_theme.dart';
+import '../components/localized_text.dart';
+import '../localization.dart';
 
 class MenuRecipesScreen extends StatefulWidget {
   final JinawiController controller;
@@ -114,7 +116,7 @@ class _MenuRecipesScreenState extends State<MenuRecipesScreen> {
                     color: Color(0xFF111827),
                     size: 22,
                   ),
-                  tooltip: 'Kembali',
+                  tooltip: tr('Kembali'),
                 ),
                 const SizedBox(width: 4),
                 const Expanded(
@@ -522,8 +524,8 @@ class _RecipeBottomSheet extends StatelessWidget {
                   style:
                       const TextStyle(fontSize: 14, color: Color(0xFF111827)),
                   decoration: InputDecoration(
-                    labelText: 'Nama Menu',
-                    hintText: 'Contoh: Nasi Goreng, Soto Ayam, Mie Goreng',
+                    labelText: tr('Nama Menu'),
+                    hintText: tr('Contoh: Nasi Goreng, Soto Ayam, Mie Goreng'),
                     border: OutlineInputBorder(
                       borderRadius: BorderRadius.circular(8),
                     ),
@@ -699,7 +701,7 @@ class _RecipeBottomSheet extends StatelessWidget {
                         initialValue: draft.menuName,
                         onChanged: controller.updateDraftMenuName,
                         decoration: InputDecoration(
-                          labelText: 'Nama Menu',
+                          labelText: tr('Nama Menu'),
                           border: OutlineInputBorder(
                             borderRadius: BorderRadius.circular(8),
                           ),
@@ -716,7 +718,7 @@ class _RecipeBottomSheet extends StatelessWidget {
                           fontFeatures: [FontFeature.tabularFigures()],
                         ),
                         decoration: InputDecoration(
-                          labelText: 'Biaya tetap bumbu/kemasan/porsi (Rp)',
+                          labelText: tr('Biaya tetap bumbu/kemasan/porsi (Rp)'),
                           border: OutlineInputBorder(
                             borderRadius: BorderRadius.circular(8),
                           ),
@@ -765,7 +767,7 @@ class _RecipeBottomSheet extends StatelessWidget {
                                         name: v,
                                       ),
                                       decoration: InputDecoration(
-                                        hintText: 'Nama bahan',
+                                        hintText: tr('Nama bahan'),
                                         isDense: true,
                                         fillColor: Colors.white,
                                         filled: true,
@@ -796,7 +798,7 @@ class _RecipeBottomSheet extends StatelessWidget {
                                         gramsText: v,
                                       ),
                                       decoration: InputDecoration(
-                                        labelText: 'gram',
+                                        labelText: tr('gram'),
                                         isDense: true,
                                         fillColor: Colors.white,
                                         filled: true,

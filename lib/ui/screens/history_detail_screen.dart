@@ -1,9 +1,10 @@
-import 'package:flutter/material.dart';
+import 'package:flutter/material.dart' hide Text;
 import 'package:flutter/services.dart';
 import '../../domain/models.dart';
 import '../components/formatters.dart';
 import '../components/jinawi_header.dart';
 import '../theme/jinawi_theme.dart';
+import '../components/localized_text.dart';
 
 class HistoryDetailScreen extends StatelessWidget {
   final OrderRecord order;
@@ -232,20 +233,26 @@ class HistoryDetailScreen extends StatelessWidget {
                           crossAxisAlignment: CrossAxisAlignment.start,
                           children: [
                             Row(
-                              mainAxisAlignment: MainAxisAlignment.spaceBetween,
                               children: [
-                                Row(
-                                  children: [
-                                    Icon(Icons.shopping_basket_rounded,
-                                        color: cs.primary, size: 18),
-                                    const SizedBox(width: 8),
-                                    Text(
-                                      'Bahan yang Dibeli',
-                                      style: tt.titleSmall
-                                          ?.copyWith(fontWeight: FontWeight.w700),
-                                    ),
-                                  ],
+                                Expanded(
+                                  child: Row(
+                                    children: [
+                                      Icon(Icons.shopping_basket_rounded,
+                                          color: cs.primary, size: 18),
+                                      const SizedBox(width: 8),
+                                      Flexible(
+                                        child: Text(
+                                          'Bahan yang Dibeli',
+                                          maxLines: 1,
+                                          overflow: TextOverflow.ellipsis,
+                                          style: tt.titleSmall?.copyWith(
+                                              fontWeight: FontWeight.w700),
+                                        ),
+                                      ),
+                                    ],
+                                  ),
                                 ),
+                                const SizedBox(width: 8),
                                 Container(
                                   padding: const EdgeInsets.symmetric(
                                     horizontal: 9,
@@ -534,7 +541,14 @@ class _MetricCard extends StatelessWidget {
             children: [
               Icon(icon, color: cs.primary, size: 15),
               const SizedBox(width: 5),
-              Text(label, style: tt.labelSmall),
+              Expanded(
+                child: Text(
+                  label,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: tt.labelSmall,
+                ),
+              ),
             ],
           ),
           const SizedBox(height: 6),

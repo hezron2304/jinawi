@@ -1,10 +1,11 @@
-import 'package:flutter/material.dart';
+import 'package:flutter/material.dart' hide Text;
 import '../../data/mock_store_simulator.dart';
 import '../../domain/models.dart';
 import '../components/formatters.dart';
 import '../components/image_mappers.dart';
 import '../components/jinawi_header.dart';
 import '../theme/jinawi_theme.dart';
+import '../components/localized_text.dart';
 
 class IngredientCategoryScreen extends StatefulWidget {
   final IngredientCategory? initialCategory;
@@ -86,15 +87,24 @@ class _IngredientCategoryScreenState extends State<IngredientCategoryScreen> {
                 Padding(
                   padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 4),
                   child: Row(
-                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
                     children: [
-                      Text(
-                        '${items.length} jenis bahan',
-                        style: tt.titleMedium
-                            ?.copyWith(fontWeight: FontWeight.w800),
+                      Expanded(
+                        child: Text(
+                          '${items.length} jenis bahan',
+                          style: tt.titleMedium
+                              ?.copyWith(fontWeight: FontWeight.w800),
+                        ),
                       ),
-                      Text('Ketuk foto untuk daftar toko',
-                          style: tt.labelSmall),
+                      const SizedBox(width: 8),
+                      Flexible(
+                        child: Text(
+                          'Ketuk foto untuk daftar toko',
+                          textAlign: TextAlign.end,
+                          maxLines: 2,
+                          overflow: TextOverflow.ellipsis,
+                          style: tt.labelSmall,
+                        ),
+                      ),
                     ],
                   ),
                 ),
@@ -238,20 +248,29 @@ class _IngredientCategoryScreenState extends State<IngredientCategoryScreen> {
                                       ],
                                     ),
                                     Row(
-                                      mainAxisAlignment:
-                                          MainAxisAlignment.spaceBetween,
                                       children: [
-                                        Row(
-                                          children: [
-                                            Icon(Icons.storefront_rounded,
-                                                size: 13,
-                                                color: cs.onSurfaceVariant),
-                                            const SizedBox(width: 3),
-                                            Text('$storeCount toko',
-                                                style: tt.labelSmall),
-                                          ],
+                                        Expanded(
+                                          child: Row(
+                                            children: [
+                                              Icon(Icons.storefront_rounded,
+                                                  size: 13,
+                                                  color: cs.onSurfaceVariant),
+                                              const SizedBox(width: 3),
+                                              Flexible(
+                                                child: Text(
+                                                  '$storeCount toko',
+                                                  maxLines: 1,
+                                                  overflow:
+                                                      TextOverflow.ellipsis,
+                                                  style: tt.labelSmall,
+                                                ),
+                                              ),
+                                            ],
+                                          ),
                                         ),
+                                        const SizedBox(width: 4),
                                         Row(
+                                          mainAxisSize: MainAxisSize.min,
                                           children: [
                                             Text(
                                               'Lihat',

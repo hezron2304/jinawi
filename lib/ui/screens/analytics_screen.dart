@@ -1,11 +1,12 @@
 import 'dart:math' as math;
-import 'package:flutter/material.dart';
+import 'package:flutter/material.dart' hide Text;
 import '../../domain/models.dart';
 import '../components/formatters.dart';
 import '../components/image_mappers.dart';
 import '../components/jinawi_header.dart';
 import '../jinawi_controller.dart';
 import '../theme/jinawi_theme.dart';
+import '../components/localized_text.dart';
 
 class AnalyticsScreen extends StatefulWidget {
   final JinawiController controller;
@@ -489,37 +490,45 @@ class _AnalyticsScreenState extends State<AnalyticsScreen> {
             child: Column(
               children: [
                 Row(
-                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
                   children: [
-                    Row(
-                      children: [
-                        Container(
-                          width: 32,
-                          height: 32,
-                          decoration: BoxDecoration(
-                            color: cs.primaryContainer,
-                            borderRadius: BorderRadius.circular(10),
+                    Expanded(
+                      child: Row(
+                        children: [
+                          Container(
+                            width: 32,
+                            height: 32,
+                            decoration: BoxDecoration(
+                              color: cs.primaryContainer,
+                              borderRadius: BorderRadius.circular(10),
+                            ),
+                            child: Icon(Icons.bar_chart_rounded,
+                                color: cs.primary, size: 18),
                           ),
-                          child: Icon(Icons.bar_chart_rounded,
-                              color: cs.primary, size: 18),
-                        ),
-                        const SizedBox(width: 10),
-                        Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            Text(
-                              'Tren Keuntungan',
-                              style: tt.titleMedium
-                                  ?.copyWith(fontWeight: FontWeight.w800),
+                          const SizedBox(width: 10),
+                          Flexible(
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                Text(
+                                  'Tren Keuntungan',
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
+                                  style: tt.titleMedium
+                                      ?.copyWith(fontWeight: FontWeight.w800),
+                                ),
+                                Text(
+                                  'Ketuk label waktu di bawah',
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
+                                  style: tt.labelSmall,
+                                ),
+                              ],
                             ),
-                            Text(
-                              'Ketuk label waktu di bawah',
-                              style: tt.labelSmall,
-                            ),
-                          ],
-                        ),
-                      ],
+                          ),
+                        ],
+                      ),
                     ),
+                    const SizedBox(width: 8),
                     InkWell(
                       onTap: () => _showProfitTrendDetailSheet(
                         context,
@@ -633,29 +642,37 @@ class _AnalyticsScreenState extends State<AnalyticsScreen> {
                 Padding(
                   padding: const EdgeInsets.only(left: 30),
                   child: Row(
-                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
                     children: List.generate(snapshot.trendPoints.length, (idx) {
                       final isSel = idx == safeIdx;
-                      return GestureDetector(
-                        onTap: () => setState(() => _selectedIdx = idx),
-                        child: Container(
-                          padding: const EdgeInsets.symmetric(
-                            horizontal: 7,
-                            vertical: 3,
-                          ),
-                          decoration: BoxDecoration(
-                            color: isSel
-                                ? cs.primaryContainer
-                                : Colors.transparent,
-                            borderRadius: BorderRadius.circular(50),
-                          ),
-                          child: Text(
-                            snapshot.trendPoints[idx].key,
-                            style: tt.labelSmall?.copyWith(
-                              fontWeight:
-                                  isSel ? FontWeight.w800 : FontWeight.w500,
-                              fontSize: 10.5,
-                              color: isSel ? cs.primary : cs.onSurfaceVariant,
+                      return Expanded(
+                        child: Center(
+                          child: GestureDetector(
+                            onTap: () => setState(() => _selectedIdx = idx),
+                            child: Container(
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: 5,
+                                vertical: 3,
+                              ),
+                              decoration: BoxDecoration(
+                                color: isSel
+                                    ? cs.primaryContainer
+                                    : Colors.transparent,
+                                borderRadius: BorderRadius.circular(50),
+                              ),
+                              child: Text(
+                                snapshot.trendPoints[idx].key,
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: tt.labelSmall?.copyWith(
+                                  fontWeight: isSel
+                                      ? FontWeight.w800
+                                      : FontWeight.w500,
+                                  fontSize: 10.5,
+                                  color: isSel
+                                      ? cs.primary
+                                      : cs.onSurfaceVariant,
+                                ),
+                              ),
                             ),
                           ),
                         ),
@@ -1257,19 +1274,29 @@ class _LegendRow extends StatelessWidget {
   Widget build(BuildContext context) {
     final tt = Theme.of(context).textTheme;
     return Row(
-      mainAxisAlignment: MainAxisAlignment.spaceBetween,
       children: [
-        Row(
-          children: [
-            Container(
-              width: 8,
-              height: 8,
-              decoration: BoxDecoration(color: color, shape: BoxShape.circle),
-            ),
-            const SizedBox(width: 6),
-            Text(label, style: tt.labelSmall),
-          ],
+        Expanded(
+          child: Row(
+            children: [
+              Container(
+                width: 8,
+                height: 8,
+                decoration:
+                    BoxDecoration(color: color, shape: BoxShape.circle),
+              ),
+              const SizedBox(width: 6),
+              Flexible(
+                child: Text(
+                  label,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: tt.labelSmall,
+                ),
+              ),
+            ],
+          ),
         ),
+        const SizedBox(width: 6),
         Text(
           value,
           style: tt.labelSmall?.copyWith(

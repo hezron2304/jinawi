@@ -1,10 +1,11 @@
-import 'package:flutter/material.dart';
+import 'package:flutter/material.dart' hide Text;
 import '../../data/mock_store_simulator.dart';
 import '../../domain/models.dart';
 import '../components/formatters.dart';
 import '../components/image_mappers.dart';
 import '../components/jinawi_header.dart';
 import '../theme/jinawi_theme.dart';
+import '../components/localized_text.dart';
 
 class NotificationDetailScreen extends StatelessWidget {
   final NotificationItem notif;

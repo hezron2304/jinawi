@@ -1,5 +1,5 @@
 import 'dart:async';
-import 'package:flutter/material.dart';
+import 'package:flutter/material.dart' hide Text;
 import '../../data/public_market_price_service.dart';
 import '../../domain/models.dart';
 import '../components/category_artwork.dart';
@@ -8,6 +8,8 @@ import '../components/image_mappers.dart';
 import '../components/jinawi_header.dart';
 import '../jinawi_controller.dart';
 import '../theme/jinawi_theme.dart';
+import '../components/localized_text.dart';
+import '../localization.dart';
 
 class ProcurementScreen extends StatefulWidget {
   final JinawiController controller;
@@ -128,7 +130,7 @@ class _ProcurementScreenState extends State<ProcurementScreen> {
                       onChanged: c.updateSearchQuery,
                       style: tt.bodyLarge?.copyWith(color: cs.primary),
                       decoration: InputDecoration(
-                        hintText: 'Cari bahan…',
+                        hintText: tr('Cari bahan…'),
                         hintStyle: tt.bodyLarge?.copyWith(
                           color: cs.primary.withValues(alpha: 0.72),
                         ),
@@ -151,7 +153,7 @@ class _ProcurementScreenState extends State<ProcurementScreen> {
                     child: IconButton(
                       onPressed: widget.onOpenCompare,
                       icon: Icon(Icons.tune_rounded, color: cs.primary, size: 20),
-                      tooltip: 'Bandingkan Paket',
+                      tooltip: tr('Bandingkan Paket'),
                     ),
                   ),
                 ],

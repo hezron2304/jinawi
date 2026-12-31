@@ -1,6 +1,8 @@
-import 'package:flutter/material.dart';
+import 'package:flutter/material.dart' hide Text;
 import '../theme/jinawi_theme.dart';
 import 'image_mappers.dart';
+import '../components/localized_text.dart';
+import '../localization.dart';
 
 class JinawiBrandMark extends StatelessWidget {
   final double size;
@@ -68,7 +70,7 @@ class JinawiTopBar extends StatelessWidget {
                     color: cs.primary,
                     size: 23,
                   ),
-                  tooltip: 'Notifikasi',
+                  tooltip: tr('Notifikasi'),
                 ),
               ),
               if (unreadCount > 0)
@@ -125,7 +127,7 @@ class SubScreenTopBar extends StatelessWidget {
               key: const Key('back_button'),
               onPressed: onBack,
               icon: Icon(Icons.arrow_back_rounded, color: cs.onSurface),
-              tooltip: 'Kembali',
+              tooltip: tr('Kembali'),
             ),
           ),
           const SizedBox(width: 12),

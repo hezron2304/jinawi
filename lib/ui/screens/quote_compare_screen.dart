@@ -1,5 +1,5 @@
 import 'dart:math' as math;
-import 'package:flutter/material.dart';
+import 'package:flutter/material.dart' hide Text;
 import 'package:url_launcher/url_launcher.dart';
 import '../../data/mock_store_simulator.dart';
 import '../../data/telegram_channel_adapter.dart';
@@ -8,6 +8,8 @@ import '../components/formatters.dart';
 import '../components/jinawi_header.dart';
 import '../jinawi_controller.dart';
 import '../theme/jinawi_theme.dart';
+import '../components/localized_text.dart';
+import '../localization.dart';
 
 class _StrategyLineItem {
   final String ingredientName;
@@ -374,7 +376,7 @@ class _QuoteCompareScreenState extends State<QuoteCompareScreen> {
                             initialValue: activeRecipe.id,
                             isExpanded: true,
                             decoration: InputDecoration(
-                              labelText: 'Pilih Menu',
+                              labelText: tr('Pilih Menu'),
                               prefixIcon: Icon(Icons.restaurant_menu_rounded,
                                   color: cs.primary),
                               border: OutlineInputBorder(
@@ -402,25 +404,31 @@ class _QuoteCompareScreenState extends State<QuoteCompareScreen> {
                               color: cs.outline.withValues(alpha: 0.45)),
                           const SizedBox(height: 10),
                           Row(
-                            mainAxisAlignment: MainAxisAlignment.spaceBetween,
                             children: [
-                              Column(
-                                crossAxisAlignment: CrossAxisAlignment.start,
-                                children: [
-                                  Text(
-                                    'Jumlah Porsi',
-                                    style: tt.labelMedium
-                                        ?.copyWith(fontWeight: FontWeight.w700),
-                                  ),
-                                  Text(
-                                    '${needs.length} bahan • batas tiba ${formatHour(deadlineHour)}',
-                                    style: tt.labelSmall,
-                                  ),
-                                ],
+                              Expanded(
+                                child: Column(
+                                  crossAxisAlignment: CrossAxisAlignment.start,
+                                  children: [
+                                    Text(
+                                      'Jumlah Porsi',
+                                      style: tt.labelMedium
+                                          ?.copyWith(fontWeight: FontWeight.w700),
+                                    ),
+                                    Text(
+                                      '${needs.length} bahan • batas tiba ${formatHour(deadlineHour)}',
+                                      maxLines: 2,
+                                      overflow: TextOverflow.ellipsis,
+                                      style: tt.labelSmall,
+                                    ),
+                                  ],
+                                ),
                               ),
+                              const SizedBox(width: 8),
                               Row(
+                                mainAxisSize: MainAxisSize.min,
                                 children: [
                                   IconButton(
+                                    visualDensity: VisualDensity.compact,
                                     onPressed: () => setState(() =>
                                         _portions = (_portions - 25).clamp(25, 1000)),
                                     icon: const Icon(Icons.remove_circle_outline_rounded),
@@ -477,13 +485,17 @@ class _QuoteCompareScreenState extends State<QuoteCompareScreen> {
                                       color: Colors.white, size: 19),
                                 ),
                                 const SizedBox(width: 8),
-                                Text(
-                                  splitSavings > 0
-                                      ? 'Pecah Toko Lebih Hemat'
-                                      : 'Cukup Beli di 1 Toko',
-                                  style: tt.titleSmall?.copyWith(
-                                    fontWeight: FontWeight.w700,
-                                    color: Colors.white.withValues(alpha: 0.92),
+                                Expanded(
+                                  child: Text(
+                                    splitSavings > 0
+                                        ? 'Pecah Toko Lebih Hemat'
+                                        : 'Cukup Beli di 1 Toko',
+                                    maxLines: 2,
+                                    overflow: TextOverflow.ellipsis,
+                                    style: tt.titleSmall?.copyWith(
+                                      fontWeight: FontWeight.w700,
+                                      color: Colors.white.withValues(alpha: 0.92),
+                                    ),
                                   ),
                                 ),
                               ],
@@ -513,14 +525,22 @@ class _QuoteCompareScreenState extends State<QuoteCompareScreen> {
                     const SizedBox(height: 14),
 
                     Row(
-                      mainAxisAlignment: MainAxisAlignment.spaceBetween,
                       children: [
-                        Text(
-                          'Pilihan Strategi (${strategies.length})',
-                          style: tt.titleMedium
-                              ?.copyWith(fontWeight: FontWeight.w800),
+                        Expanded(
+                          child: Text(
+                            'Pilihan Strategi (${strategies.length})',
+                            style: tt.titleMedium
+                                ?.copyWith(fontWeight: FontWeight.w800),
+                          ),
                         ),
-                        Text('Sudah termasuk ongkir', style: tt.labelSmall),
+                        const SizedBox(width: 8),
+                        Flexible(
+                          child: Text(
+                            'Sudah termasuk ongkir',
+                            textAlign: TextAlign.end,
+                            style: tt.labelSmall,
+                          ),
+                        ),
                       ],
                     ),
                     const SizedBox(height: 10),
@@ -660,23 +680,26 @@ class _QuoteCompareScreenState extends State<QuoteCompareScreen> {
                               child: Column(
                                 children: [
                                   Row(
-                                    mainAxisAlignment:
-                                        MainAxisAlignment.spaceBetween,
                                     children: [
-                                      Column(
-                                        crossAxisAlignment:
-                                            CrossAxisAlignment.start,
-                                        children: [
-                                          Text('Total belanja',
-                                              style: tt.labelMedium),
-                                          if (s.deltaVsCheapest > 0 &&
-                                              !s.hasShortStock)
-                                            Text(
-                                              '+${formatRupiah(s.deltaVsCheapest)} dari termurah',
-                                              style: tt.labelSmall,
-                                            ),
-                                        ],
+                                      Expanded(
+                                        child: Column(
+                                          crossAxisAlignment:
+                                              CrossAxisAlignment.start,
+                                          children: [
+                                            Text('Total belanja',
+                                                style: tt.labelMedium),
+                                            if (s.deltaVsCheapest > 0 &&
+                                                !s.hasShortStock)
+                                              Text(
+                                                '+${formatRupiah(s.deltaVsCheapest)} dari termurah',
+                                                maxLines: 2,
+                                                overflow: TextOverflow.ellipsis,
+                                                style: tt.labelSmall,
+                                              ),
+                                          ],
+                                        ),
                                       ),
+                                      const SizedBox(width: 8),
                                       Text(
                                         formatRupiah(s.grandTotal),
                                         style: tt.titleLarge?.copyWith(
@@ -688,22 +711,32 @@ class _QuoteCompareScreenState extends State<QuoteCompareScreen> {
                                   ),
                                   const SizedBox(height: 8),
                                   Row(
-                                    mainAxisAlignment:
-                                        MainAxisAlignment.spaceBetween,
                                     children: [
-                                      Text(
-                                        'Barang ${formatRupiah(s.goodsTotal)}',
-                                        style: tt.labelSmall,
+                                      Expanded(
+                                        flex: 4,
+                                        child: Text(
+                                          'Barang ${formatRupiah(s.goodsTotal)}',
+                                          maxLines: 2,
+                                          overflow: TextOverflow.ellipsis,
+                                          style: tt.labelSmall,
+                                        ),
                                       ),
-                                      Text(
-                                        s.shippingTotal == 0
-                                            ? 'Gratis ongkir'
-                                            : 'Ongkir +${formatRupiah(s.shippingTotal)} (${s.storeNames.length}x)',
-                                        style: tt.labelSmall?.copyWith(
-                                          fontWeight: FontWeight.w600,
-                                          color: s.shippingTotal == 0
-                                              ? cs.primary
-                                              : const Color(0xFF2E86AB),
+                                      const SizedBox(width: 8),
+                                      Expanded(
+                                        flex: 5,
+                                        child: Text(
+                                          s.shippingTotal == 0
+                                              ? 'Gratis ongkir'
+                                              : 'Ongkir +${formatRupiah(s.shippingTotal)} (${s.storeNames.length}x)',
+                                          textAlign: TextAlign.end,
+                                          maxLines: 2,
+                                          overflow: TextOverflow.ellipsis,
+                                          style: tt.labelSmall?.copyWith(
+                                            fontWeight: FontWeight.w600,
+                                            color: s.shippingTotal == 0
+                                                ? cs.primary
+                                                : const Color(0xFF2E86AB),
+                                          ),
                                         ),
                                       ),
                                     ],
@@ -724,14 +757,18 @@ class _QuoteCompareScreenState extends State<QuoteCompareScreen> {
                                   vertical: 10,
                                 ),
                                 child: Row(
-                                  mainAxisAlignment:
-                                      MainAxisAlignment.spaceBetween,
                                   children: [
-                                    Text(
-                                      '${s.deliveryRangeLabel} • ${s.storeNames.length} toko',
-                                      style: tt.labelSmall,
+                                    Expanded(
+                                      child: Text(
+                                        '${s.deliveryRangeLabel} • ${s.storeNames.length} toko',
+                                        maxLines: 2,
+                                        overflow: TextOverflow.ellipsis,
+                                        style: tt.labelSmall,
+                                      ),
                                     ),
+                                    const SizedBox(width: 8),
                                     Row(
+                                      mainAxisSize: MainAxisSize.min,
                                       children: [
                                         Text(
                                           isExpanded

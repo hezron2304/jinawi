@@ -1,8 +1,9 @@
-import 'package:flutter/material.dart';
+import 'package:flutter/material.dart' hide Text;
 import '../../domain/models.dart';
 import '../components/formatters.dart';
 import '../components/jinawi_header.dart';
 import '../jinawi_controller.dart';
+import '../components/localized_text.dart';
 
 class HistoryScreen extends StatelessWidget {
   final JinawiController controller;

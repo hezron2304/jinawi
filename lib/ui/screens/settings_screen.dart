@@ -1,8 +1,10 @@
-import 'package:flutter/material.dart';
+import 'package:flutter/material.dart' hide Text;
 import '../../domain/models.dart';
 import '../components/formatters.dart';
 import '../components/jinawi_header.dart';
 import '../jinawi_controller.dart';
+import '../localization.dart';
+import '../components/localized_text.dart';
 
 class SettingsScreen extends StatelessWidget {
   final JinawiController controller;
@@ -208,27 +210,46 @@ class SettingsScreen extends StatelessWidget {
                         Text('Bahasa',
                             style: tt.titleSmall
                                 ?.copyWith(fontWeight: FontWeight.w700)),
-                        Text('Bahasa antarmuka aplikasi', style: tt.bodySmall),
+                        Text('Pilih bahasa aplikasi', style: tt.bodySmall),
                       ],
                     ),
                   ),
-                  Container(
-                    padding: const EdgeInsets.symmetric(
-                      horizontal: 12,
-                      vertical: 8,
-                    ),
-                    decoration: BoxDecoration(
-                      color: cs.surfaceContainerHighest,
-                      borderRadius: BorderRadius.circular(50),
-                    ),
-                    child: Row(
-                      mainAxisSize: MainAxisSize.min,
-                      children: [
-                        Icon(Icons.check_circle_rounded,
-                            size: 15, color: cs.primary),
-                        const SizedBox(width: 5),
-                        Text('Indonesia', style: tt.labelLarge),
-                      ],
+                  PopupMenuButton<String>(
+                    key: const Key('language_selector'),
+                    initialValue: c.language,
+                    onSelected: c.setLanguage,
+                    itemBuilder: (_) => const [
+                      PopupMenuItem(
+                        value: AppI18n.indonesian,
+                        child: Text('Bahasa Indonesia'),
+                      ),
+                      PopupMenuItem(
+                        value: AppI18n.english,
+                        child: Text('English'),
+                      ),
+                    ],
+                    child: Container(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 12,
+                        vertical: 8,
+                      ),
+                      decoration: BoxDecoration(
+                        color: cs.surfaceContainerHighest,
+                        borderRadius: BorderRadius.circular(50),
+                      ),
+                      child: Row(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          Text(
+                            c.language == AppI18n.english
+                                ? 'English'
+                                : 'Indonesia',
+                            style: tt.labelLarge,
+                          ),
+                          Icon(Icons.keyboard_arrow_down_rounded,
+                              size: 18, color: cs.onSurfaceVariant),
+                        ],
+                      ),
                     ),
                   ),
                 ],
@@ -464,8 +485,8 @@ class SettingsScreen extends StatelessWidget {
                 TextField(
                   key: const Key('edit_store_name'),
                   controller: editNameCtrl,
-                  decoration: const InputDecoration(
-                    labelText: 'Nama Toko',
+                  decoration: InputDecoration(
+                    labelText: tr('Nama Toko'),
                   ),
                 ),
                 const SizedBox(height: 8),
@@ -473,16 +494,16 @@ class SettingsScreen extends StatelessWidget {
                   key: const Key('edit_store_contact'),
                   controller: editContactCtrl,
                   keyboardType: TextInputType.text,
-                  decoration: const InputDecoration(
-                    labelText: 'Telegram Chat ID / Nomor Kontak',
+                  decoration: InputDecoration(
+                    labelText: tr('Telegram Chat ID / Nomor Kontak'),
                   ),
                 ),
                 const SizedBox(height: 8),
                 TextField(
                   key: const Key('edit_store_note'),
                   controller: editNoteCtrl,
-                  decoration: const InputDecoration(
-                    labelText: 'Catatan (opsional)',
+                  decoration: InputDecoration(
+                    labelText: tr('Catatan (opsional)'),
                   ),
                 ),
               ],
@@ -585,7 +606,7 @@ class SettingsScreen extends StatelessWidget {
                           mainAxisSize: MainAxisSize.min,
                           children: [
                             IconButton(
-                              tooltip: 'Edit toko',
+                              tooltip: tr('Edit toko'),
                               icon: Icon(
                                 Icons.edit_outlined,
                                 color: cs.primary,
@@ -597,7 +618,7 @@ class SettingsScreen extends StatelessWidget {
                               },
                             ),
                             IconButton(
-                              tooltip: 'Hapus toko',
+                              tooltip: tr('Hapus toko'),
                               icon: Icon(
                                 Icons.delete_outline_rounded,
                                 color: cs.error,
@@ -621,26 +642,26 @@ class SettingsScreen extends StatelessWidget {
                     const SizedBox(height: 8),
                     TextField(
                       controller: nameCtrl,
-                      decoration: const InputDecoration(
-                        labelText: 'Nama Toko',
-                        hintText: 'Contoh: Pak Joko',
+                      decoration: InputDecoration(
+                        labelText: tr('Nama Toko'),
+                        hintText: tr('Contoh: Pak Joko'),
                       ),
                     ),
                     const SizedBox(height: 8),
                     TextField(
                       controller: contactCtrl,
                       keyboardType: TextInputType.text,
-                      decoration: const InputDecoration(
-                        labelText: 'Telegram Chat ID / Nomor Kontak',
-                        hintText: 'Contoh: 6281234560001',
+                      decoration: InputDecoration(
+                        labelText: tr('Telegram Chat ID / Nomor Kontak'),
+                        hintText: tr('Contoh: 6281234560001'),
                       ),
                     ),
                     const SizedBox(height: 8),
                     TextField(
                       controller: noteCtrl,
-                      decoration: const InputDecoration(
-                        labelText: 'Catatan (opsional)',
-                        hintText: 'Contoh: langganan ayam & beras',
+                      decoration: InputDecoration(
+                        labelText: tr('Catatan (opsional)'),
+                        hintText: tr('Contoh: langganan ayam & beras'),
                       ),
                     ),
                     const SizedBox(height: 10),
@@ -788,22 +809,22 @@ class SettingsScreen extends StatelessWidget {
               children: [
                 TextField(
                   controller: bizCtrl,
-                  decoration: const InputDecoration(labelText: 'Nama Warung'),
+                  decoration: InputDecoration(labelText: tr('Nama Warung')),
                 ),
                 const SizedBox(height: 8),
                 TextField(
                   controller: sellCtrl,
                   keyboardType: TextInputType.number,
-                  decoration: const InputDecoration(
-                    labelText: 'Harga Jual / Porsi (Rp)',
+                  decoration: InputDecoration(
+                    labelText: tr('Harga Jual / Porsi (Rp)'),
                   ),
                 ),
                 const SizedBox(height: 8),
                 TextField(
                   controller: capCtrl,
                   keyboardType: TextInputType.number,
-                  decoration: const InputDecoration(
-                    labelText: 'Plafon Belanja Harian (Rp)',
+                  decoration: InputDecoration(
+                    labelText: tr('Plafon Belanja Harian (Rp)'),
                   ),
                 ),
                 const SizedBox(height: 12),

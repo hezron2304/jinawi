@@ -11,6 +11,7 @@ import '../domain/deterministic_engine.dart';
 import '../domain/models.dart';
 import '../domain/policy_engine.dart';
 import 'components/formatters.dart';
+import 'localization.dart';
 
 class ManualReplyParseState {
   final bool isLoading;
@@ -279,6 +280,7 @@ class JinawiController extends ChangeNotifier {
   String? marketUpdatedAtLabel;
 
   JinawiController() {
+    AppI18n.language = AppI18n.normalizeLanguage(language);
     _executeDeterministicRun(
       rawOrderText:
           'Besok 150 nasi kotak, menu ayam goreng, antar sebelum jam 06.00.',
@@ -300,9 +302,8 @@ class JinawiController extends ChangeNotifier {
       final savedStores = await _storage.loadSubscribedStores();
 
       darkTheme = stored.darkTheme;
-      // Antarmuka saat ini hanya Bahasa Indonesia; nilai lama 'English'
-      // dinormalisasi agar tidak menampilkan pilihan yang tidak berfungsi.
-      language = 'Bahasa Indonesia';
+      language = AppI18n.normalizeLanguage(stored.language);
+      AppI18n.language = language;
       notificationsEnabled = stored.notificationsEnabled;
       profile = profile.copyWith(
         ownerName: stored.ownerName,
@@ -733,9 +734,11 @@ class JinawiController extends ChangeNotifier {
   }
 
   Future<void> setLanguage(String lang) async {
-    language = lang;
+    final normalized = AppI18n.normalizeLanguage(lang);
+    language = normalized;
+    AppI18n.language = normalized;
     notifyListeners();
-    await _storage.setLanguage(lang);
+    await _storage.setLanguage(normalized);
   }
 
   Future<void> setNotificationsEnabled(bool enabled) async {
@@ -3272,7 +3275,8 @@ class JinawiController extends ChangeNotifier {
 
     await _storage.resetAll();
     darkTheme = false;
-    language = 'Bahasa Indonesia';
+    language = AppI18n.indonesian;
+    AppI18n.language = language;
     notificationsEnabled = true;
     profile = const BusinessProfile();
     subscribedStores = List<StoreProfile>.from(MockStoreSimulator.stores);

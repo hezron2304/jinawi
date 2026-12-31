@@ -1,10 +1,11 @@
-import 'package:flutter/material.dart';
+import 'package:flutter/material.dart' hide Text;
 import '../../domain/deterministic_engine.dart';
 import '../../domain/models.dart';
 import '../components/category_artwork.dart';
 import '../components/formatters.dart';
 import '../components/image_mappers.dart';
 import '../theme/jinawi_theme.dart';
+import '../components/localized_text.dart';
 
 class RecipeDetailScreen extends StatefulWidget {
   final Recipe recipe;
@@ -403,27 +404,36 @@ class _RecipeDetailScreenState extends State<RecipeDetailScreen> {
                                 style: tt.titleSmall
                                     ?.copyWith(fontWeight: FontWeight.w700),
                               ),
-                              Row(
+                              Wrap(
+                                crossAxisAlignment: WrapCrossAlignment.center,
+                                spacing: 6,
+                                runSpacing: 2,
                                 children: [
                                   Text('$gText / porsi', style: tt.bodySmall),
-                                  const SizedBox(width: 6),
-                                  Icon(
-                                    hasRef
-                                        ? Icons.verified_user_rounded
-                                        : Icons.info_rounded,
-                                    size: 13,
-                                    color: hasRef
-                                        ? cs.primary
-                                        : JinawiColors.goldTertiary,
-                                  ),
-                                  const SizedBox(width: 3),
-                                  Text(
-                                    hasRef ? 'Pita rujukan' : 'Tanpa rujukan',
-                                    style: tt.labelSmall?.copyWith(
-                                      color: hasRef
-                                          ? cs.primary
-                                          : const Color(0xFF7A5600),
-                                    ),
+                                  Row(
+                                    mainAxisSize: MainAxisSize.min,
+                                    children: [
+                                      Icon(
+                                        hasRef
+                                            ? Icons.verified_user_rounded
+                                            : Icons.info_rounded,
+                                        size: 13,
+                                        color: hasRef
+                                            ? cs.primary
+                                            : JinawiColors.goldTertiary,
+                                      ),
+                                      const SizedBox(width: 3),
+                                      Text(
+                                        hasRef
+                                            ? 'Pita rujukan'
+                                            : 'Tanpa rujukan',
+                                        style: tt.labelSmall?.copyWith(
+                                          color: hasRef
+                                              ? cs.primary
+                                              : const Color(0xFF7A5600),
+                                        ),
+                                      ),
+                                    ],
                                   ),
                                 ],
                               ),

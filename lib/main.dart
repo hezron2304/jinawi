@@ -1,4 +1,4 @@
-import 'package:flutter/material.dart';
+import 'package:flutter/material.dart' hide Text;
 import 'package:go_router/go_router.dart';
 import 'package:provider/provider.dart';
 import 'data/local_secrets.dart';
@@ -21,6 +21,7 @@ import 'ui/screens/quote_compare_screen.dart';
 import 'ui/screens/recipe_detail_screen.dart';
 import 'ui/screens/settings_screen.dart';
 import 'ui/theme/jinawi_theme.dart';
+import 'ui/components/localized_text.dart';
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
@@ -68,6 +69,9 @@ class _JinawiAppState extends State<JinawiApp> {
       routes: [
         ShellRoute(
           builder: (context, state, child) {
+            // Rebuild the shell (bottom navigation labels) when preferences
+            // such as the active language change.
+            context.watch<JinawiController>();
             final currentRoute = state.matchedLocation;
             if (_tabHistory.isEmpty) {
               _tabHistory.add(currentRoute);
