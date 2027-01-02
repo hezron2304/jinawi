@@ -54,7 +54,8 @@ class DeterministicEngine {
   }) {
     final goodsSubtotal = (unitPrice * quantityKg).round();
     final rawTotal = goodsSubtotal + shippingFee;
-    final isLate = deliveryHour > deadlineHour;
+    final hasDeadline = deadlineHour > 0.1;
+    final isLate = hasDeadline && deliveryHour > deadlineHour;
     final sumW = weights.priceWeight +
         weights.shippingWeight +
         weights.deliveryTimeWeight +
@@ -65,7 +66,8 @@ class DeterministicEngine {
     final wt = (weights.deliveryTimeWeight / totalW) / 0.23;
     final wr = (weights.reliabilityWeight / totalW) / 0.23;
 
-    final minutesEarly = math.max(0.0, deadlineHour - deliveryHour) * 60.0;
+    final minutesEarly =
+        hasDeadline ? math.max(0.0, deadlineHour - deliveryHour) * 60.0 : 0.0;
     final earlyBonus = minutesEarly * 1600.0 * wt;
     final latePenalty = isLate ? 180000.0 * wt : 0.0;
     final reliabilityBonus = reliabilityScore * 85000.0 * wr;
@@ -122,53 +124,155 @@ class DeterministicEngine {
     required double deadlineHour,
     required PriorityWeights weights,
   }) {
-    final basketItems = <BasketItem>[];
-    final shippingChargedStores = <String>{};
+    final validQuotes = quotes
+        .where((q) => q.availableKg > 0.0 && q.unitPrice > 0)
+        .toList();
+    if (needs.isEmpty || validQuotes.isEmpty) return const [];
 
-    for (final need in needs) {
-      final candidates = quotes
-          .where((q) =>
-              q.ingredientKey == need.key && q.availableKg > 0.0 && q.unitPrice > 0)
-          .toList()
-        ..sort((a, b) {
-          final lateCmp = (a.isLate ? 1 : 0).compareTo(b.isLate ? 1 : 0);
-          if (lateCmp != 0) return lateCmp;
-          final scoreCmp = a.landedScore.compareTo(b.landedScore);
-          if (scoreCmp != 0) return scoreCmp;
-          return a.landedTotal.compareTo(b.landedTotal);
-        });
+    List<BasketItem> buildForAllowedStores(Set<String>? allowedStoreIds) {
+      final basketItems = <BasketItem>[];
+      final shippingChargedStores = <String>{};
 
-      var remaining = need.quantityKg;
-      for (final quote in candidates) {
-        if (remaining <= 0.001) break;
-        final hasOnTimeRemaining = candidates.any(
-          (c) => !c.isLate && c.availableKg > 0 && c.store.id != quote.store.id,
-        );
-        if (quote.isLate && hasOnTimeRemaining && remaining <= need.quantityKg) {
-          continue;
+      for (final need in needs) {
+        final candidates = validQuotes
+            .where((q) =>
+                q.ingredientKey == need.key &&
+                (allowedStoreIds == null ||
+                    allowedStoreIds.contains(q.store.id)))
+            .toList()
+          ..sort((a, b) {
+            final lateCmp = (a.isLate ? 1 : 0).compareTo(b.isLate ? 1 : 0);
+            if (lateCmp != 0) return lateCmp;
+            // Inside a candidate store set, sort by actual per-kg unitPrice
+            // (shipping is evaluated once per store at the basket level, NOT per item!).
+            final priceCmp = a.unitPrice.compareTo(b.unitPrice);
+            if (priceCmp != 0) return priceCmp;
+            final shipCmp = a.shippingFee.compareTo(b.shippingFee);
+            if (shipCmp != 0) return shipCmp;
+            return b.store.reliabilityScore.compareTo(a.store.reliabilityScore);
+          });
+
+        var remaining = need.quantityKg;
+        for (final quote in candidates) {
+          if (remaining <= 0.001) break;
+          final hasOnTimeRemaining = candidates.any(
+            (c) =>
+                !c.isLate && c.availableKg > 0 && c.store.id != quote.store.id,
+          );
+          if (quote.isLate &&
+              hasOnTimeRemaining &&
+              remaining <= need.quantityKg) {
+            continue;
+          }
+          final take = math.min(remaining, quote.availableKg);
+          final ship =
+              shippingChargedStores.add(quote.store.id) ? quote.shippingFee : 0;
+          final subtotal = (take * quote.unitPrice).round();
+          basketItems.add(
+            BasketItem(
+              ingredientKey: need.key,
+              ingredientName: need.name,
+              storeId: quote.store.id,
+              storeName: quote.store.name,
+              storePhoneWa: quote.store.phoneWa,
+              quantityKg: take,
+              unitPrice: quote.unitPrice,
+              shippingFee: ship,
+              deliveryHour: quote.deliveryHour,
+              lineSubtotal: subtotal,
+              priceBandStatus: quote.priceBandStatus,
+            ),
+          );
+          remaining -= take;
         }
-        final take = math.min(remaining, quote.availableKg);
-        final ship = shippingChargedStores.add(quote.store.id) ? quote.shippingFee : 0;
-        final subtotal = (take * quote.unitPrice).round();
-        basketItems.add(
-          BasketItem(
-            ingredientKey: need.key,
-            ingredientName: need.name,
-            storeId: quote.store.id,
-            storeName: quote.store.name,
-            storePhoneWa: quote.store.phoneWa,
-            quantityKg: take,
-            unitPrice: quote.unitPrice,
-            shippingFee: ship,
-            deliveryHour: quote.deliveryHour,
-            lineSubtotal: subtotal,
-            priceBandStatus: quote.priceBandStatus,
-          ),
-        );
-        remaining -= take;
+      }
+      return basketItems;
+    }
+
+    // Evaluate true basket quality:
+    // 1) Most total kg fulfilled (complete basket always beats incomplete)
+    // 2) Fewest late items (on-time always beats late)
+    // 3) Lowest TRUE total Rupiah = sum(qty * unitPrice) + sum(1x shipping per distinct store)
+    // 4) Fewest distinct stores on exact Rupiah tie (simpler logistics)
+    final neededTotalKg =
+        needs.fold<double>(0.0, (sum, n) => sum + n.quantityKg);
+
+    ({
+      List<BasketItem> items,
+      double fulfilledKg,
+      int lateCount,
+      int totalSpend,
+      int storeCount,
+    }) scoreBasket(List<BasketItem> items) {
+      final fulfilled =
+          items.fold<double>(0.0, (sum, i) => sum + i.quantityKg);
+      final lateCount =
+          items.where((i) => i.deliveryHour > deadlineHour).length;
+      final goods = items.fold<int>(0, (sum, i) => sum + i.lineSubtotal);
+      final ship = items.fold<int>(0, (sum, i) => sum + i.shippingFee);
+      final stores = items.map((i) => i.storeId).toSet().length;
+      return (
+        items: items,
+        fulfilledKg: fulfilled,
+        lateCount: lateCount,
+        totalSpend: goods + ship,
+        storeCount: stores,
+      );
+    }
+
+    bool isBetter(
+      ({
+        List<BasketItem> items,
+        double fulfilledKg,
+        int lateCount,
+        int totalSpend,
+        int storeCount,
+      }) a,
+      ({
+        List<BasketItem> items,
+        double fulfilledKg,
+        int lateCount,
+        int totalSpend,
+        int storeCount,
+      }) b,
+    ) {
+      final aComplete = a.fulfilledKg >= neededTotalKg - 0.01;
+      final bComplete = b.fulfilledKg >= neededTotalKg - 0.01;
+      if (aComplete != bComplete) return aComplete;
+      if ((a.fulfilledKg - b.fulfilledKg).abs() > 0.01) {
+        return a.fulfilledKg > b.fulfilledKg;
+      }
+      if (a.lateCount != b.lateCount) return a.lateCount < b.lateCount;
+      if (a.totalSpend != b.totalSpend) return a.totalSpend < b.totalSpend;
+      return a.storeCount < b.storeCount;
+    }
+
+    // 1. Unrestricted multi-store split (cheapest unitPrice per item, 1x shipping per store)
+    var best = scoreBasket(buildForAllowedStores(null));
+
+    // 2. Compare against every 1-store consolidation & every 2-store pair
+    //    so splitting ONLY happens when goods savings > extra shipping fee!
+    final distinctStoreIds = validQuotes.map((q) => q.store.id).toSet().toList();
+    for (final sId in distinctStoreIds) {
+      final single = scoreBasket(buildForAllowedStores({sId}));
+      if (isBetter(single, best)) {
+        best = single;
       }
     }
-    return basketItems;
+    if (distinctStoreIds.length >= 3 && distinctStoreIds.length <= 8) {
+      for (var i = 0; i < distinctStoreIds.length; i++) {
+        for (var j = i + 1; j < distinctStoreIds.length; j++) {
+          final pair = scoreBasket(
+            buildForAllowedStores({distinctStoreIds[i], distinctStoreIds[j]}),
+          );
+          if (isBetter(pair, best)) {
+            best = pair;
+          }
+        }
+      }
+    }
+
+    return best.items;
   }
 
   static List<BasketItem> applyPurchaseFormatOptions(
@@ -536,9 +640,9 @@ class DeterministicEngine {
     final hourMatch =
         RegExp(r'jam\s*(\d{1,2})(?:[.:](\d{2}))?', caseSensitive: false)
             .firstMatch(text);
-    double deadline = 6.0;
+    double deadline = 0.0;
     if (hourMatch != null) {
-      final h = double.tryParse(hourMatch.group(1) ?? '') ?? 6.0;
+      final h = double.tryParse(hourMatch.group(1) ?? '') ?? 9.0;
       final m = (double.tryParse(hourMatch.group(2) ?? '') ?? 0.0) / 60.0;
       deadline = (h + m).clamp(4.0, 22.0);
     }

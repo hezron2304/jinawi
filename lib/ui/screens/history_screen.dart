@@ -125,7 +125,8 @@ class _HistoryScreenState extends State<HistoryScreen> {
                 const SizedBox(width: 8),
                 Text(
                   '-${formatRupiah(totalSpend)}',
-                  style: tt.labelLarge?.copyWith(
+                  style: tt.labelMedium?.copyWith(
+                    fontSize: 12.5,
                     fontWeight: FontWeight.w800,
                     color: cs.primary,
                   ),
@@ -273,40 +274,40 @@ class _OrderHistoryRow extends StatelessWidget {
                     order.purchasedSummary,
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
-                    style: tt.titleSmall?.copyWith(
+                    style: tt.bodyMedium?.copyWith(
                       fontWeight: FontWeight.w700,
-                      fontSize: 14.5,
+                      fontSize: 13.5,
                       color: cs.onSurface,
                     ),
                   ),
-                  const SizedBox(height: 4),
+                  const SizedBox(height: 3),
                   Text(
                     order.dateLabel,
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
                     style: tt.bodySmall?.copyWith(
                       color: cs.onSurfaceVariant,
-                      fontSize: 12,
+                      fontSize: 11.5,
                     ),
                   ),
                 ],
               ),
             ),
-            const SizedBox(width: 12),
+            const SizedBox(width: 10),
 
-            // Right side: crisp nominal + tiny status indicator
+            // Right side: crisp compact nominal + tiny status indicator
             Column(
               crossAxisAlignment: CrossAxisAlignment.end,
               children: [
                 Text(
                   '-${formatRupiah(order.totalSpend)}',
-                  style: tt.titleSmall?.copyWith(
+                  style: tt.bodyMedium?.copyWith(
                     fontWeight: FontWeight.w800,
-                    fontSize: 14.5,
+                    fontSize: 13,
                     color: cs.onSurface,
                   ),
                 ),
-                const SizedBox(height: 4),
+                const SizedBox(height: 3),
                 Text(
                   isMismatch ? 'Ditahan' : order.status.label,
                   style: tt.labelSmall?.copyWith(

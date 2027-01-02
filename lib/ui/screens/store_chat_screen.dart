@@ -128,12 +128,19 @@ class _StoreChatScreenState extends State<StoreChatScreen> {
                   icon: Icon(Icons.person_add_alt_1_rounded, color: cs.primary),
                   tooltip: tr('Tambah Toko Langganan'),
                 ),
-                if (allMessages.isNotEmpty)
-                  IconButton(
-                    onPressed: c.clearChatHistory,
-                    icon: Icon(Icons.delete_outline_rounded, color: cs.error),
-                    tooltip: tr('Hapus Riwayat Chat'),
-                  ),
+                IconButton(
+                  onPressed: () async {
+                    await c.syncActiveChatToHistory();
+                    if (!context.mounted) return;
+                    Navigator.of(context).push(
+                      MaterialPageRoute<void>(
+                        builder: (_) => const ChatHistoryScreen(),
+                      ),
+                    );
+                  },
+                  icon: Icon(Icons.history_rounded, color: cs.primary),
+                  tooltip: tr('Riwayat Chat'),
+                ),
                 if (isTelegramLive)
                   IconButton(
                     onPressed: c.isCheckingTelegram
@@ -155,93 +162,10 @@ class _StoreChatScreenState extends State<StoreChatScreen> {
             ),
           ),
 
-          // Channel Mode Selector Card (Telegram vs WhatsApp vs Simulasi)
-          Padding(
-            padding: const EdgeInsets.fromLTRB(16, 4, 16, 8),
-            child: Container(
-              padding: const EdgeInsets.all(10),
-              decoration: BoxDecoration(
-                color: cs.surface,
-                borderRadius: BorderRadius.circular(18),
-                border: Border.all(color: cs.outline.withValues(alpha: 0.65)),
-              ),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Row(
-                    children: [
-                      Icon(Icons.hub_rounded, size: 15, color: cs.primary),
-                      const SizedBox(width: 6),
-                      Text(
-                        'Mode Chat Toko Aktif:',
-                        style: tt.labelSmall?.copyWith(
-                          fontWeight: FontWeight.w800,
-                          color: cs.onSurfaceVariant,
-                        ),
-                      ),
-                      const Spacer(),
-                      Container(
-                        padding: const EdgeInsets.symmetric(
-                          horizontal: 8,
-                          vertical: 2,
-                        ),
-                        decoration: BoxDecoration(
-                          color: cs.primaryContainer,
-                          borderRadius: BorderRadius.circular(50),
-                        ),
-                        child: Text(
-                          _channelLabel(currentMode),
-                          style: tt.labelSmall?.copyWith(
-                            fontWeight: FontWeight.w800,
-                            color: cs.primary,
-                          ),
-                        ),
-                      ),
-                    ],
-                  ),
-                  const SizedBox(height: 8),
-                  Row(
-                    children: [
-                      Expanded(
-                        child: _ChannelPillButton(
-                          icon: Icons.send_rounded,
-                          label: 'Telegram',
-                          active: currentMode == WhatsAppMode.telegram,
-                          accentColor: const Color(0xFF0088CC),
-                          onTap: () => c.setChannelMode(WhatsAppMode.telegram),
-                        ),
-                      ),
-                      const SizedBox(width: 6),
-                      Expanded(
-                        child: _ChannelPillButton(
-                          icon: Icons.chat_rounded,
-                          label: 'WhatsApp',
-                          active: currentMode == WhatsAppMode.link,
-                          accentColor: const Color(0xFF16A34A),
-                          onTap: () => c.setChannelMode(WhatsAppMode.link),
-                        ),
-                      ),
-                      const SizedBox(width: 6),
-                      Expanded(
-                        child: _ChannelPillButton(
-                          icon: Icons.science_rounded,
-                          label: 'Simulasi',
-                          active: currentMode == WhatsAppMode.sim,
-                          accentColor: JinawiColors.emeraldPrimary,
-                          onTap: () => c.setChannelMode(WhatsAppMode.sim),
-                        ),
-                      ),
-                    ],
-                  ),
-                ],
-              ),
-            ),
-          ),
-
           // Store Switcher Pills (if chatting with multiple stores)
           if (storeIds.length > 1)
             SizedBox(
-              height: 42,
+              height: 44,
               child: ListView(
                 scrollDirection: Axis.horizontal,
                 padding: const EdgeInsets.symmetric(horizontal: 16),
@@ -274,62 +198,6 @@ class _StoreChatScreenState extends State<StoreChatScreen> {
                     );
                   }),
                 ],
-              ),
-            ),
-
-          // Live Status Banner
-          if (c.liveAgentEventBanner != null ||
-              (run?.channelFallbackNotice != null &&
-                  run!.channelFallbackNotice!.isNotEmpty))
-            Padding(
-              padding: const EdgeInsets.fromLTRB(16, 6, 16, 4),
-              child: Container(
-                width: double.infinity,
-                padding:
-                    const EdgeInsets.symmetric(horizontal: 12, vertical: 9),
-                decoration: BoxDecoration(
-                  color: c.liveAgentEventIsAlert
-                      ? cs.errorContainer.withValues(alpha: 0.78)
-                      : cs.primaryContainer.withValues(alpha: 0.72),
-                  borderRadius: BorderRadius.circular(14),
-                ),
-                child: Row(
-                  children: [
-                    if (c.isPollingTelegram && !c.liveNegotiationFinished) ...[
-                      SizedBox(
-                        width: 14,
-                        height: 14,
-                        child: CircularProgressIndicator(
-                          strokeWidth: 2,
-                          color: cs.primary,
-                        ),
-                      ),
-                      const SizedBox(width: 8),
-                    ] else ...[
-                      Icon(
-                        c.liveNegotiationFinished
-                            ? Icons.check_circle_rounded
-                            : Icons.smart_toy_rounded,
-                        size: 17,
-                        color: c.liveAgentEventIsAlert ? cs.error : cs.primary,
-                      ),
-                      const SizedBox(width: 8),
-                    ],
-                    Expanded(
-                      child: Text(
-                        c.liveAgentEventBanner ??
-                            run?.channelFallbackNotice ??
-                            '',
-                        style: tt.labelSmall?.copyWith(
-                          fontWeight: FontWeight.w700,
-                          color: c.liveAgentEventIsAlert
-                              ? cs.onErrorContainer
-                              : cs.onPrimaryContainer,
-                        ),
-                      ),
-                    ),
-                  ],
-                ),
               ),
             ),
 
@@ -661,64 +529,483 @@ class _StoreChatScreenState extends State<StoreChatScreen> {
   }
 }
 
-class _ChannelPillButton extends StatelessWidget {
-  final IconData icon;
-  final String label;
-  final bool active;
-  final Color accentColor;
-  final VoidCallback onTap;
+class ChatHistoryScreen extends StatefulWidget {
+  const ChatHistoryScreen({super.key});
 
-  const _ChannelPillButton({
-    required this.icon,
-    required this.label,
-    required this.active,
-    required this.accentColor,
-    required this.onTap,
-  });
+  @override
+  State<ChatHistoryScreen> createState() => _ChatHistoryScreenState();
+}
+
+class _ChatHistoryScreenState extends State<ChatHistoryScreen> {
+  bool _selectionMode = false;
+  final Set<String> _selectedIds = {};
+
+  void _toggleSelect(String id) {
+    setState(() {
+      if (_selectedIds.contains(id)) {
+        _selectedIds.remove(id);
+      } else {
+        _selectedIds.add(id);
+      }
+    });
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final c = context.watch<JinawiController>();
+    final cs = Theme.of(context).colorScheme;
+    final tt = Theme.of(context).textTheme;
+    final sessions = c.chatHistorySessions;
+    final bottomPad = MediaQuery.of(context).padding.bottom;
+
+    return Scaffold(
+      body: Column(
+        children: [
+          SizedBox(height: MediaQuery.of(context).padding.top),
+          SubScreenTopBar(
+            title: _selectionMode
+                ? 'Pilih Riwayat (${_selectedIds.length})'
+                : 'Riwayat Chat',
+            subtitle: _selectionMode
+                ? 'Pilih riwayat yang ingin dihapus'
+                : '${sessions.length} sesi percakapan tersimpan',
+            onBack: () {
+              if (_selectionMode) {
+                setState(() {
+                  _selectionMode = false;
+                  _selectedIds.clear();
+                });
+              } else {
+                Navigator.of(context).pop();
+              }
+            },
+            trailing: sessions.isEmpty
+                ? null
+                : _selectionMode
+                    ? TextButton(
+                        onPressed: () {
+                          setState(() {
+                            if (_selectedIds.length == sessions.length) {
+                              _selectedIds.clear();
+                            } else {
+                              _selectedIds
+                                ..clear()
+                                ..addAll(sessions.map((s) => s.id));
+                            }
+                          });
+                        },
+                        child: Text(
+                          _selectedIds.length == sessions.length
+                              ? 'Batal Semua'
+                              : 'Pilih Semua',
+                          style: const TextStyle(fontWeight: FontWeight.w700),
+                        ),
+                      )
+                    : IconButton(
+                        onPressed: () => setState(() {
+                          _selectionMode = true;
+                          _selectedIds.clear();
+                        }),
+                        icon: Icon(Icons.delete_outline_rounded,
+                            color: cs.error),
+                        tooltip: tr('Pilih Riwayat untuk Dihapus'),
+                      ),
+          ),
+          Expanded(
+            child: sessions.isEmpty
+                ? Center(
+                    child: Padding(
+                      padding: const EdgeInsets.all(28),
+                      child: Column(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          Icon(
+                            Icons.history_rounded,
+                            size: 48,
+                            color: cs.onSurfaceVariant.withValues(alpha: 0.45),
+                          ),
+                          const SizedBox(height: 12),
+                          Text(
+                            'Belum ada riwayat chat',
+                            style: tt.titleSmall
+                                ?.copyWith(fontWeight: FontWeight.w800),
+                          ),
+                          const SizedBox(height: 4),
+                          Text(
+                            'Percakapan agen dengan toko akan otomatis tersimpan di sini per sesi.',
+                            textAlign: TextAlign.center,
+                            style: tt.bodySmall?.copyWith(
+                              color: cs.onSurfaceVariant,
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                  )
+                : ListView.separated(
+                    padding: EdgeInsets.fromLTRB(
+                      20,
+                      8,
+                      20,
+                      (_selectionMode ? 90 : 24) + bottomPad,
+                    ),
+                    itemCount: sessions.length,
+                    separatorBuilder: (_, _) => Divider(
+                      height: 1,
+                      color: cs.outline.withValues(alpha: 0.16),
+                    ),
+                    itemBuilder: (_, idx) {
+                      final s = sessions[idx];
+                      final selected = _selectedIds.contains(s.id);
+                      final storesText = s.storeNames.isEmpty
+                          ? 'Toko'
+                          : '${s.storeNames.length} toko • ${s.storeNames.join(', ')}';
+                      final lastMsg = s.messages.isNotEmpty
+                          ? s.messages.last.text
+                          : '';
+
+                      return InkWell(
+                        onTap: () {
+                          if (_selectionMode) {
+                            _toggleSelect(s.id);
+                          } else {
+                            Navigator.of(context).push(
+                              MaterialPageRoute<void>(
+                                builder: (_) =>
+                                    ChatHistoryDetailScreen(session: s),
+                              ),
+                            );
+                          }
+                        },
+                        onLongPress: () {
+                          if (!_selectionMode) {
+                            setState(() {
+                              _selectionMode = true;
+                              _selectedIds.add(s.id);
+                            });
+                          }
+                        },
+                        child: Padding(
+                          padding: const EdgeInsets.symmetric(vertical: 14),
+                          child: Row(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              if (_selectionMode) ...[
+                                Padding(
+                                  padding:
+                                      const EdgeInsets.only(top: 2, right: 12),
+                                  child: Icon(
+                                    selected
+                                        ? Icons.check_circle_rounded
+                                        : Icons.radio_button_unchecked_rounded,
+                                    color: selected
+                                        ? cs.error
+                                        : cs.onSurfaceVariant
+                                            .withValues(alpha: 0.55),
+                                    size: 22,
+                                  ),
+                                ),
+                              ] else ...[
+                                Container(
+                                  width: 40,
+                                  height: 40,
+                                  margin: const EdgeInsets.only(right: 12),
+                                  decoration: BoxDecoration(
+                                    color: cs.primaryContainer
+                                        .withValues(alpha: 0.65),
+                                    shape: BoxShape.circle,
+                                  ),
+                                  child: Icon(
+                                    Icons.forum_rounded,
+                                    size: 20,
+                                    color: cs.primary,
+                                  ),
+                                ),
+                              ],
+                              Expanded(
+                                child: Column(
+                                  crossAxisAlignment: CrossAxisAlignment.start,
+                                  children: [
+                                    Row(
+                                      children: [
+                                        Expanded(
+                                          child: Text(
+                                            s.dateLabel,
+                                            style: tt.labelSmall?.copyWith(
+                                              fontWeight: FontWeight.w800,
+                                              color: cs.primary,
+                                            ),
+                                          ),
+                                        ),
+                                        Text(
+                                          '${s.messages.length} pesan',
+                                          style: tt.labelSmall?.copyWith(
+                                            color: cs.onSurfaceVariant,
+                                          ),
+                                        ),
+                                      ],
+                                    ),
+                                    const SizedBox(height: 3),
+                                    Text(
+                                      storesText,
+                                      maxLines: 1,
+                                      overflow: TextOverflow.ellipsis,
+                                      style: tt.titleSmall?.copyWith(
+                                        fontWeight: FontWeight.w800,
+                                      ),
+                                    ),
+                                    if (lastMsg.isNotEmpty) ...[
+                                      const SizedBox(height: 3),
+                                      Text(
+                                        lastMsg,
+                                        maxLines: 1,
+                                        overflow: TextOverflow.ellipsis,
+                                        style: tt.bodySmall?.copyWith(
+                                          color: cs.onSurfaceVariant,
+                                        ),
+                                      ),
+                                    ],
+                                  ],
+                                ),
+                              ),
+                              if (!_selectionMode)
+                                Padding(
+                                  padding: const EdgeInsets.only(left: 8, top: 8),
+                                  child: Icon(
+                                    Icons.chevron_right_rounded,
+                                    size: 20,
+                                    color: cs.onSurfaceVariant
+                                        .withValues(alpha: 0.6),
+                                  ),
+                                ),
+                            ],
+                          ),
+                        ),
+                      );
+                    },
+                  ),
+          ),
+          if (_selectionMode)
+            Container(
+              padding: EdgeInsets.fromLTRB(20, 12, 20, 14 + bottomPad),
+              decoration: BoxDecoration(
+                color: cs.surface,
+                border: Border(
+                  top: BorderSide(color: cs.outline.withValues(alpha: 0.35)),
+                ),
+              ),
+              child: Row(
+                children: [
+                  Expanded(
+                    child: OutlinedButton(
+                      onPressed: () => setState(() {
+                        _selectionMode = false;
+                        _selectedIds.clear();
+                      }),
+                      style: OutlinedButton.styleFrom(
+                        minimumSize: const Size.fromHeight(46),
+                      ),
+                      child: const Text('Batal'),
+                    ),
+                  ),
+                  const SizedBox(width: 12),
+                  Expanded(
+                    child: FilledButton.icon(
+                      onPressed: _selectedIds.isEmpty
+                          ? null
+                          : () async {
+                              final toDelete = Set<String>.from(_selectedIds);
+                              await c.deleteChatHistorySessions(toDelete);
+                              if (!mounted) return;
+                              setState(() {
+                                _selectionMode = false;
+                                _selectedIds.clear();
+                              });
+                            },
+                      style: FilledButton.styleFrom(
+                        backgroundColor: cs.error,
+                        minimumSize: const Size.fromHeight(46),
+                      ),
+                      icon: const Icon(Icons.delete_outline_rounded, size: 18),
+                      label: Text('Hapus (${_selectedIds.length})'),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+        ],
+      ),
+    );
+  }
+}
+
+class ChatHistoryDetailScreen extends StatefulWidget {
+  final ChatHistorySession session;
+
+  const ChatHistoryDetailScreen({super.key, required this.session});
+
+  @override
+  State<ChatHistoryDetailScreen> createState() =>
+      _ChatHistoryDetailScreenState();
+}
+
+class _ChatHistoryDetailScreenState extends State<ChatHistoryDetailScreen> {
+  String? _selectedStoreId;
 
   @override
   Widget build(BuildContext context) {
     final cs = Theme.of(context).colorScheme;
     final tt = Theme.of(context).textTheme;
+    final allMessages = widget.session.messages;
 
-    return InkWell(
-      onTap: onTap,
-      borderRadius: BorderRadius.circular(12),
-      child: AnimatedContainer(
-        duration: const Duration(milliseconds: 180),
-        padding: const EdgeInsets.symmetric(vertical: 8, horizontal: 6),
-        decoration: BoxDecoration(
-          color: active
-              ? accentColor.withValues(alpha: 0.14)
-              : cs.surfaceContainerHighest.withValues(alpha: 0.45),
-          borderRadius: BorderRadius.circular(12),
-          border: Border.all(
-            color: active ? accentColor : Colors.transparent,
-            width: 1.3,
+    final storeNamesById = <String, String>{};
+    final storeCountById = <String, int>{};
+    for (final m in allMessages) {
+      storeNamesById[m.storeId] = m.storeName;
+      storeCountById[m.storeId] = (storeCountById[m.storeId] ?? 0) + 1;
+    }
+    final storeIds = storeNamesById.keys.toList();
+    final activeFilter = (_selectedStoreId != null &&
+            storeNamesById.containsKey(_selectedStoreId))
+        ? _selectedStoreId
+        : null;
+    final filteredMessages = activeFilter == null
+        ? allMessages
+        : allMessages.where((m) => m.storeId == activeFilter).toList();
+
+    return Scaffold(
+      body: Column(
+        children: [
+          SizedBox(height: MediaQuery.of(context).padding.top),
+          SubScreenTopBar(
+            title: widget.session.title,
+            subtitle: widget.session.dateLabel,
+            onBack: () => Navigator.of(context).pop(),
           ),
-        ),
-        child: Row(
-          mainAxisAlignment: MainAxisAlignment.center,
-          children: [
-            Icon(
-              icon,
-              size: 15,
-              color: active ? accentColor : cs.onSurfaceVariant,
-            ),
-            const SizedBox(width: 5),
-            Flexible(
-              child: Text(
-                label,
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-                style: tt.labelSmall?.copyWith(
-                  fontWeight: FontWeight.w800,
-                  color: active ? accentColor : cs.onSurfaceVariant,
-                ),
+          if (storeIds.length > 1)
+            SizedBox(
+              height: 44,
+              child: ListView(
+                scrollDirection: Axis.horizontal,
+                padding: const EdgeInsets.symmetric(horizontal: 16),
+                children: [
+                  Padding(
+                    padding: const EdgeInsets.only(right: 6),
+                    child: ChoiceChip(
+                      label: Text('Semua (${allMessages.length})'),
+                      selected: activeFilter == null,
+                      onSelected: (_) => setState(() => _selectedStoreId = null),
+                    ),
+                  ),
+                  ...storeIds.map((sid) {
+                    final cnt = storeCountById[sid] ?? 0;
+                    return Padding(
+                      padding: const EdgeInsets.only(right: 6),
+                      child: ChoiceChip(
+                        label: Text('${storeNamesById[sid] ?? sid} ($cnt)'),
+                        selected: activeFilter == sid,
+                        onSelected: (_) =>
+                            setState(() => _selectedStoreId = sid),
+                      ),
+                    );
+                  }),
+                ],
               ),
             ),
-          ],
-        ),
+          Expanded(
+            child: ListView.builder(
+              padding: const EdgeInsets.fromLTRB(16, 10, 16, 24),
+              itemCount: filteredMessages.length,
+              itemBuilder: (_, idx) {
+                final m = filteredMessages[idx];
+                final isAgent = m.fromAgent;
+                final bg = isAgent
+                    ? (m.isBindingOrder
+                        ? JinawiColors.emeraldDark
+                        : JinawiColors.emeraldPrimary)
+                    : cs.surface;
+                final fg = isAgent ? Colors.white : cs.onSurface;
+                final subFg = isAgent
+                    ? Colors.white.withValues(alpha: 0.78)
+                    : cs.onSurfaceVariant;
+
+                return Align(
+                  alignment:
+                      isAgent ? Alignment.centerRight : Alignment.centerLeft,
+                  child: Container(
+                    margin: const EdgeInsets.only(bottom: 10),
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 14,
+                      vertical: 11,
+                    ),
+                    constraints: BoxConstraints(
+                      maxWidth: MediaQuery.of(context).size.width * 0.84,
+                    ),
+                    decoration: BoxDecoration(
+                      color: bg,
+                      borderRadius: BorderRadius.only(
+                        topLeft: const Radius.circular(18),
+                        topRight: const Radius.circular(18),
+                        bottomLeft: Radius.circular(isAgent ? 18 : 4),
+                        bottomRight: Radius.circular(isAgent ? 4 : 18),
+                      ),
+                      border: isAgent
+                          ? null
+                          : Border.all(
+                              color: cs.outline.withValues(alpha: 0.65),
+                            ),
+                    ),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Row(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            Icon(
+                              isAgent
+                                  ? Icons.auto_awesome_rounded
+                                  : Icons.storefront_rounded,
+                              size: 13,
+                              color: subFg,
+                            ),
+                            const SizedBox(width: 5),
+                            Flexible(
+                              child: Text(
+                                isAgent ? 'Agen Jinawi' : m.storeName,
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: tt.labelSmall?.copyWith(
+                                  fontWeight: FontWeight.w800,
+                                  color: subFg,
+                                ),
+                              ),
+                            ),
+                          ],
+                        ),
+                        const SizedBox(height: 5),
+                        Text(
+                          m.text,
+                          style: tt.bodySmall?.copyWith(
+                            color: fg,
+                            height: 1.42,
+                          ),
+                        ),
+                        const SizedBox(height: 5),
+                        Text(
+                          '${m.timestampLabel} • ${m.channelCode}',
+                          style: tt.labelSmall?.copyWith(
+                            fontSize: 9.5,
+                            color: subFg,
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                );
+              },
+            ),
+          ),
+        ],
       ),
     );
   }

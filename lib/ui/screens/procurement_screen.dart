@@ -15,7 +15,6 @@ class ProcurementScreen extends StatefulWidget {
   final JinawiController controller;
   final ValueChanged<IngredientCategory?> onOpenCategory;
   final ValueChanged<IngredientCatalogItem> onOpenIngredientStores;
-  final VoidCallback onOpenCompare;
   final VoidCallback onOpenAgentWorkflow;
   final VoidCallback onOpenNotifications;
 
@@ -24,7 +23,6 @@ class ProcurementScreen extends StatefulWidget {
     required this.controller,
     required this.onOpenCategory,
     required this.onOpenIngredientStores,
-    required this.onOpenCompare,
     required this.onOpenAgentWorkflow,
     required this.onOpenNotifications,
   });
@@ -218,13 +216,13 @@ class _ProcurementScreenState extends State<ProcurementScreen> {
                     color: const Color(0xFFE7F5EC),
                     shape: const CircleBorder(),
                     child: IconButton(
-                      onPressed: widget.onOpenCompare,
+                      onPressed: () => widget.onOpenCategory(null),
                       icon: const Icon(
                         Icons.tune_rounded,
                         color: JinawiColors.emeraldDark,
                         size: 20,
                       ),
-                      tooltip: tr('Bandingkan Paket'),
+                      tooltip: tr('Lihat Semua'),
                     ),
                   ),
                 ],
@@ -336,7 +334,7 @@ class _ProcurementScreenState extends State<ProcurementScreen> {
                 padding: const EdgeInsets.all(16),
                 decoration: BoxDecoration(
                   color: const Color(0xFFE7F5EC),
-                  borderRadius: BorderRadius.circular(22),
+                  borderRadius: BorderRadius.circular(14),
                   border: Border.all(
                     color: JinawiColors.emeraldPrimary.withValues(alpha: 0.16),
                   ),
@@ -424,25 +422,29 @@ class _ProcurementScreenState extends State<ProcurementScreen> {
                             ),
                           ),
                           const SizedBox(height: 10),
-                          FilledButton.icon(
-                            onPressed: widget.onOpenAgentWorkflow,
-                            style: FilledButton.styleFrom(
-                              backgroundColor: JinawiColors.emeraldDark,
-                              foregroundColor: Colors.white,
-                              padding: const EdgeInsets.symmetric(
-                                horizontal: 14,
-                                vertical: 8,
+                          SizedBox(
+                            height: 32,
+                            child: FilledButton.icon(
+                              onPressed: widget.onOpenAgentWorkflow,
+                              style: FilledButton.styleFrom(
+                                backgroundColor: JinawiColors.emeraldDark,
+                                foregroundColor: Colors.white,
+                                padding: const EdgeInsets.symmetric(
+                                  horizontal: 12,
+                                  vertical: 0,
+                                ),
+                                minimumSize: const Size(0, 32),
+                                tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                                shape: const StadiumBorder(),
                               ),
-                              minimumSize: const Size(0, 36),
-                              shape: const StadiumBorder(),
-                            ),
-                            icon: const Icon(Icons.auto_awesome_rounded,
-                                size: 15),
-                            label: const Text(
-                              'Pesan via Agen',
-                              style: TextStyle(
-                                fontSize: 12,
-                                fontWeight: FontWeight.w700,
+                              icon: const Icon(Icons.auto_awesome_rounded,
+                                  size: 13),
+                              label: const Text(
+                                'Pesan via Agen',
+                                style: TextStyle(
+                                  fontSize: 11.5,
+                                  fontWeight: FontWeight.w700,
+                                ),
                               ),
                             ),
                           ),
@@ -487,16 +489,26 @@ class _ProcurementScreenState extends State<ProcurementScreen> {
             ],
           ),
         ),
-        const SizedBox(height: 6),
-        ...filtered.map(
-          (item) => Padding(
-            padding: const EdgeInsets.fromLTRB(20, 0, 20, 8),
-            child: _CatalogRowCard(
-              item: item,
-              onTap: () => widget.onOpenIngredientStores(item),
-            ),
-          ),
-        ),
+        const SizedBox(height: 4),
+        ...List.generate(filtered.length, (i) {
+          final item = filtered[i];
+          return Column(
+            children: [
+              _CatalogRowCard(
+                item: item,
+                onTap: () => widget.onOpenIngredientStores(item),
+              ),
+              if (i < filtered.length - 1)
+                Divider(
+                  height: 1,
+                  thickness: 0.8,
+                  indent: 80,
+                  endIndent: 20,
+                  color: cs.outline.withValues(alpha: 0.25),
+                ),
+            ],
+          );
+        }),
       ],
     );
   }
@@ -519,44 +531,54 @@ class _ProcurementScreenState extends State<ProcurementScreen> {
             itemBuilder: (_, idx) {
               final alert = alerts[idx];
               final isUp = alert.isUp;
-              final cardBg =
-                  isUp ? const Color(0xFFFFF1F2) : const Color(0xFFEFF8F2);
-              final borderClr = isUp
-                  ? const Color(0xFFFECDD3)
-                  : JinawiColors.emeraldPrimary.withValues(alpha: 0.22);
-              final pillBg = isUp
-                  ? const Color(0xFFC81E1E)
-                  : JinawiColors.emeraldPrimary;
-              final priceClr = isUp
-                  ? const Color(0xFFB42318)
-                  : JinawiColors.emeraldDark;
-              final deltaBg = isUp
-                  ? const Color(0xFFFEE2E2)
-                  : const Color(0xFFD7F7E0);
+              final gradColors = isUp
+                  ? const [
+                      Color(0xFFC62828),
+                      Color(0xFF9E1F1F),
+                      Color(0xFF7B1616),
+                    ]
+                  : const [
+                      Color(0xFF157A42),
+                      Color(0xFF0E5C31),
+                      Color(0xFF094222),
+                    ];
+              final accentTextClr = isUp
+                  ? const Color(0xFFFFD6D6)
+                  : const Color(0xFFECFFCE);
 
               return Padding(
                 padding: const EdgeInsets.symmetric(horizontal: 20),
                 child: GestureDetector(
                   onTap: () => _openAlertDestination(c, alert),
                   child: Container(
-                    padding: const EdgeInsets.fromLTRB(14, 12, 14, 12),
+                    padding: const EdgeInsets.fromLTRB(16, 12, 16, 12),
                     decoration: BoxDecoration(
-                      color: cardBg,
-                      borderRadius: BorderRadius.circular(22),
-                      border: Border.all(color: borderClr),
+                      borderRadius: BorderRadius.circular(14),
+                      gradient: LinearGradient(
+                        begin: Alignment.topLeft,
+                        end: Alignment.bottomRight,
+                        colors: gradColors,
+                      ),
+                      boxShadow: [
+                        BoxShadow(
+                          color: gradColors.last.withValues(alpha: 0.2),
+                          blurRadius: 12,
+                          offset: const Offset(0, 5),
+                        ),
+                      ],
                     ),
                     child: Column(
-                      mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                      mainAxisAlignment: MainAxisAlignment.center,
                       children: [
                         Row(
                           children: [
                             Container(
                               padding: const EdgeInsets.symmetric(
-                                horizontal: 10,
-                                vertical: 4,
+                                horizontal: 9,
+                                vertical: 3.5,
                               ),
                               decoration: BoxDecoration(
-                                color: pillBg,
+                                color: Colors.white.withValues(alpha: 0.2),
                                 borderRadius: BorderRadius.circular(50),
                               ),
                               child: Row(
@@ -585,69 +607,76 @@ class _ProcurementScreenState extends State<ProcurementScreen> {
                             Icon(
                               Icons.schedule_rounded,
                               size: 13,
-                              color: cs.onSurfaceVariant,
+                              color: Colors.white.withValues(alpha: 0.8),
                             ),
                             const SizedBox(width: 4),
                             Text(
                               c.marketUpdatedAtLabel ?? 'Live Bapanas',
                               style: tt.labelSmall?.copyWith(
-                                color: cs.onSurfaceVariant,
+                                color: Colors.white.withValues(alpha: 0.85),
                                 fontSize: 10.5,
                               ),
                             ),
-                            const SizedBox(width: 4),
+                            const SizedBox(width: 6),
                             InkWell(
                               onTap: c.isLoadingMarketAlerts
                                   ? null
                                   : () => c.refreshPublicMarketPrices(
                                         silent: false,
                                       ),
+                              borderRadius: BorderRadius.circular(50),
                               child: c.isLoadingMarketAlerts
-                                  ? SizedBox(
+                                  ? const SizedBox(
                                       width: 13,
                                       height: 13,
                                       child: CircularProgressIndicator(
                                         strokeWidth: 1.8,
-                                        color: priceClr,
+                                        color: Colors.white,
                                       ),
                                     )
                                   : Icon(
                                       Icons.refresh_rounded,
                                       size: 15,
-                                      color: cs.onSurfaceVariant,
+                                      color:
+                                          Colors.white.withValues(alpha: 0.9),
                                     ),
                             ),
                           ],
                         ),
+                        const SizedBox(height: 6),
                         Row(
+                          crossAxisAlignment: CrossAxisAlignment.center,
                           children: [
-                            Container(
-                              width: 66,
-                              height: 66,
-                              decoration: BoxDecoration(
-                                color: Colors.white,
-                                borderRadius: BorderRadius.circular(16),
-                              ),
-                              padding: const EdgeInsets.all(6),
-                              child: alert.imageUrl != null
-                                  ? Image.network(
-                                      alert.imageUrl!,
-                                      fit: BoxFit.contain,
-                                      errorBuilder: (_, _, _) =>
-                                          CategoryIllustration(
+                            SizedBox(
+                              width: 108,
+                              height: 98,
+                              child: ClipRect(
+                                child: alert.imageUrl != null
+                                    ? Transform.scale(
+                                        scale: 1.42,
+                                        child: Image.network(
+                                          alert.imageUrl!,
+                                          fit: BoxFit.contain,
+                                          errorBuilder: (_, _, _) =>
+                                              CommodityIllustration(
+                                            name: alert.name,
+                                            category: alert.category,
+                                            size: 92,
+                                          ),
+                                        ),
+                                      )
+                                    : CommodityIllustration(
+                                        name: alert.name,
                                         category: alert.category,
-                                        size: 46,
+                                        size: 92,
                                       ),
-                                    )
-                                  : CategoryIllustration(
-                                      category: alert.category,
-                                      size: 46,
-                                    ),
+                              ),
                             ),
-                            const SizedBox(width: 12),
+                            const SizedBox(width: 14),
                             Expanded(
                               child: Column(
                                 crossAxisAlignment: CrossAxisAlignment.start,
+                                mainAxisSize: MainAxisSize.min,
                                 children: [
                                   Text(
                                     alert.name,
@@ -655,78 +684,69 @@ class _ProcurementScreenState extends State<ProcurementScreen> {
                                     overflow: TextOverflow.ellipsis,
                                     style: tt.titleSmall?.copyWith(
                                       fontWeight: FontWeight.w800,
-                                      color: cs.onSurface,
+                                      color: Colors.white,
                                     ),
                                   ),
+                                  const SizedBox(height: 1),
                                   Text(
                                     '${formatRupiah(alert.todayPrice)}/${alert.unit}',
                                     maxLines: 1,
                                     overflow: TextOverflow.ellipsis,
                                     style: tt.titleMedium?.copyWith(
                                       fontWeight: FontWeight.w900,
-                                      color: priceClr,
+                                      color: Colors.white,
                                     ),
                                   ),
-                                  const SizedBox(height: 3),
+                                  const SizedBox(height: 6),
                                   Row(
                                     children: [
-                                      Container(
-                                        padding: const EdgeInsets.symmetric(
-                                          horizontal: 7,
-                                          vertical: 2,
-                                        ),
-                                        decoration: BoxDecoration(
-                                          color: deltaBg,
-                                          borderRadius:
-                                              BorderRadius.circular(50),
-                                        ),
-                                        child: Text(
-                                          alert.trendLabel,
-                                          style: tt.labelSmall?.copyWith(
-                                            fontWeight: FontWeight.w800,
-                                            fontSize: 10,
-                                            color: priceClr,
+                                      Flexible(
+                                        child: Container(
+                                          padding: const EdgeInsets.symmetric(
+                                            horizontal: 8,
+                                            vertical: 3,
+                                          ),
+                                          decoration: BoxDecoration(
+                                            color: Colors.white
+                                                .withValues(alpha: 0.18),
+                                            borderRadius:
+                                                BorderRadius.circular(50),
+                                          ),
+                                          child: Text(
+                                            alert.trendLabel,
+                                            maxLines: 1,
+                                            overflow: TextOverflow.ellipsis,
+                                            style: tt.labelSmall?.copyWith(
+                                              fontWeight: FontWeight.w800,
+                                              fontSize: 10,
+                                              color: accentTextClr,
+                                            ),
                                           ),
                                         ),
                                       ),
-                                      const SizedBox(width: 5),
-                                      Expanded(
-                                        child: Text(
-                                          'dari kemarin',
-                                          maxLines: 1,
-                                          overflow: TextOverflow.ellipsis,
-                                          style: tt.labelSmall?.copyWith(
-                                            fontSize: 10,
-                                            color: cs.onSurfaceVariant,
+                                      const SizedBox(width: 8),
+                                      Row(
+                                        mainAxisSize: MainAxisSize.min,
+                                        children: [
+                                          Text(
+                                            'Lihat Detail',
+                                            style: tt.labelSmall?.copyWith(
+                                              fontWeight: FontWeight.w800,
+                                              color: Colors.white,
+                                              fontSize: 11,
+                                            ),
                                           ),
-                                        ),
+                                          const SizedBox(width: 2),
+                                          const Icon(
+                                            Icons.arrow_forward_rounded,
+                                            size: 13,
+                                            color: Colors.white,
+                                          ),
+                                        ],
                                       ),
                                     ],
                                   ),
                                 ],
-                              ),
-                            ),
-                            const SizedBox(width: 8),
-                            Container(
-                              padding: const EdgeInsets.symmetric(
-                                horizontal: 10,
-                                vertical: 9,
-                              ),
-                              decoration: BoxDecoration(
-                                color: Colors.white,
-                                borderRadius: BorderRadius.circular(14),
-                                border: Border.all(
-                                  color: cs.outline.withValues(alpha: 0.25),
-                                ),
-                              ),
-                              child: Text(
-                                'Lihat\nDetail →',
-                                textAlign: TextAlign.center,
-                                style: tt.labelSmall?.copyWith(
-                                  fontWeight: FontWeight.w800,
-                                  color: JinawiColors.emeraldDark,
-                                  height: 1.25,
-                                ),
                               ),
                             ),
                           ],
@@ -822,71 +842,79 @@ class _CatalogRowCard extends StatelessWidget {
     final badgeBg = isUp ? cs.errorContainer : const Color(0xFFE7F5EC);
     final badgeFg = isUp ? cs.error : JinawiColors.emeraldPrimary;
 
-    return Material(
-      color: cs.surface,
-      shape: RoundedRectangleBorder(
-        borderRadius: BorderRadius.circular(16),
-        side: BorderSide(color: cs.outline.withValues(alpha: 0.3)),
-      ),
-      child: InkWell(
-        onTap: onTap,
-        borderRadius: BorderRadius.circular(16),
-        child: Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
-          child: Row(
-            children: [
-              ClipRRect(
-                borderRadius: BorderRadius.circular(12),
-                child: Image.asset(
-                  JinawiAssets.ingredientImage(item.key),
-                  width: 44,
-                  height: 44,
-                  fit: BoxFit.cover,
-                ),
+    return InkWell(
+      onTap: onTap,
+      child: Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 11),
+        child: Row(
+          children: [
+            ClipRRect(
+              borderRadius: BorderRadius.circular(12),
+              child: Image.asset(
+                JinawiAssets.ingredientImage(item.key),
+                width: 48,
+                height: 48,
+                fit: BoxFit.cover,
               ),
-              const SizedBox(width: 12),
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(
-                      item.name,
-                      style: tt.titleSmall?.copyWith(fontWeight: FontWeight.w700),
-                    ),
-                    Text(
-                      'Acuan Bapanas',
-                      style: tt.bodySmall,
-                    ),
-                  ],
-                ),
-              ),
-              Column(
-                crossAxisAlignment: CrossAxisAlignment.end,
+            ),
+            const SizedBox(width: 12),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
                   Text(
-                    '${formatRupiah(item.todayAvgPrice)}/${item.unit}',
-                    style: tt.titleSmall?.copyWith(fontWeight: FontWeight.w800),
-                  ),
-                  const SizedBox(height: 3),
-                  Container(
-                    padding:
-                        const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
-                    decoration: BoxDecoration(
-                      color: badgeBg,
-                      borderRadius: BorderRadius.circular(50),
+                    item.name,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: tt.bodyMedium?.copyWith(
+                      fontWeight: FontWeight.w700,
+                      fontSize: 14,
+                      color: cs.onSurface,
                     ),
-                    child: Text(
-                      isUp ? '+${item.changePercent}%' : '${item.changePercent}%',
-                      style: tt.labelSmall?.copyWith(
-                        fontWeight: FontWeight.w700,
-                        color: badgeFg,
-                      ),
+                  ),
+                  const SizedBox(height: 2),
+                  Text(
+                    'Acuan Bapanas',
+                    style: tt.bodySmall?.copyWith(
+                      color: cs.onSurfaceVariant,
+                      fontSize: 11.5,
                     ),
                   ),
                 ],
               ),
-            ],
-          ),
+            ),
+            const SizedBox(width: 10),
+            Column(
+              crossAxisAlignment: CrossAxisAlignment.end,
+              children: [
+                Text(
+                  '${formatRupiah(item.todayAvgPrice)}/${item.unit}',
+                  style: tt.bodyMedium?.copyWith(
+                    fontWeight: FontWeight.w800,
+                    fontSize: 13.5,
+                    color: cs.onSurface,
+                  ),
+                ),
+                const SizedBox(height: 3),
+                Container(
+                  padding:
+                      const EdgeInsets.symmetric(horizontal: 7, vertical: 2),
+                  decoration: BoxDecoration(
+                    color: badgeBg,
+                    borderRadius: BorderRadius.circular(50),
+                  ),
+                  child: Text(
+                    isUp ? '+${item.changePercent}%' : '${item.changePercent}%',
+                    style: tt.labelSmall?.copyWith(
+                      fontWeight: FontWeight.w800,
+                      fontSize: 10.5,
+                      color: badgeFg,
+                    ),
+                  ),
+                ),
+              ],
+            ),
+          ],
         ),
       ),
     );

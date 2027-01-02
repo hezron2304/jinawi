@@ -165,7 +165,7 @@ void main() {
         '/procurement',
         '/history',
         '/settings',
-        '/quote_compare',
+        '/kitchen_stock',
         '/menu_recipes',
         '/recipe_detail/${c.recipes.first.id}',
         '/agent_workflow',

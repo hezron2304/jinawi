@@ -187,6 +187,7 @@ class JinawiController extends ChangeNotifier {
   BusinessProfile profile = const BusinessProfile();
   List<StoreProfile> subscribedStores =
       List<StoreProfile>.from(MockStoreSimulator.stores);
+  List<ChatHistorySession> chatHistorySessions = [];
   List<Recipe> recipes = List<Recipe>.from(MockStoreSimulator.defaultRecipes);
   List<IngredientCatalogItem> catalog =
       List<IngredientCatalogItem>.from(MockStoreSimulator.catalogItems);
@@ -228,6 +229,14 @@ class JinawiController extends ChangeNotifier {
   bool awaitingStorePostConfirm = false;
   bool isOrderReceived = false;
   String? postOrderStatusNote;
+  final Set<int> receivedItemIndexes = {};
+  final Set<String> receivedStoreIds = {};
+
+  bool get areAllOrderItemsReceived {
+    final run = activeRun;
+    if (run == null || run.items.isEmpty) return false;
+    return receivedItemIndexes.length >= run.items.length;
+  }
   String? liveAgentEventBanner;
   bool liveAgentEventIsAlert = false;
   final Map<String, StoreQuote> _liveQuotesByKey = {};
@@ -275,12 +284,15 @@ class JinawiController extends ChangeNotifier {
     _outOfStockLiveKeys.clear();
     _liveNegotiationRoundByStore.clear();
     _liveFinalizedStoreIds.clear();
+    receivedItemIndexes.clear();
+    receivedStoreIds.clear();
   }
 
   // Dynamic menu + user-editable ingredients before Gate 1
   Recipe? _activeOverrideRecipe;
   int? _activeOverridePortions;
   double? _activeOverrideDeadline;
+  bool deliveryTimeConfirmedByUser = false;
   List<EditableNeedItem> editableNeeds = [];
   bool needsConfirmedByUser = false;
   Map<String, double> kitchenStockKg = {};
@@ -349,6 +361,95 @@ class JinawiController extends ChangeNotifier {
     notifyListeners();
   }
 
+  bool get activeMenuHasCustomSellPrice {
+    final override = _activeOverrideRecipe;
+    if (override?.sellPricePerPortion != null) return true;
+    final run = activeRun;
+    if (run == null) return false;
+    final match = recipes
+        .where((r) => r.menuName.toLowerCase() == run.menuName.toLowerCase())
+        .firstOrNull;
+    return match?.sellPricePerPortion != null;
+  }
+
+  Future<void> updateActiveMenuSellPrice(int sellPrice) async {
+    final cleanPrice = sellPrice.clamp(1000, 5000000);
+    final run = activeRun;
+    final targetName =
+        (_activeOverrideRecipe?.menuName ?? run?.menuName ?? '').toLowerCase();
+    final targetId = _activeOverrideRecipe?.id;
+
+    if (_activeOverrideRecipe != null) {
+      _activeOverrideRecipe =
+          _activeOverrideRecipe!.copyWith(sellPricePerPortion: cleanPrice);
+    }
+
+    var savedToList = false;
+    recipes = recipes.map((r) {
+      if ((targetId != null && r.id == targetId) ||
+          (targetName.isNotEmpty && r.menuName.toLowerCase() == targetName)) {
+        savedToList = true;
+        return r.copyWith(sellPricePerPortion: cleanPrice);
+      }
+      return r;
+    }).toList();
+    if (savedToList) {
+      await _storage.saveRecipes(recipes);
+    }
+
+    if (run != null) {
+      final newBreakdown = DeterministicEngine.computePortionCost(
+        items: run.items,
+        portions: run.portions,
+        fixedCostPerPortion: run.breakdown.fixedCostPerPortion,
+        sellPricePerPortion: cleanPrice,
+        maxCostRatio: profile.maxCostRatio,
+      );
+      final (newRescues, newCombos) =
+          DeterministicEngine.proposeRescueOptions(
+        breakdown: newBreakdown,
+        portions: run.portions,
+        menuName: run.menuName,
+      );
+      activeRun = ProcurementRun(
+        runId: run.runId,
+        idempotencyKey: run.idempotencyKey,
+        rawOrderText: run.rawOrderText,
+        menuName: run.menuName,
+        portions: run.portions,
+        deadlineHour: run.deadlineHour,
+        scenario: run.scenario,
+        priceBands: run.priceBands,
+        needs: run.needs,
+        quotes: run.quotes,
+        negotiations: run.negotiations,
+        items: run.items,
+        totalSpend: run.totalSpend,
+        baselineSpend: run.baselineSpend,
+        exceedsDailyCap: run.exceedsDailyCap,
+        breakdown: newBreakdown,
+        rescueOptions: newRescues,
+        rescueCombos: newCombos,
+        appliedRescueIds: run.appliedRescueIds,
+        cartHash: run.cartHash,
+        approvalStatus: run.approvalStatus,
+        mismatch: run.mismatch,
+        includesRecipeChangeL2: run.includesRecipeChangeL2,
+        aiExplanation: run.aiExplanation,
+        recommendedStoreIds: run.recommendedStoreIds,
+        selectedStoreIds: run.selectedStoreIds,
+        gate1Approved: run.gate1Approved,
+        chatTranscript: run.chatTranscript,
+        activeChannelCode: run.activeChannelCode,
+        channelFallbackNotice: run.channelFallbackNotice,
+        purchaseFormatOverrides: run.purchaseFormatOverrides,
+      );
+    }
+    snackbarMessage =
+        'Harga jual menu diperbarui ke ${formatRupiah(cleanPrice)}/porsi.';
+    notifyListeners();
+  }
+
   Future<void> updateRecipeSellPrice(String recipeId, int sellPrice) async {
     final cleanPrice = sellPrice.clamp(1000, 5000000);
     recipes = recipes
@@ -390,6 +491,7 @@ class JinawiController extends ChangeNotifier {
       final savedRecipes = await _storage.loadRecipes();
       final savedStores = await _storage.loadSubscribedStores();
       final savedStock = await _storage.loadKitchenStock();
+      final savedChatHistory = await _storage.loadChatHistorySessions();
 
       darkTheme = stored.darkTheme;
       language = AppI18n.normalizeLanguage(stored.language);
@@ -398,11 +500,13 @@ class JinawiController extends ChangeNotifier {
       profile = profile.copyWith(
         ownerName: stored.ownerName,
         businessName: stored.businessName,
+        deliveryAddress: stored.deliveryAddress,
         district: stored.district,
         city: stored.city,
         sellPricePerPortion: stored.sellPrice,
         maxCostRatio: stored.maxCostRatio,
         dailySpendCap: stored.dailySpendCap,
+        businessOpenHour: stored.businessOpenHour,
         whatsappMode: stored.whatsappMode,
       );
       orderHistory = savedOrders;
@@ -411,6 +515,7 @@ class JinawiController extends ChangeNotifier {
       }
       subscribedStores = savedStores;
       kitchenStockKg = savedStock;
+      chatHistorySessions = savedChatHistory;
       _syncPolicyWhitelist();
       _refreshActiveRunAfterStoreChange();
       notifyListeners();
@@ -492,11 +597,136 @@ class JinawiController extends ChangeNotifier {
 
   int get unreadCount => notifications.where((e) => e.isUnread).length;
 
+  String deliveryScheduleLabel(double deadlineHour) {
+    final dayLabel = estimatedDeliveryDayLabel(deadlineHour: deadlineHour);
+    final capDay = dayLabel[0].toUpperCase() + dayLabel.substring(1);
+    if (deadlineHour <= 0.1) return 'Fleksibel ($dayLabel, sesuai toko)';
+    return '$capDay sebelum ${formatHour(deadlineHour)}';
+  }
+
+  void updateActiveDeadlineHour(double hour) {
+    final clean = hour <= 0.1 ? 0.0 : hour.clamp(4.0, 22.0);
+    _activeOverrideDeadline = clean;
+    deliveryTimeConfirmedByUser = true;
+    final run = activeRun;
+    if (run != null) {
+      activeRun = ProcurementRun(
+        runId: run.runId,
+        idempotencyKey: run.idempotencyKey,
+        rawOrderText: run.rawOrderText,
+        menuName: run.menuName,
+        portions: run.portions,
+        deadlineHour: clean,
+        scenario: run.scenario,
+        priceBands: run.priceBands,
+        needs: run.needs,
+        quotes: run.quotes,
+        negotiations: run.negotiations,
+        items: run.items,
+        totalSpend: run.totalSpend,
+        baselineSpend: run.baselineSpend,
+        exceedsDailyCap: run.exceedsDailyCap,
+        breakdown: run.breakdown,
+        rescueOptions: run.rescueOptions,
+        rescueCombos: run.rescueCombos,
+        appliedRescueIds: run.appliedRescueIds,
+        cartHash: run.cartHash,
+        approvalStatus: run.approvalStatus,
+        mismatch: run.mismatch,
+        includesRecipeChangeL2: run.includesRecipeChangeL2,
+        aiExplanation: run.aiExplanation,
+        recommendedStoreIds: run.recommendedStoreIds,
+        selectedStoreIds: run.selectedStoreIds,
+        gate1Approved: run.gate1Approved,
+        chatTranscript: run.chatTranscript,
+        activeChannelCode: run.activeChannelCode,
+        channelFallbackNotice: run.channelFallbackNotice,
+        purchaseFormatOverrides: run.purchaseFormatOverrides,
+      );
+    }
+    notifyListeners();
+  }
+
+  /// Smartly determines whether delivery is for today (`hari ini`) or tomorrow (`besok`):
+  /// 1. Explicit words in prompt ("hari ini" / "besok") win.
+  /// 2. If user chose/wrote a specific [deadlineHour]:
+  ///    - If that hour is still ahead today (> now + 30 min) -> "hari ini"
+  ///    - If that hour already passed today (<= now + 30 min) -> "besok"
+  /// 3. If flexible (deadlineHour <= 0.1):
+  ///    - Before 18:00 -> "hari ini" (flexible same-day delivery to prep for today/tomorrow)
+  ///    - 18:00 or later -> "besok"
+  String estimatedDeliveryDayLabel({
+    double? deadlineHour,
+    String? rawOrderText,
+  }) {
+    final lower = (rawOrderText ?? activeRun?.rawOrderText ?? '').toLowerCase();
+    if (lower.contains('hari ini') ||
+        lower.contains('sekarang') ||
+        lower.contains('cepat')) {
+      return 'hari ini';
+    }
+    if (lower.contains('besok')) {
+      return 'besok';
+    }
+    final now = DateTime.now();
+    final nowHour = now.hour + now.minute / 60.0;
+    final targetHour = deadlineHour ?? activeRun?.deadlineHour ?? 0.0;
+    if (targetHour > 0.1) {
+      return targetHour <= nowHour + 0.5 ? 'besok' : 'hari ini';
+    }
+    return nowHour >= 18.0 ? 'besok' : 'hari ini';
+  }
+
+  String _formatGate1InquiryText({
+    required String greetingTarget,
+    required String businessName,
+    required double deadlineHour,
+    required String itemizedLines,
+  }) {
+    final dayLabel = estimatedDeliveryDayLabel(deadlineHour: deadlineHour);
+    final openLabel = formatHour(profile.businessOpenHour);
+    final now = DateTime.now();
+    final nowHour = now.hour + now.minute / 60.0;
+    final scheduleSentence = deadlineHour <= 0.1
+        ? (dayLabel == 'hari ini' && nowHour >= profile.businessOpenHour
+            ? 'Mau tanya stok dan harga untuk kirim hari ini (fleksibel untuk persiapan buka besok jam $openLabel):'
+            : 'Mau tanya stok dan harga untuk pengiriman $dayLabel (fleksibel, usaha kami buka jam $openLabel):')
+        : 'Mau tanya stok dan harga untuk pengiriman $dayLabel sebelum ${formatHour(deadlineHour)}:';
+    final closing = deadlineHour <= 0.1
+        ? 'Boleh info harga per 1 kg masing-masing bahan (bukan total semuanya), ongkir, dan estimasi jam kirimnya ya kak? Contoh: Apel 30rb/kg. Terima kasih.'
+        : 'Boleh info harga per 1 kg masing-masing bahan (bukan total semuanya) dan ongkirnya ya kak? Contoh: Apel 30rb/kg. Terima kasih.';
+    return 'Halo $greetingTarget, saya dari $businessName. $scheduleSentence\n\n'
+        '$itemizedLines\n\n'
+        '$closing';
+  }
+
+  String _formatGate2ConfirmText({
+    required String hashShort,
+    required double deadlineHour,
+    required String itemsLines,
+    required int totalAmount,
+  }) {
+    final dayLabel = estimatedDeliveryDayLabel(deadlineHour: deadlineHour);
+    final scheduleLine = deadlineHour <= 0.1
+        ? '$dayLabel (sesuai jadwal toko)'
+        : '$dayLabel sebelum ${formatHour(deadlineHour)}';
+    return 'Halo kak, kami konfirmasi pesanan dari ${profile.businessName} (kode #$hashShort).\n'
+        'Pengiriman: $scheduleLine.\n\n'
+        'Daftar Pesanan:\n'
+        '$itemsLines\n\n'
+        'Total: ${formatRupiah(totalAmount)}\n\n'
+        'Alamat Pengiriman:\n'
+        '${profile.fullDeliveryAddress}\n'
+        'Penerima: ${profile.ownerName}\n\n'
+        'Mohon konfirmasi kesiapannya ya kak, terima kasih.';
+  }
+
   Future<void> refreshProfileFromStorage() async {
     final prefs = await _storage.loadPrefs();
     profile = profile.copyWith(
       ownerName: prefs.ownerName,
       businessName: prefs.businessName,
+      deliveryAddress: prefs.deliveryAddress,
       district: prefs.district,
       city: prefs.city,
     );
@@ -509,6 +739,7 @@ class JinawiController extends ChangeNotifier {
     await _storage.updateBusinessSettings(
       ownerName: profile.ownerName,
       businessName: profile.businessName,
+      deliveryAddress: profile.deliveryAddress,
       district: profile.district,
       city: profile.city,
       sellPrice: profile.sellPricePerPortion,
@@ -874,11 +1105,13 @@ class JinawiController extends ChangeNotifier {
   Future<void> updateBusinessSettings({
     required String ownerName,
     required String businessName,
+    String? deliveryAddress,
     String? district,
     String? city,
     required int sellPrice,
     required double maxCostRatio,
     required int dailySpendCap,
+    double? businessOpenHour,
     required WhatsAppMode whatsappMode,
   }) async {
     final cleanOwner =
@@ -886,6 +1119,9 @@ class JinawiController extends ChangeNotifier {
     final cleanBiz = businessName.trim().isEmpty
         ? 'Warung Nasi Sari Rasa'
         : businessName.trim();
+    final cleanAddress = deliveryAddress == null
+        ? profile.deliveryAddress
+        : deliveryAddress.trim();
     final cleanDistrict = (district == null || district.trim().isEmpty)
         ? profile.district
         : district.trim();
@@ -895,25 +1131,31 @@ class JinawiController extends ChangeNotifier {
     final cleanPrice = sellPrice.clamp(5000, 200000);
     final cleanRatio = maxCostRatio.clamp(0.20, 0.80);
     final cleanCap = dailySpendCap.clamp(200000, 50000000);
+    final cleanOpenHour = (businessOpenHour ?? profile.businessOpenHour)
+        .clamp(4.0, 22.0);
 
     profile = profile.copyWith(
       ownerName: cleanOwner,
       businessName: cleanBiz,
+      deliveryAddress: cleanAddress,
       district: cleanDistrict,
       city: cleanCity,
       sellPricePerPortion: cleanPrice,
       maxCostRatio: cleanRatio,
       dailySpendCap: cleanCap,
+      businessOpenHour: cleanOpenHour,
       whatsappMode: whatsappMode,
     );
     await _storage.updateBusinessSettings(
       ownerName: cleanOwner,
       businessName: cleanBiz,
+      deliveryAddress: cleanAddress,
       district: cleanDistrict,
       city: cleanCity,
       sellPrice: cleanPrice,
       maxCostRatio: cleanRatio,
       dailySpendCap: cleanCap,
+      businessOpenHour: cleanOpenHour,
       whatsappMode: whatsappMode,
     );
 
@@ -1208,25 +1450,34 @@ class JinawiController extends ChangeNotifier {
         .replaceAll(RegExp(r'[^a-z0-9\s]'), ' ')
         .split(RegExp(r'\s+'))
         .where((w) =>
-            w.length >= 3 && !stopWords.contains(w) && int.tryParse(w) == null)
+            w.length >= 2 && !stopWords.contains(w) && int.tryParse(w) == null)
         .toList();
     if (words.isEmpty) return null;
 
-    Recipe? best;
-    int bestScore = 0;
+    // 1) Exact recipe name contained in user's prompt (e.g., "20 jus apel" -> "Jus Apel")
     for (final r in recipes) {
-      final rLower = r.menuName.toLowerCase();
-      if (lower.contains(rLower)) return r;
-      int score = 0;
-      for (final w in words) {
-        if (rLower.contains(w)) score++;
-      }
-      if (score > bestScore) {
-        bestScore = score;
-        best = r;
+      final rLower = r.menuName.trim().toLowerCase();
+      if (rLower.isEmpty) continue;
+      if (RegExp(r'\b' + RegExp.escape(rLower) + r'\b').hasMatch(lower)) {
+        return r;
       }
     }
-    return bestScore > 0 ? best : null;
+
+    // 2) Strict all-words match (prevents "Jus Jeruk" from matching "Jus Apel" just because of "jus"!)
+    for (final r in recipes) {
+      final rWords = r.menuName
+          .toLowerCase()
+          .replaceAll(RegExp(r'[^a-z0-9\s]'), ' ')
+          .split(RegExp(r'\s+'))
+          .where((w) => w.length >= 2 && !stopWords.contains(w))
+          .toSet();
+      if (rWords.isEmpty) continue;
+      final userSet = words.toSet();
+      if (userSet.length == rWords.length && userSet.containsAll(rWords)) {
+        return r;
+      }
+    }
+    return null;
   }
 
   int _extractPortionsOrDefault(String raw, int fallback) {
@@ -1279,7 +1530,9 @@ class JinawiController extends ChangeNotifier {
     String? aiNote;
     String menuKeyword = _cleanMenuNameFromText(query);
     int parsedPortions = _extractPortionsOrDefault(query, 20);
-    double parsedDeadline = 6.0;
+    // Jam pengiriman WAJIB diatur manual oleh pengguna setiap kali buat pesanan baru
+    // (tidak boleh otomatis terisi jam 06.00).
+    const double parsedDeadline = 0.0;
 
     // 1. Try strict match against saved recipes first (0ms, no redundant API call!)
     Recipe? resolvedRecipe =
@@ -1368,6 +1621,7 @@ class JinawiController extends ChangeNotifier {
     _activeOverrideRecipe = resolvedRecipe;
     _activeOverridePortions = parsedPortions;
     _activeOverrideDeadline = parsedDeadline;
+    deliveryTimeConfirmedByUser = false;
 
     _executeDeterministicRun(
       rawOrderText: query,
@@ -1442,6 +1696,16 @@ class JinawiController extends ChangeNotifier {
   }
 
   bool confirmEditableNeeds() {
+    if (!deliveryTimeConfirmedByUser || !activeMenuHasCustomSellPrice) {
+      snackbarMessage =
+          !deliveryTimeConfirmedByUser && !activeMenuHasCustomSellPrice
+              ? 'Atur jam pengiriman dan harga jual menu dulu sebelum lanjut.'
+              : !deliveryTimeConfirmedByUser
+                  ? 'Atur jam pengiriman dulu sebelum lanjut.'
+                  : 'Atur harga jual menu baru ini dulu sebelum lanjut.';
+      notifyListeners();
+      return false;
+    }
     final chosen =
         editableNeeds.where((e) => e.selected && e.quantityKg > 0).toList();
     if (chosen.isEmpty) {
@@ -1458,6 +1722,8 @@ class JinawiController extends ChangeNotifier {
       menuName: _activeOverrideRecipe?.menuName ?? currentRun.menuName,
       fixedCostPerPortion: _activeOverrideRecipe?.fixedCostPerPortion ??
           currentRun.breakdown.fixedCostPerPortion,
+      sellPricePerPortion: _activeOverrideRecipe?.sellPricePerPortion ??
+          currentRun.breakdown.sellPricePerPortion,
       ingredients: chosen
           .map((e) => RecipeIngredient(
                 key: e.key,
@@ -2162,10 +2428,12 @@ class JinawiController extends ChangeNotifier {
           continue;
         }
 
-        final inquiryText =
-            'Halo ${builtIn ? 'kak' : store.name}, saya dari $businessName. Mau tanya stok dan harga untuk besok (antar sebelum ${formatHour(run.deadlineHour)}):\n'
-            '$itemizedLines\n'
-            'Boleh info harga per 1 kg masing-masing bahan (bukan total semuanya) dan ongkirnya ya kak? Contoh: Apel 30rb/kg. Terima kasih.';
+        final inquiryText = _formatGate1InquiryText(
+          greetingTarget: builtIn ? 'kak' : store.name,
+          businessName: businessName,
+          deadlineHour: run.deadlineHour,
+          itemizedLines: itemizedLines,
+        );
         final result = await TelegramChannelAdapter.sendMessage(
           chatId: targetChat,
           text: inquiryText,
@@ -2178,6 +2446,9 @@ class JinawiController extends ChangeNotifier {
             _liveTelegramChatByStoreId[store.id] = chatId;
             _liveTelegramStoreIdByChat[chatId] = store.id;
             liveNotes.add(note);
+            final scheduleNote = run.deadlineHour <= 0.1
+                ? 'jadwal fleksibel'
+                : 'antar sebelum ${formatHour(run.deadlineHour)}';
             liveMessages.add(
               StoreChatMessage(
                 id: _nextId('msg'),
@@ -2186,7 +2457,7 @@ class JinawiController extends ChangeNotifier {
                 fromAgent: true,
                 isBindingOrder: false,
                 text:
-                    'Tanya harga & stok untuk ${run.portions} ${run.menuName} ($needsSummary), antar sebelum ${formatHour(run.deadlineHour)}. Belum memesan.',
+                    'Tanya harga & stok bahan ($needsSummary), $scheduleNote. Belum memesan.',
                 channelCode: 'telegram',
                 timestampLabel: now,
               ),
@@ -2443,6 +2714,9 @@ class JinawiController extends ChangeNotifier {
           .join(', ');
       final subtotal =
           storeItems.fold<int>(0, (sum, e) => sum + e.lineTotalWithShipping);
+      final scheduleLine = run.deadlineHour <= 0.1
+          ? 'sesuai jadwal toko'
+          : 'sebelum ${formatHour(run.deadlineHour)}';
       return StoreChatMessage(
         id: _nextId('msg'),
         storeId: storeItems.first.storeId,
@@ -2450,7 +2724,13 @@ class JinawiController extends ChangeNotifier {
         fromAgent: true,
         isBindingOrder: true,
         text:
-            'PESANAN FINAL (G2 #${run.cartHash.substring(0, 8)}): Kami konfirmasi beli $itemSummary (total ${formatRupiah(subtotal)}) kirim besok sebelum ${formatHour(run.deadlineHour)}. Pembayaran langsung oleh pemilik.',
+            'PESANAN FINAL (G2 #${run.cartHash.substring(0, 8)})\n'
+            'Pengiriman: $scheduleLine\n\n'
+            'Daftar Pesanan: $itemSummary\n'
+            'Total: ${formatRupiah(subtotal)}\n\n'
+            'Alamat Pengiriman:\n${profile.fullDeliveryAddress}\n'
+            'Penerima: ${profile.ownerName}\n\n'
+            'Pembayaran langsung oleh pemilik.',
         channelCode: channelCode,
         timestampLabel: now,
       );
@@ -2502,6 +2782,8 @@ class JinawiController extends ChangeNotifier {
     if (profile.whatsappMode == WhatsAppMode.telegram) {
       awaitingStorePostConfirm = true;
       isOrderReceived = false;
+      receivedItemIndexes.clear();
+      receivedStoreIds.clear();
       postOrderStatusNote =
           'Menunggu konfirmasi kesiapan dari toko di Telegram...';
       final liveStoreIds = _liveTelegramChatByStoreId.keys.toSet();
@@ -2529,10 +2811,12 @@ class JinawiController extends ChangeNotifier {
             0,
             (sum, e) => sum + e.lineTotalWithShipping,
           );
-          final summary =
-              'Halo kak, kami konfirmasi pesanan dari ${profile.businessName} (kode #${run.cartHash.substring(0, 8)}) untuk kirim besok sebelum ${formatHour(run.deadlineHour)}:\n'
-              '$itemsLines\n'
-              'Total: ${formatRupiah(subtotal)}. Terima kasih kak.';
+          final summary = _formatGate2ConfirmText(
+            hashShort: run.cartHash.substring(0, 8),
+            deadlineHour: run.deadlineHour,
+            itemsLines: itemsLines,
+            totalAmount: subtotal,
+          );
           final result = await TelegramChannelAdapter.sendMessage(
             chatId: target.key,
             text: summary,
@@ -2552,10 +2836,12 @@ class JinawiController extends ChangeNotifier {
             .map((it) =>
                 '• ${it.ingredientName}: ${DeterministicEngine.formatQtyPlain(it.quantityKg, it.unitLabel)} (${formatRupiah(it.lineSubtotal)})')
             .join('\n');
-        final summary =
-            'Halo kak, kami konfirmasi pesanan dari ${profile.businessName} (kode #${run.cartHash.substring(0, 8)}) untuk kirim besok sebelum ${formatHour(run.deadlineHour)}:\n'
-            '$itemsLines\n'
-            'Total: ${formatRupiah(run.totalSpend)}. Terima kasih kak.';
+        final summary = _formatGate2ConfirmText(
+          hashShort: run.cartHash.substring(0, 8),
+          deadlineHour: run.deadlineHour,
+          itemsLines: itemsLines,
+          totalAmount: run.totalSpend,
+        );
         final result = await TelegramChannelAdapter.sendMessage(
           chatId: _activeTelegramChatId,
           text: summary,
@@ -2590,6 +2876,8 @@ class JinawiController extends ChangeNotifier {
       final targetStoreIds = run.items.map((e) => e.storeId).toSet();
 
       for (final sid in targetStoreIds) {
+        if (receivedStoreIds.contains(sid)) continue;
+        receivedStoreIds.add(sid);
         final chatId = _liveTelegramChatByStoreId[sid] ??
             telegramChatIdForStore(sid);
         if (chatId == null || chatId.isEmpty || sentChats.contains(chatId)) {
@@ -2619,27 +2907,6 @@ class JinawiController extends ChangeNotifier {
         );
       }
 
-      if (sentChats.isEmpty &&
-          _activeTelegramChatId != null &&
-          _activeTelegramChatId!.isNotEmpty) {
-        await TelegramChannelAdapter.sendMessage(
-          chatId: _activeTelegramChatId,
-          text: thankYouMsg,
-        );
-        addedBubbles.add(
-          StoreChatMessage(
-            id: _nextId('msg'),
-            storeId: run.items.firstOrNull?.storeId ?? 'telegram_live',
-            storeName: run.items.firstOrNull?.storeName ?? 'Toko Telegram',
-            fromAgent: true,
-            isBindingOrder: false,
-            text: thankYouMsg,
-            channelCode: 'telegram',
-            timestampLabel: _nowTimeString(),
-          ),
-        );
-      }
-
       if (addedBubbles.isNotEmpty && activeRun != null) {
         activeRun = activeRun!.copyWith(
           chatTranscript: [...activeRun!.chatTranscript, ...addedBubbles],
@@ -2650,12 +2917,170 @@ class JinawiController extends ChangeNotifier {
     isOrderReceived = true;
     awaitingStorePostConfirm = false;
     postOrderStatusNote =
-        'Pesanan diterima & ucapan terima kasih terkirim ke toko. Diskusi selesai.';
+        'Pesanan selesai! Semua bahan sudah diterima dan diskusi toko ditutup.';
     liveAgentEventBanner = postOrderStatusNote;
     liveAgentEventIsAlert = false;
     stopTelegramPolling();
+    unawaited(syncActiveChatToHistory());
     snackbarMessage =
-        'Pesanan diterima! Pesan terima kasih terkirim ke toko & chat ditutup.';
+        'Pesanan selesai! Chat toko ditutup hingga Anda membuat pesanan baru.';
+    notifyListeners();
+  }
+
+  /// Toggles receipt status for a single item in Step 4 (after Gate 2).
+  /// When ALL items belonging to a specific store are checked, sends a thank-you
+  /// receipt confirmation ONLY to that store and locks it from further bot replies.
+  Future<void> toggleOrderItemReceived(int itemIndex) async {
+    final run = activeRun;
+    if (run == null ||
+        run.approvalStatus != ApprovalStatus.confirmed ||
+        isOrderReceived) {
+      return;
+    }
+    if (itemIndex < 0 || itemIndex >= run.items.length) return;
+    final storeId = run.items[itemIndex].storeId;
+    if (receivedStoreIds.contains(storeId)) return;
+    if (receivedItemIndexes.contains(itemIndex)) {
+      receivedItemIndexes.remove(itemIndex);
+      notifyListeners();
+      return;
+    }
+    receivedItemIndexes.add(itemIndex);
+    notifyListeners();
+    await _checkAndFinalizeStoreReceipt(storeId);
+  }
+
+  /// Marks every item belonging to [storeId] as received at once ("Semua diterima"),
+  /// sends the thank-you confirmation ONLY to that store, and closes its chat.
+  Future<void> markAllStoreItemsReceived(String storeId) async {
+    final run = activeRun;
+    if (run == null ||
+        run.approvalStatus != ApprovalStatus.confirmed ||
+        isOrderReceived) {
+      return;
+    }
+    for (var i = 0; i < run.items.length; i++) {
+      if (run.items[i].storeId == storeId) {
+        receivedItemIndexes.add(i);
+      }
+    }
+    notifyListeners();
+    await _checkAndFinalizeStoreReceipt(storeId);
+  }
+
+  Future<void> _checkAndFinalizeStoreReceipt(String storeId) async {
+    final run = activeRun;
+    if (run == null || receivedStoreIds.contains(storeId)) return;
+    final storeIndices = <int>[];
+    String storeName = 'Toko';
+    for (var i = 0; i < run.items.length; i++) {
+      if (run.items[i].storeId == storeId) {
+        storeIndices.add(i);
+        storeName = run.items[i].storeName;
+      }
+    }
+    if (storeIndices.isEmpty) return;
+    final allCheckedForStore = storeIndices.every(receivedItemIndexes.contains);
+    if (!allCheckedForStore) return;
+
+    receivedStoreIds.add(storeId);
+    final chatId =
+        _liveTelegramChatByStoreId[storeId] ?? telegramChatIdForStore(storeId);
+    if (chatId != null &&
+        chatId.isNotEmpty &&
+        TelegramChannelAdapter.isConfigured()) {
+      final orderCode = run.cartHash.length >= 8
+          ? run.cartHash.substring(0, 8)
+          : 'order';
+      final thankYouMsg =
+          'Terima kasih banyak Kak ($storeName), seluruh pesanan #$orderCode dari ${profile.businessName} sudah kami terima dengan baik. Semoga laris terus ya Kak!';
+      await TelegramChannelAdapter.sendMessage(
+        chatId: chatId,
+        text: thankYouMsg,
+      );
+      final bubble = StoreChatMessage(
+        id: _nextId('msg'),
+        storeId: storeId,
+        storeName: storeName,
+        fromAgent: true,
+        isBindingOrder: false,
+        text: thankYouMsg,
+        channelCode: 'telegram',
+        timestampLabel: _nowTimeString(),
+      );
+      if (activeRun != null) {
+        activeRun = activeRun!.copyWith(
+          chatTranscript: [...activeRun!.chatTranscript, bubble],
+        );
+      }
+      unawaited(syncActiveChatToHistory());
+    }
+
+    postOrderStatusNote = areAllOrderItemsReceived
+        ? 'Semua bahan dari semua toko sudah diterima! Tekan "Pesanan Selesai" untuk menutup pesanan.'
+        : 'Pesanan dari $storeName sudah diterima & ucapan terima kasih terkirim. Menunggu toko lain.';
+    liveAgentEventBanner = postOrderStatusNote;
+    liveAgentEventIsAlert = false;
+    snackbarMessage =
+        'Pesanan $storeName diterima! Ucapan terima kasih terkirim ke $storeName.';
+    notifyListeners();
+  }
+
+  /// Sends a targeted Telegram inquiry to [storeId] when some items have arrived
+  /// and one or more items are still missing.
+  Future<void> askStoreAboutMissingItems(String storeId) async {
+    final run = activeRun;
+    if (run == null || run.approvalStatus != ApprovalStatus.confirmed) return;
+
+    final receivedNames = <String>[];
+    final missingNames = <String>[];
+    String storeName = 'Toko';
+    for (var i = 0; i < run.items.length; i++) {
+      final it = run.items[i];
+      if (it.storeId != storeId) continue;
+      storeName = it.storeName;
+      if (receivedItemIndexes.contains(i)) {
+        receivedNames.add(it.ingredientName);
+      } else {
+        missingNames.add(it.ingredientName);
+      }
+    }
+    if (missingNames.isEmpty) return;
+
+    final msgText = receivedNames.isNotEmpty
+        ? 'Halo Kak ($storeName), pesanan yang baru kami terima baru ${receivedNames.length} bahan (${receivedNames.join(', ')}). Untuk ${missingNames.join(', ')} apakah masih di jalan atau ada kendala ya Kak?'
+        : 'Halo Kak ($storeName), boleh info status pengiriman untuk ${missingNames.join(', ')} ya Kak?';
+
+    final chatId =
+        _liveTelegramChatByStoreId[storeId] ?? telegramChatIdForStore(storeId);
+    if (chatId != null &&
+        chatId.isNotEmpty &&
+        TelegramChannelAdapter.isConfigured()) {
+      await TelegramChannelAdapter.sendMessage(
+        chatId: chatId,
+        text: msgText,
+      );
+    }
+
+    final bubble = StoreChatMessage(
+      id: _nextId('msg'),
+      storeId: storeId,
+      storeName: storeName,
+      fromAgent: true,
+      isBindingOrder: false,
+      text: msgText,
+      channelCode: 'telegram',
+      timestampLabel: _nowTimeString(),
+    );
+    activeRun = run.copyWith(
+      chatTranscript: [...run.chatTranscript, bubble],
+    );
+    postOrderStatusNote =
+        'Agen menanyakan ${missingNames.join(', ')} yang belum diterima ke $storeName.';
+    liveAgentEventBanner = postOrderStatusNote;
+    liveAgentEventIsAlert = true;
+    snackbarMessage = 'Pesan pengecekan bahan kurang terkirim ke $storeName.';
+    unawaited(syncActiveChatToHistory());
     notifyListeners();
   }
 
@@ -2808,10 +3233,19 @@ class JinawiController extends ChangeNotifier {
           ? 'Halo kak, terkait kendala stok $movedNames, untuk item $movedNames kami alihkan ke toko lain ya kak. Pesanan bahan lainnya (${remainingOrigItems.map((e) => e.ingredientName).join(', ')}) tetap lanjut. Terima kasih kak.'
           : 'Halo kak, terkait kendala stok $movedNames, pesanan $movedNames kami alihkan ke toko lain ya kak. Terima kasih banyak infonya.';
 
+      final repScheduleLine = run.deadlineHour <= 0.1
+          ? 'sesuai jadwal toko'
+          : 'sebelum ${formatHour(run.deadlineHour)}';
       final msgToRep =
-          'Halo ${repStore.name}, kami dari ${profile.businessName} ingin memesan tambahan (kode #${newHash.substring(0, 8)}) untuk kirim besok sebelum ${formatHour(run.deadlineHour)}:\n'
-          '$movedSummary\n'
-          'Total: ${formatRupiah(movedTotal)}. Mohon konfirmasi ketersediaan & kesiapannya ya kak. Terima kasih.';
+          'Halo ${repStore.name}, kami dari ${profile.businessName} ingin memesan tambahan (kode #${newHash.substring(0, 8)}).\n'
+          'Pengiriman: $repScheduleLine.\n\n'
+          'Daftar Pesanan:\n'
+          '$movedSummary\n\n'
+          'Total: ${formatRupiah(movedTotal)}\n\n'
+          'Alamat Pengiriman:\n'
+          '${profile.fullDeliveryAddress}\n'
+          'Penerima: ${profile.ownerName}\n\n'
+          'Mohon konfirmasi ketersediaan & kesiapannya ya kak, terima kasih.';
 
       final addedBubbles = <StoreChatMessage>[];
       final isTg = profile.whatsappMode == WhatsAppMode.telegram;
@@ -3149,6 +3583,68 @@ class JinawiController extends ChangeNotifier {
     }
   }
 
+  String _activeChatSessionId(ProcurementRun run) =>
+      'chat_${run.idempotencyKey}';
+
+  /// Snapshots the active run's chat transcript into persistent [chatHistorySessions]
+  /// so the user can browse past chat sessions by date in the Riwayat Chat screen.
+  Future<void> syncActiveChatToHistory() async {
+    final run = activeRun;
+    if (run == null || run.chatTranscript.isEmpty) return;
+    final now = DateTime.now();
+    const months = [
+      'Jan', 'Feb', 'Mar', 'Apr', 'Mei', 'Jun',
+      'Jul', 'Agu', 'Sep', 'Okt', 'Nov', 'Des',
+    ];
+    final dayKey =
+        '${now.year}-${now.month.toString().padLeft(2, '0')}-${now.day.toString().padLeft(2, '0')}';
+    final dateLabel =
+        '${now.day.toString().padLeft(2, '0')} ${months[now.month - 1]} ${now.year} • ${_nowTimeString()}';
+    final storeNames = <String>[];
+    for (final m in run.chatTranscript) {
+      if (m.storeName.trim().isNotEmpty && !storeNames.contains(m.storeName)) {
+        storeNames.add(m.storeName);
+      }
+    }
+    final sessionId = _activeChatSessionId(run);
+    final session = ChatHistorySession(
+      id: sessionId,
+      dateLabel: dateLabel,
+      dayKey: dayKey,
+      title: '${run.portions} porsi ${run.menuName}',
+      storeNames: storeNames,
+      messages: List<StoreChatMessage>.from(run.chatTranscript),
+    );
+    final idx = chatHistorySessions.indexWhere((s) => s.id == sessionId);
+    if (idx >= 0) {
+      chatHistorySessions[idx] = session;
+    } else {
+      chatHistorySessions.insert(0, session);
+    }
+    if (chatHistorySessions.length > 40) {
+      chatHistorySessions = chatHistorySessions.sublist(0, 40);
+    }
+    await _storage.saveChatHistorySessions(chatHistorySessions);
+    notifyListeners();
+  }
+
+  /// Deletes the selected chat history sessions. If the currently active
+  /// session is included, clears the active chat transcript as well.
+  Future<void> deleteChatHistorySessions(Set<String> sessionIds) async {
+    if (sessionIds.isEmpty) return;
+    chatHistorySessions = chatHistorySessions
+        .where((s) => !sessionIds.contains(s.id))
+        .toList();
+    await _storage.saveChatHistorySessions(chatHistorySessions);
+    final run = activeRun;
+    if (run != null && sessionIds.contains(_activeChatSessionId(run))) {
+      clearChatHistory();
+    } else {
+      snackbarMessage = '${sessionIds.length} riwayat chat dihapus.';
+      notifyListeners();
+    }
+  }
+
   void clearChatHistory() {
     stopTelegramPolling();
     _liveQuotesByKey.clear();
@@ -3290,10 +3786,39 @@ class JinawiController extends ChangeNotifier {
       return;
     }
 
-    // Post-confirmation (after Gate 2) monitoring: stays active until user
-    // taps "Pesanan Diterima". Uses 0 Gemini tokens for routine confirmations,
-    // and only calls Gemini + alerts phone if seller reports an issue!
-    if (run.approvalStatus == ApprovalStatus.confirmed && !isOrderReceived) {
+    // STRICT GUARD 1: If the order is ALREADY FINISHED (isOrderReceived) OR this
+    // specific store was already marked received & closed, NEVER reply, NEVER
+    // re-negotiate, and NEVER mutate the basket! Archive passively and return.
+    if (isOrderReceived ||
+        receivedStoreIds.contains(liveStoreId) ||
+        run.approvalStatus == ApprovalStatus.cancelled) {
+      final archivedBubble = StoreChatMessage(
+        id: _nextId('msg'),
+        storeId: liveStoreId,
+        storeName: liveStoreName,
+        fromAgent: false,
+        isBindingOrder: false,
+        text: msg.text,
+        channelCode: 'telegram',
+        timestampLabel: timeLabel,
+      );
+      activeRun = run.copyWith(
+        chatTranscript: [...run.chatTranscript, archivedBubble],
+      );
+      _appendTrace(
+        'telegram_ignored_closed',
+        AutonomyLevel.l0,
+        TraceStatus.ok,
+        'Pesan diabaikan — sesi pesanan dengan $liveStoreName sudah selesai',
+        'Agen tidak membalas atau menawar lagi karena pesanan telah selesai.',
+      );
+      notifyListeners();
+      return;
+    }
+
+    // STRICT GUARD 2: Post-confirmation (after Gate 2) monitoring — order is on
+    // the way. NEVER fall through to price parsing or counter-offering!
+    if (run.approvalStatus == ApprovalStatus.confirmed) {
       final incomingBubble = StoreChatMessage(
         id: _nextId('msg'),
         storeId: liveStoreId,
@@ -3425,6 +3950,35 @@ class JinawiController extends ChangeNotifier {
       return;
     }
 
+    // STRICT GUARD 3: If negotiation is already finished (or this specific store
+    // already finalized its prices and the owner is currently reviewing Step 2/3),
+    // do NOT reopen negotiation or send counter-offers automatically!
+    if (liveNegotiationFinished ||
+        _liveFinalizedStoreIds.contains(liveStoreId)) {
+      final lateBubble = StoreChatMessage(
+        id: _nextId('msg'),
+        storeId: liveStoreId,
+        storeName: liveStoreName,
+        fromAgent: false,
+        isBindingOrder: false,
+        text: msg.text,
+        channelCode: 'telegram',
+        timestampLabel: timeLabel,
+      );
+      activeRun = run.copyWith(
+        chatTranscript: [...run.chatTranscript, lateBubble],
+      );
+      _appendTrace(
+        'telegram_ignored_finalized',
+        AutonomyLevel.l0,
+        TraceStatus.ok,
+        'Pesan tambahan dari $liveStoreName dicatat (negosiasi sudah selesai)',
+        'Agen tidak menawar ulang karena negosiasi toko ini sudah final.',
+      );
+      notifyListeners();
+      return;
+    }
+
     // Parse prices via Gemini AI first, then deterministic regex fallback
     final expectedKeys = run.needs.map((n) => n.key).toList();
     final aiRes = await _aiService.parseLiveStoreReply(
@@ -3488,9 +4042,52 @@ class JinawiController extends ChangeNotifier {
     if (parsedItems.isEmpty) {
       final det = _parseLiveReplyDeterministic(msg.text, run.needs);
       parsedItems = det.items;
-      shippingFee = det.shippingFee;
-      deliveryHour = det.deliveryHour;
+      if (shippingFee == 0) {
+        shippingFee = det.shippingFee;
+      }
+      if (deliveryHour == 5.5 && det.deliveryHour != 5.5) {
+        deliveryHour = det.deliveryHour;
+      }
       parserLabel = 'Telegram Live (Deterministik)';
+    }
+
+    // Helper: apply a newly stated shippingFee across all existing quotes of this store
+    bool updatedStoreShipping = false;
+    if (shippingFee > 0) {
+      final storePrefixForShip = '$liveStoreId::';
+      for (final entry in _liveQuotesByKey.entries.toList()) {
+        if (!entry.key.startsWith(storePrefixForShip)) continue;
+        final existing = entry.value;
+        if (existing.shippingFee == shippingFee) continue;
+        final (newLandedTotal, newIsLate, newLandedScore) =
+            DeterministicEngine.computeLandedCost(
+          unitPrice: existing.unitPrice,
+          quantityKg: existing.requestedKg,
+          shippingFee: shippingFee,
+          deliveryHour: existing.deliveryHour,
+          deadlineHour: run.deadlineHour,
+          reliabilityScore: existing.store.reliabilityScore,
+          weights: profile.weights,
+        );
+        _liveQuotesByKey[entry.key] = StoreQuote(
+          id: existing.id,
+          store: existing.store,
+          ingredientKey: existing.ingredientKey,
+          ingredientName: existing.ingredientName,
+          unitPrice: existing.unitPrice,
+          availableKg: existing.availableKg,
+          requestedKg: existing.requestedKg,
+          shippingFee: shippingFee,
+          deliveryHour: existing.deliveryHour,
+          rawChatReply: existing.rawChatReply,
+          priceBandStatus: existing.priceBandStatus,
+          landedTotal: newLandedTotal,
+          landedScore: newLandedScore,
+          isLate: newIsLate,
+          parsedByLabel: existing.parsedByLabel,
+        );
+        updatedStoreShipping = true;
+      }
     }
 
     final liveBubble = StoreChatMessage(
@@ -3508,8 +4105,27 @@ class JinawiController extends ChangeNotifier {
     liveReplyCount += 1;
 
     if (parsedItems.isEmpty) {
+      // If seller mentioned shipping fee (e.g. "udah fix dan ongkirnya 20rb"),
+      // recalculate the basket immediately so the real shipping fee is applied.
+      if (updatedStoreShipping) {
+        activeRun = run.copyWith(chatTranscript: updatedTranscript);
+        _executeDeterministicRun(
+          rawOrderText: run.rawOrderText,
+          scenario: run.scenario,
+          appliedRescueIds: run.appliedRescueIds,
+          preserveNotice: false,
+          preserveGate1: true,
+          formatOverrides: run.purchaseFormatOverrides,
+        );
+      }
+
       // Plain conversational reply (e.g. "harga sudah pas / tidak bisa kurang")
       if (storeSaysFinal) {
+        final storePrefixFinal = '$liveStoreId::';
+        for (final k in _liveQuotesByKey.keys
+            .where((k) => k.startsWith(storePrefixFinal))) {
+          _finalizedLiveKeys.add(k);
+        }
         final allDone = _markLiveStoreFinal(liveStoreId);
         const closingText =
             'Baik kak, terima kasih infonya. Saya konfirmasi dulu ke pemilik warung ya, nanti segera saya kabari untuk jadinya.';
@@ -3528,11 +4144,12 @@ class JinawiController extends ChangeNotifier {
           timestampLabel: _nowTimeString(),
         );
         final statusText = allDone
-            ? 'Harga sudah final dari $liveStoreName (tidak bisa kurang). Silakan cek Margin untuk mengambil keputusan.'
-            : 'Harga dari $liveStoreName sudah final. Menunggu balasan toko lain...';
+            ? 'Harga sudah final dari $liveStoreName${shippingFee > 0 ? ' (ongkir ${formatRupiah(shippingFee)})' : ''}. Silakan cek Margin untuk mengambil keputusan.'
+            : 'Harga dari $liveStoreName sudah final${shippingFee > 0 ? ' (ongkir ${formatRupiah(shippingFee)})' : ''}. Menunggu balasan toko lain...';
         liveAgentEventBanner = statusText;
         liveAgentEventIsAlert = false;
-        activeRun = run.copyWith(
+        final baseRun = activeRun ?? run;
+        activeRun = baseRun.copyWith(
           chatTranscript: [...updatedTranscript, ackBubble],
           channelFallbackNotice: statusText,
         );
@@ -3562,7 +4179,15 @@ class JinawiController extends ChangeNotifier {
         return;
       }
 
-      // Smart conversational reply for non-price messages (e.g. "kirim ke mana?", "bentar cek stok")
+      // Smart conversational reply for non-price messages (e.g. "kirim ke mana?", "bentar cek stok", "gak bisa jam segitu")
+      final sellerLower = msg.text.toLowerCase();
+      final isScheduleConflict = RegExp(
+        r'(gak|ga|nggak|tidak|tdk|blm|belum)\s+bisa.*(jam|pagi|antar|kirim|subuh)'
+        r'|(bisanya|baru\s+bisa)\s*(antar|kirim)?\s*jam'
+        r'|(terlambat|telat|terlalu\s+pagi|belum\s+buka)',
+        caseSensitive: false,
+      ).hasMatch(sellerLower);
+
       final storeHistory = updatedTranscript
           .where((m) => m.storeId == liveStoreId)
           .toList();
@@ -3573,20 +4198,24 @@ class JinawiController extends ChangeNotifier {
       final orderSummary = run.needs
           .map((n) => '${n.name} ${formatKg(n.quantityKg)}')
           .join(', ');
-      final locParts = [
-        if (profile.district.trim().isNotEmpty) 'Kec. ${profile.district.trim()}',
-        if (profile.city.trim().isNotEmpty) profile.city.trim(),
-      ].join(', ');
+      final locParts = profile.fullDeliveryAddress;
+      final nowDt = DateTime.now();
+      final nowClock =
+          '${nowDt.hour.toString().padLeft(2, '0')}:${nowDt.minute.toString().padLeft(2, '0')}';
       final contextualRes = await _aiService.composeContextualStoreReply(
         sellerReply: msg.text,
         businessName: profile.businessName,
-        locationLabel: locParts.isEmpty ? 'Indonesia' : locParts,
+        locationLabel: locParts,
         orderSummary: orderSummary,
-        deadlineLabel: formatHour(run.deadlineHour),
+        deadlineLabel: deliveryScheduleLabel(run.deadlineHour),
         recentHistory: recentLines,
+        currentTimeLabel: nowClock,
+        businessOpenHourLabel: formatHour(profile.businessOpenHour),
+        estimatedDayLabel: estimatedDeliveryDayLabel(),
       );
 
       final nextTranscript = List<StoreChatMessage>.from(updatedTranscript);
+      String? sentReply;
       if (contextualRes case AiSuccess<String>(:final data)) {
         final cleanReply = data
             .replaceAll(
@@ -3595,25 +4224,60 @@ class JinawiController extends ChangeNotifier {
             )
             .trim();
         if (cleanReply.isNotEmpty) {
-          final sendRes = await TelegramChannelAdapter.sendMessage(
-            chatId: msg.chatId,
-            text: cleanReply,
-          );
-          if (sendRes is SentTelegram) {
-            nextTranscript.add(
-              StoreChatMessage(
-                id: _nextId('msg'),
-                storeId: liveStoreId,
-                storeName: liveStoreName,
-                fromAgent: true,
-                isBindingOrder: false,
-                text: cleanReply,
-                channelCode: 'telegram',
-                timestampLabel: _nowTimeString(),
-              ),
-            );
-          }
+          sentReply = cleanReply;
         }
+      }
+      if (sentReply == null && isScheduleConflict) {
+        sentReply =
+            'Baik kak, info jam kirimnya saya catat dulu ya. Sebentar saya konfirmasi ke pemilik usaha apakah jam tersebut cocok.';
+      }
+      if (sentReply != null) {
+        final sendRes = await TelegramChannelAdapter.sendMessage(
+          chatId: msg.chatId,
+          text: sentReply,
+        );
+        if (sendRes is SentTelegram) {
+          nextTranscript.add(
+            StoreChatMessage(
+              id: _nextId('msg'),
+              storeId: liveStoreId,
+              storeName: liveStoreName,
+              fromAgent: true,
+              isBindingOrder: false,
+              text: sentReply,
+              channelCode: 'telegram',
+              timestampLabel: _nowTimeString(),
+            ),
+          );
+        }
+      }
+
+      if (isScheduleConflict) {
+        final alertBody =
+            '$liveStoreName mengabarkan kendala waktu kirim: "${msg.text}". Agen tidak mengambil keputusan sendiri — silakan konfirmasi apakah jam tersebut cocok.';
+        liveAgentEventBanner =
+            'Konfirmasi Jam Kirim ($liveStoreName): "${msg.text}"';
+        liveAgentEventIsAlert = true;
+        _addNotification(
+          NotificationItem(
+            id: _nextId('notif'),
+            title: 'Konfirmasi Jam Kirim — $liveStoreName',
+            subtitle: alertBody,
+            timeAgo: 'Baru saja',
+            isUnread: true,
+            category: 'Negosiasi',
+          ),
+        );
+        if (notificationsEnabled) {
+          unawaited(
+            LocalNotificationService.showAgentAlert(
+              title: 'Konfirmasi Jam Kirim ($liveStoreName)',
+              body: alertBody,
+            ),
+          );
+        }
+        snackbarMessage =
+            '$liveStoreName mengusulkan jam kirim berbeda — butuh konfirmasi Anda.';
       }
 
       activeRun = run.copyWith(
@@ -3849,29 +4513,64 @@ class JinawiController extends ChangeNotifier {
     }
 
     // Keep negotiating ONLY this store's non-final items with natural
-    // human-like phrasing (ZERO emojis!)
+    // human-like phrasing (ZERO emojis!). Never propose a price >= seller's price!
     final roundForThisStore = storeRound + 1;
+    final targetProposals = <String>[];
+    for (final q in negotiableQuotes.take(4)) {
+      final band = latestRun.priceBands[q.ingredientKey];
+      final rawFloor = (band != null && band.isAvailable)
+          ? band.minPrice
+          : (q.unitPrice * 0.80).round();
+      // Never let reference floor push our counter-offer ABOVE seller's price
+      final floor = math.min(rawFloor, q.unitPrice - 500);
+      final discountFactor = roundForThisStore == 1 ? 0.90 : 0.95;
+      final rawTarget = ((q.unitPrice * discountFactor) / 500).round() * 500;
+      final safeTarget = math.min(math.max(rawTarget, floor), q.unitPrice - 500);
+      if (safeTarget >= 1000 && safeTarget < q.unitPrice) {
+        targetProposals
+            .add('${q.ingredientName} ${formatRupiah(safeTarget)}/kg');
+      } else {
+        // Already at or below floor — lock this item instead of countering higher
+        _finalizedLiveKeys.add(_liveQuoteKey(q.store.id, q.ingredientKey));
+      }
+    }
+
+    if (targetProposals.isEmpty) {
+      final allDone = _markLiveStoreFinal(liveStoreId);
+      final statusNote = allDone
+          ? 'Harga terbaik sudah dicatat dari $liveStoreName. Silakan lanjut ke Margin untuk mengambil keputusan.'
+          : 'Harga dari $liveStoreName sudah final. Menunggu balasan toko lain...';
+      liveAgentEventBanner = statusNote;
+      liveAgentEventIsAlert = false;
+      const ackMsg =
+          'Baik kak, terima kasih banyak infonya. Saya konfirmasi dulu ke pemilik warung ya, nanti segera saya kabari untuk jadinya.';
+      await TelegramChannelAdapter.sendMessage(
+        chatId: msg.chatId,
+        text: ackMsg,
+      );
+      final ackBubble = StoreChatMessage(
+        id: _nextId('msg'),
+        storeId: liveStoreId,
+        storeName: liveStoreName,
+        fromAgent: true,
+        isBindingOrder: false,
+        text: ackMsg,
+        channelCode: 'telegram',
+        timestampLabel: _nowTimeString(),
+      );
+      activeRun = latestRun.copyWith(
+        chatTranscript: [...latestRun.chatTranscript, ackBubble],
+        channelFallbackNotice: statusNote,
+      );
+      notifyListeners();
+      return;
+    }
+
     _liveNegotiationRoundByStore[liveStoreId] = roundForThisStore;
     liveNegotiationRound = _liveNegotiationRoundByStore.values.fold<int>(
       0,
       math.max,
     );
-    final targetProposals = <String>[];
-    for (final q in negotiableQuotes.take(4)) {
-      final band = latestRun.priceBands[q.ingredientKey];
-      final floor = (band != null && band.isAvailable)
-          ? band.minPrice
-          : (q.unitPrice * 0.80).round();
-      final discountFactor = roundForThisStore == 1 ? 0.90 : 0.95;
-      final rawTarget = ((q.unitPrice * discountFactor) / 500).round() * 500;
-      final safeTarget = math.max(rawTarget, floor);
-      if (safeTarget < q.unitPrice) {
-        targetProposals
-            .add('${q.ingredientName} ${formatRupiah(safeTarget)}/kg');
-      } else {
-        targetProposals.add(q.ingredientName);
-      }
-    }
 
     final proposalText = targetProposals.join(', ');
     final storeChatHistory = latestRun.chatTranscript
@@ -3982,6 +4681,7 @@ class JinawiController extends ChangeNotifier {
       'harga pas',
       'sudah pas',
       'udah pas',
+      'sdh pas',
       'nett',
       'net ',
       'mentok',
@@ -3994,7 +4694,12 @@ class JinawiController extends ChangeNotifier {
       'paling murah',
       'deal',
     ];
-    return keywords.any(lower.contains);
+    if (keywords.any(lower.contains)) return true;
+    return RegExp(
+      r'(uda+h|suda+h|sdh)\s+(fix|pas|net+|mentok)'
+      r'|(ga+k?|ngga+k?|tidak|tdk)\s+bisa',
+      caseSensitive: false,
+    ).hasMatch(lower);
   }
 
   ParsedLiveStoreReplyAi _parseLiveReplyDeterministic(
@@ -4012,6 +4717,21 @@ class JinawiController extends ChangeNotifier {
       if (val < 500) return val * 1000;
       return val;
     }
+
+    int shippingFee = 0;
+    final shipRegex = RegExp(
+      r'ongkir(?:nya)?[^0-9]{0,10}(\d+(?:[.,]\d+)?)\s*(rb|ribu|k)?',
+      caseSensitive: false,
+    );
+    final shipMatch = shipRegex.firstMatch(lower);
+    if (shipMatch != null) {
+      shippingFee =
+          parsePriceToken(shipMatch.group(1)!, shipMatch.group(2) != null);
+    }
+
+    // Strip shipping-fee phrase before parsing ingredient prices so "ongkirnya 20rb"
+    // is NEVER mistaken for an ingredient's price!
+    final textWithoutShipping = lower.replaceAll(shipRegex, ' ');
 
     // Match each ingredient keyword followed by a number
     final keywordMap = <String, List<String>>{
@@ -4031,7 +4751,7 @@ class JinawiController extends ChangeNotifier {
           '${RegExp.escape(alias)}[^0-9]{0,18}(\\d+(?:[.,]\\d+)?)\\s*(rb|ribu|k)?',
           caseSensitive: false,
         );
-        final m = pattern.firstMatch(lower);
+        final m = pattern.firstMatch(textWithoutShipping);
         if (m != null) {
           final price = parsePriceToken(m.group(1)!, m.group(2) != null);
           if (price >= 1000) {
@@ -4049,8 +4769,10 @@ class JinawiController extends ChangeNotifier {
     }
 
     // Fallback: single price without ingredient name applies to first need
-    if (items.isEmpty && needs.isNotEmpty) {
-      final m = RegExp(r'(\d+(?:[.,]\d+)?)\s*(rb|ribu|k|/kg)').firstMatch(lower);
+    // ONLY if the message is NOT a final/rejection message and has a price outside ongkir.
+    if (items.isEmpty && needs.isNotEmpty && !_detectFinalPriceReply(lower)) {
+      final m = RegExp(r'(\d+(?:[.,]\d+)?)\s*(rb|ribu|k|/kg)')
+          .firstMatch(textWithoutShipping);
       if (m != null) {
         final price = parsePriceToken(m.group(1)!, m.group(2) != '/kg');
         if (price >= 1000) {
@@ -4063,15 +4785,6 @@ class JinawiController extends ChangeNotifier {
           );
         }
       }
-    }
-
-    int shippingFee = 0;
-    final shipMatch =
-        RegExp(r'ongkir[^0-9]{0,8}(\d+(?:[.,]\d+)?)\s*(rb|ribu|k)?')
-            .firstMatch(lower);
-    if (shipMatch != null) {
-      shippingFee =
-          parsePriceToken(shipMatch.group(1)!, shipMatch.group(2) != null);
     }
 
     double deliveryHour = 5.5;
@@ -4551,12 +5264,13 @@ class JinawiController extends ChangeNotifier {
   }
 
   void orderRecipeQuickly(Recipe recipe, [int portions = 150]) {
-    final prompt = 'Besok $portions ${recipe.menuName}, antar sebelum jam 06.00.';
+    final prompt = '$portions porsi ${recipe.menuName}';
     orderPromptText = prompt;
     shoppingListText = null;
     _activeOverrideRecipe = recipe;
     _activeOverridePortions = portions;
-    _activeOverrideDeadline = 6.0;
+    _activeOverrideDeadline = 0.0;
+    deliveryTimeConfirmedByUser = false;
     hasUserRunAgent = true;
     needsConfirmedByUser = false;
     lastAiOrderSummary =

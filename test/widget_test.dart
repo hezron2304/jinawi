@@ -85,7 +85,7 @@ void main() {
     );
     await tester.pumpAndSettle();
 
-    expect(find.text('Aktivitas Cepat'), findsOneWidget);
+    expect(find.byKey(const Key('home_quick_actions_box')), findsOneWidget);
     expect(find.text('Beranda'), findsOneWidget);
     expect(find.text('Margin'), findsOneWidget);
     expect(find.text('Chat'), findsOneWidget);
@@ -184,7 +184,7 @@ void main() {
 
     final resetButton = find.text('Reset ke 2 Toko Simulasi');
     await tester.drag(
-      find.byType(SingleChildScrollView).last,
+      find.byType(Scrollable).last,
       const Offset(0, -500),
     );
     await tester.pumpAndSettle();

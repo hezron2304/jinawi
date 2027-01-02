@@ -12,13 +12,11 @@ import '../localization.dart';
 class AgentWorkflowScreen extends StatefulWidget {
   final JinawiController controller;
   final VoidCallback onBack;
-  final VoidCallback onOpenCompare;
 
   const AgentWorkflowScreen({
     super.key,
     required this.controller,
     required this.onBack,
-    required this.onOpenCompare,
   });
 
   @override
@@ -84,6 +82,9 @@ class _AgentWorkflowScreenState extends State<AgentWorkflowScreen> {
     if (index == 0) return true;
     final run = c.activeRun;
     if (!c.hasUserRunAgent || run == null) return false;
+    if (!c.deliveryTimeConfirmedByUser || !c.activeMenuHasCustomSellPrice) {
+      return false;
+    }
     if (index == 1) return c.needsConfirmedByUser;
     if (index == 2) {
       return c.needsConfirmedByUser &&
@@ -222,15 +223,13 @@ class _AgentWorkflowScreenState extends State<AgentWorkflowScreen> {
                   ),
                 ),
               ),
-              const SizedBox(height: 12),
-              Container(
-                width: double.infinity,
-                padding:
-                    const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
-                decoration: BoxDecoration(
-                  color: const Color(0xFFEFF8F2),
-                  borderRadius: BorderRadius.circular(16),
-                ),
+              const SizedBox(height: 10),
+              Divider(
+                height: 1,
+                color: cs.outline.withValues(alpha: 0.25),
+              ),
+              Padding(
+                padding: const EdgeInsets.symmetric(vertical: 12),
                 child: IntrinsicHeight(
                   child: Row(
                     children: [
@@ -247,8 +246,10 @@ class _AgentWorkflowScreenState extends State<AgentWorkflowScreen> {
                             const SizedBox(height: 3),
                             Text(
                               formatRupiah(run.totalSpend),
-                              style: tt.titleMedium?.copyWith(
-                                fontWeight: FontWeight.w800,
+                              style: tt.bodyMedium?.copyWith(
+                                fontSize: 14.5,
+                                fontWeight: FontWeight.w900,
+                                color: cs.onSurface,
                               ),
                             ),
                           ],
@@ -256,7 +257,7 @@ class _AgentWorkflowScreenState extends State<AgentWorkflowScreen> {
                       ),
                       VerticalDivider(
                         width: 20,
-                        color: cs.outline.withValues(alpha: 0.4),
+                        color: cs.outline.withValues(alpha: 0.3),
                       ),
                       Expanded(
                         child: Column(
@@ -268,17 +269,19 @@ class _AgentWorkflowScreenState extends State<AgentWorkflowScreen> {
                                 color: cs.onSurfaceVariant,
                               ),
                             ),
-                            const SizedBox(height: 2),
+                            const SizedBox(height: 3),
                             Text(
                               formatRupiah(run.breakdown.totalCostPerPortion),
-                              style: tt.titleSmall?.copyWith(
-                                fontWeight: FontWeight.w800,
-                                color: JinawiColors.emeraldPrimary,
+                              style: tt.bodyMedium?.copyWith(
+                                fontSize: 14.5,
+                                fontWeight: FontWeight.w900,
+                                color: JinawiColors.emeraldDark,
                               ),
                             ),
                             Text(
                               '(${formatPercent(run.breakdown.costRatio)})',
                               style: tt.labelSmall?.copyWith(
+                                fontSize: 11,
                                 fontWeight: FontWeight.w700,
                                 color: run.breakdown.isOverLimit
                                     ? cs.error
@@ -291,6 +294,10 @@ class _AgentWorkflowScreenState extends State<AgentWorkflowScreen> {
                     ],
                   ),
                 ),
+              ),
+              Divider(
+                height: 1,
+                color: cs.outline.withValues(alpha: 0.25),
               ),
               const SizedBox(height: 12),
               Container(
@@ -331,16 +338,9 @@ class _AgentWorkflowScreenState extends State<AgentWorkflowScreen> {
                     shape: const StadiumBorder(),
                   ),
                   onPressed: () => Navigator.of(dialogCtx).pop(),
-                  child: const Row(
-                    mainAxisAlignment: MainAxisAlignment.center,
-                    children: [
-                      Text(
-                        'Lihat Rincian Pesanan',
-                        style: TextStyle(fontWeight: FontWeight.w700),
-                      ),
-                      SizedBox(width: 8),
-                      Icon(Icons.arrow_forward_rounded, size: 18),
-                    ],
+                  child: const Text(
+                    'Lihat Rincian Pesanan',
+                    style: TextStyle(fontWeight: FontWeight.w700),
                   ),
                 ),
               ),
@@ -460,8 +460,8 @@ class _AgentWorkflowScreenState extends State<AgentWorkflowScreen> {
             final completed = leftStep < _step;
             return Expanded(
               child: Container(
-                margin: const EdgeInsets.only(top: 14),
-                height: 1.6,
+                margin: const EdgeInsets.only(top: 11),
+                height: 1.5,
                 color: completed
                     ? JinawiColors.emeraldPrimary
                     : cs.outline.withValues(alpha: 0.35),
@@ -481,8 +481,8 @@ class _AgentWorkflowScreenState extends State<AgentWorkflowScreen> {
               children: [
                 AnimatedContainer(
                   duration: const Duration(milliseconds: 180),
-                  width: 30,
-                  height: 30,
+                  width: 24,
+                  height: 24,
                   alignment: Alignment.center,
                   decoration: BoxDecoration(
                     shape: BoxShape.circle,
@@ -493,30 +493,32 @@ class _AgentWorkflowScreenState extends State<AgentWorkflowScreen> {
                       color: (isCurrent || isDone)
                           ? JinawiColors.emeraldPrimary
                           : cs.outline.withValues(alpha: 0.48),
-                      width: 1.4,
+                      width: 1.3,
                     ),
                   ),
                   child: isDone
                       ? const Icon(
                           Icons.check_rounded,
-                          size: 16,
+                          size: 13,
                           color: Colors.white,
                         )
                       : Text(
                           '${idx + 1}',
-                          style: tt.labelMedium?.copyWith(
+                          style: tt.labelSmall?.copyWith(
+                            fontSize: 11,
                             fontWeight: FontWeight.w800,
+                            height: 1,
                             color: isCurrent
                                 ? Colors.white
                                 : cs.onSurfaceVariant,
                           ),
                         ),
                 ),
-                const SizedBox(height: 6),
+                const SizedBox(height: 5),
                 Text(
                   labels[idx],
                   style: tt.labelSmall?.copyWith(
-                    fontSize: 11.5,
+                    fontSize: 11,
                     fontWeight: (isCurrent || isDone)
                         ? FontWeight.w700
                         : FontWeight.w500,
@@ -551,8 +553,7 @@ class _AgentWorkflowScreenState extends State<AgentWorkflowScreen> {
     }
 
     String? primaryLabel;
-    IconData primaryIcon = Icons.arrow_forward_rounded;
-    bool iconAtEnd = true;
+    IconData? primaryIcon;
     VoidCallback? onPrimary;
 
     String? secondaryLabel;
@@ -566,7 +567,7 @@ class _AgentWorkflowScreenState extends State<AgentWorkflowScreen> {
             ? c.approveGate1AndChatStores
             : null;
       } else {
-        primaryLabel = 'Setujui & Lanjut ke Perhitungan Margin';
+        primaryLabel = 'Setujui';
         onPrimary = () {
           if (run.activeChannelCode == 'telegram' &&
               !c.liveNegotiationFinished) {
@@ -579,7 +580,7 @@ class _AgentWorkflowScreenState extends State<AgentWorkflowScreen> {
         };
       }
     } else if (_step == 2) {
-      primaryLabel = 'Setujui Solusi & Lanjut ke Pesan';
+      primaryLabel = 'Setujui Solusi';
       onPrimary = () => setState(() {
             _marginReviewed = true;
             _step = 3;
@@ -587,10 +588,10 @@ class _AgentWorkflowScreenState extends State<AgentWorkflowScreen> {
     } else if (_step == 3) {
       if (run.approvalStatus == ApprovalStatus.confirmed) {
         if (!c.isOrderReceived) {
-          primaryLabel = 'Konfirmasi Pesanan Selesai';
+          final allItemsChecked = c.areAllOrderItemsReceived;
+          primaryLabel = 'Pesanan Selesai';
           primaryIcon = Icons.check_circle_rounded;
-          iconAtEnd = false;
-          onPrimary = c.markOrderReceivedByUser;
+          onPrimary = allItemsChecked ? c.markOrderReceivedByUser : null;
 
           secondaryLabel = 'Chat / Kendala Pesanan';
           secondaryIcon = Icons.chat_bubble_outline_rounded;
@@ -598,7 +599,6 @@ class _AgentWorkflowScreenState extends State<AgentWorkflowScreen> {
         } else {
           primaryLabel = 'Buat Pesanan Baru';
           primaryIcon = Icons.add_rounded;
-          iconAtEnd = false;
           onPrimary = () {
             c.resetFlow();
             setState(() {
@@ -614,7 +614,6 @@ class _AgentWorkflowScreenState extends State<AgentWorkflowScreen> {
           run.approvalStatus != ApprovalStatus.cancelled) {
         primaryLabel = 'Setujui & Konfirmasi Pesanan';
         primaryIcon = Icons.check_circle_rounded;
-        iconAtEnd = false;
         onPrimary = c.approveAndConfirmOrder;
 
         secondaryLabel = 'Kembali';
@@ -642,26 +641,46 @@ class _AgentWorkflowScreenState extends State<AgentWorkflowScreen> {
             SizedBox(
               width: double.infinity,
               height: 52,
-              child: FilledButton.icon(
-                style: FilledButton.styleFrom(
-                  backgroundColor: JinawiColors.emeraldPrimary,
-                  foregroundColor: Colors.white,
-                  shape: const StadiumBorder(),
-                ),
-                onPressed: onPrimary,
-                iconAlignment:
-                    iconAtEnd ? IconAlignment.end : IconAlignment.start,
-                icon: Icon(primaryIcon, size: 19),
-                label: Text(
-                  primaryLabel,
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: const TextStyle(
-                    fontWeight: FontWeight.w700,
-                    fontSize: 14.5,
-                  ),
-                ),
-              ),
+              child: primaryIcon != null
+                  ? FilledButton.icon(
+                      style: FilledButton.styleFrom(
+                        backgroundColor: JinawiColors.emeraldPrimary,
+                        foregroundColor: Colors.white,
+                        disabledBackgroundColor: const Color(0xFFE5E9EE),
+                        disabledForegroundColor: const Color(0xFF94A3B8),
+                        shape: const StadiumBorder(),
+                      ),
+                      onPressed: onPrimary,
+                      icon: Icon(primaryIcon, size: 19),
+                      label: Text(
+                        primaryLabel,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: const TextStyle(
+                          fontWeight: FontWeight.w700,
+                          fontSize: 15,
+                        ),
+                      ),
+                    )
+                  : FilledButton(
+                      style: FilledButton.styleFrom(
+                        backgroundColor: JinawiColors.emeraldPrimary,
+                        foregroundColor: Colors.white,
+                        disabledBackgroundColor: const Color(0xFFE5E9EE),
+                        disabledForegroundColor: const Color(0xFF94A3B8),
+                        shape: const StadiumBorder(),
+                      ),
+                      onPressed: onPrimary,
+                      child: Text(
+                        primaryLabel,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: const TextStyle(
+                          fontWeight: FontWeight.w700,
+                          fontSize: 15,
+                        ),
+                      ),
+                    ),
             ),
           if (secondaryLabel != null) ...[
             const SizedBox(height: 10),
@@ -724,8 +743,7 @@ class _AgentWorkflowScreenState extends State<AgentWorkflowScreen> {
                     ),
                     PopupMenuButton<Recipe>(
                       onSelected: (recipe) {
-                        final sample =
-                            'Besok 50 ${recipe.menuName}, sebelum jam 06.00';
+                        final sample = '50 porsi ${recipe.menuName}';
                         _promptCtrl.text = sample;
                         c.updateOrderPrompt(sample);
                       },
@@ -803,7 +821,7 @@ class _AgentWorkflowScreenState extends State<AgentWorkflowScreen> {
                   minLines: 2,
                   decoration: InputDecoration(
                     hintText:
-                        tr('Contoh: Besok 50 pecel lele, sebelum jam 06.00'),
+                        tr('Contoh: 50 porsi pecel lele, kirim jam 09.00'),
                     filled: true,
                     fillColor: cs.surface,
                     border: OutlineInputBorder(
@@ -851,19 +869,6 @@ class _AgentWorkflowScreenState extends State<AgentWorkflowScreen> {
                           : 'Cari Harga & Hitung Margin',
                       style: const TextStyle(fontWeight: FontWeight.w700),
                     ),
-                  ),
-                ),
-                const SizedBox(height: 8),
-                SizedBox(
-                  width: double.infinity,
-                  height: 44,
-                  child: OutlinedButton.icon(
-                    style: OutlinedButton.styleFrom(
-                      shape: const StadiumBorder(),
-                    ),
-                    onPressed: widget.onOpenCompare,
-                    icon: const Icon(Icons.storefront_rounded, size: 17),
-                    label: const Text('Bandingkan Paket Toko'),
                   ),
                 ),
               ],
@@ -918,7 +923,7 @@ class _AgentWorkflowScreenState extends State<AgentWorkflowScreen> {
                       const SizedBox(height: 2),
                       Text(
                         run != null
-                            ? '${c.editableNeeds.length} bahan • sebelum ${formatHour(run.deadlineHour)}'
+                            ? '${c.editableNeeds.length} bahan • ${c.deliveryScheduleLabel(run.deadlineHour)}'
                             : '${c.editableNeeds.length} bahan',
                         style: tt.bodySmall?.copyWith(
                           color: cs.onSurfaceVariant,
@@ -961,7 +966,57 @@ class _AgentWorkflowScreenState extends State<AgentWorkflowScreen> {
             ),
           ),
         ),
-        const SizedBox(height: 20),
+        const SizedBox(height: 12),
+        if (run != null) ...[
+          // Card 1: Jam Pengiriman (matching mockup!)
+          _buildStep1RequirementCard(
+            context: context,
+            icon: Icons.schedule_rounded,
+            label: 'Jam Pengiriman',
+            valueText: c.deliveryTimeConfirmedByUser
+                ? c.deliveryScheduleLabel(run.deadlineHour)
+                : 'Belum diatur',
+            isSet: c.deliveryTimeConfirmedByUser,
+            badgeText: c.deliveryTimeConfirmedByUser ? 'Terjadwal' : 'Wajib diisi',
+            noteIcon: Icons.calendar_today_outlined,
+            noteText: c.deliveryTimeConfirmedByUser
+                ? (run.deadlineHour <= 0.1
+                    ? 'Jadwal kirim fleksibel sesuai toko.'
+                    : 'Pengiriman maksimal ${formatHour(run.deadlineHour)}.')
+                : 'Pilih jam kirim atau fleksibel sebelum lanjut.',
+            actionLabel:
+                c.deliveryTimeConfirmedByUser ? 'Ubah Jadwal' : 'Atur Jadwal',
+            onAction: () => _showDeliveryTimeSheet(context, c, run.deadlineHour),
+          ),
+          const SizedBox(height: 10),
+          // Card 2: Harga Jual (matching mockup!)
+          _buildStep1RequirementCard(
+            context: context,
+            icon: Icons.local_offer_outlined,
+            label: 'Harga Jual',
+            valueText: c.activeMenuHasCustomSellPrice
+                ? formatRupiah(run.breakdown.sellPricePerPortion)
+                    .replaceFirst('Rp', 'Rp ')
+                : 'Belum diatur',
+            valueSuffix: c.activeMenuHasCustomSellPrice ? '/porsi' : null,
+            isSet: c.activeMenuHasCustomSellPrice,
+            badgeText:
+                c.activeMenuHasCustomSellPrice ? 'Per Porsi' : 'Wajib diisi',
+            noteIcon: Icons.info_outline_rounded,
+            noteText: c.activeMenuHasCustomSellPrice
+                ? 'Harga ini digunakan untuk hitung margin.'
+                : 'Wajib diisi untuk menu baru agar margin akurat.',
+            actionLabel:
+                c.activeMenuHasCustomSellPrice ? 'Ubah Harga' : 'Atur Harga',
+            onAction: () => _showSellPriceSheet(
+              context,
+              c,
+              run.breakdown.sellPricePerPortion,
+              run.menuName,
+            ),
+          ),
+        ],
+        const SizedBox(height: 18),
 
         // Detail Pesanan header + Tambah
         Row(
@@ -1129,34 +1184,254 @@ class _AgentWorkflowScreenState extends State<AgentWorkflowScreen> {
             ],
           ),
         ),
-        const SizedBox(height: 20),
+        const SizedBox(height: 16),
+        if (!c.deliveryTimeConfirmedByUser || !c.activeMenuHasCustomSellPrice)
+          Padding(
+            padding: const EdgeInsets.only(bottom: 10),
+            child: Row(
+              children: [
+                const Icon(
+                  Icons.info_outline_rounded,
+                  size: 16,
+                  color: Color(0xFF9A6700),
+                ),
+                const SizedBox(width: 6),
+                Expanded(
+                  child: Text(
+                    !c.deliveryTimeConfirmedByUser &&
+                            !c.activeMenuHasCustomSellPrice
+                        ? 'Atur jam pengiriman dan harga jual menu dulu sebelum lanjut.'
+                        : !c.deliveryTimeConfirmedByUser
+                            ? 'Atur jam pengiriman dulu sebelum lanjut.'
+                            : 'Atur harga jual menu baru ini dulu sebelum lanjut.',
+                    style: tt.labelSmall?.copyWith(
+                      color: const Color(0xFF7A5600),
+                      fontWeight: FontWeight.w700,
+                    ),
+                  ),
+                ),
+              ],
+            ),
+          ),
 
-        // Primary pill CTA matching Image 1
+        // Primary pill CTA (locked until jam pengiriman & harga jual are set)
         SizedBox(
           width: double.infinity,
           height: 52,
-          child: FilledButton.icon(
+          child: FilledButton(
             style: FilledButton.styleFrom(
               backgroundColor: JinawiColors.emeraldPrimary,
               foregroundColor: Colors.white,
               shape: const StadiumBorder(),
             ),
-            onPressed: selectedCount > 0
+            onPressed: (selectedCount > 0 &&
+                    c.deliveryTimeConfirmedByUser &&
+                    c.activeMenuHasCustomSellPrice)
                 ? () {
                     if (c.confirmEditableNeeds()) {
                       setState(() => _step = 1);
                     }
                   }
                 : null,
-            iconAlignment: IconAlignment.end,
-            icon: const Icon(Icons.arrow_forward_rounded, size: 19),
-            label: const Text(
+            child: const Text(
               'Lanjut ke Pilih Toko',
               style: TextStyle(fontWeight: FontWeight.w700, fontSize: 15),
             ),
           ),
         ),
       ],
+    );
+  }
+
+  Widget _buildStep1RequirementCard({
+    required BuildContext context,
+    required IconData icon,
+    required String label,
+    required String valueText,
+    String? valueSuffix,
+    required bool isSet,
+    required String badgeText,
+    required IconData noteIcon,
+    required String noteText,
+    required String actionLabel,
+    required VoidCallback onAction,
+  }) {
+    final cs = Theme.of(context).colorScheme;
+    final tt = Theme.of(context).textTheme;
+    final cardBg = isSet ? const Color(0xFFF3FAF5) : const Color(0xFFFFFAF0);
+    final borderClr = isSet
+        ? JinawiColors.emeraldPrimary.withValues(alpha: 0.22)
+        : JinawiColors.goldTertiary.withValues(alpha: 0.5);
+    final accent =
+        isSet ? JinawiColors.emeraldPrimary : const Color(0xFF9A6700);
+    final badgeBg = isSet ? const Color(0xFFDEF3E5) : const Color(0xFFFFEFC7);
+
+    return Container(
+      padding: const EdgeInsets.fromLTRB(12, 10, 12, 10),
+      decoration: BoxDecoration(
+        color: cardBg,
+        borderRadius: BorderRadius.circular(14),
+        border: Border.all(color: borderClr),
+      ),
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Padding(
+            padding: const EdgeInsets.only(top: 2),
+            child: Icon(icon, size: 22, color: accent),
+          ),
+          const SizedBox(width: 10),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                // Top row: label + value on left, status badge on right
+                Row(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(
+                            label,
+                            style: tt.labelSmall?.copyWith(
+                              color: cs.onSurfaceVariant,
+                              fontWeight: FontWeight.w600,
+                              fontSize: 11,
+                            ),
+                          ),
+                          const SizedBox(height: 2),
+                          Row(
+                            crossAxisAlignment: CrossAxisAlignment.baseline,
+                            textBaseline: TextBaseline.alphabetic,
+                            children: [
+                              Flexible(
+                                child: Text(
+                                  valueText,
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
+                                  style: tt.titleSmall?.copyWith(
+                                    fontWeight: FontWeight.w900,
+                                    fontSize: 14.5,
+                                    color: isSet
+                                        ? cs.onSurface
+                                        : const Color(0xFF7A5600),
+                                  ),
+                                ),
+                              ),
+                              if (valueSuffix != null) ...[
+                                const SizedBox(width: 3),
+                                Text(
+                                  valueSuffix,
+                                  style: tt.labelSmall?.copyWith(
+                                    color: cs.onSurfaceVariant,
+                                    fontWeight: FontWeight.w600,
+                                    fontSize: 11,
+                                  ),
+                                ),
+                              ],
+                            ],
+                          ),
+                        ],
+                      ),
+                    ),
+                    const SizedBox(width: 6),
+                    Container(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 8,
+                        vertical: 3.5,
+                      ),
+                      decoration: BoxDecoration(
+                        color: badgeBg,
+                        borderRadius: BorderRadius.circular(50),
+                      ),
+                      child: Row(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          Icon(
+                            isSet
+                                ? Icons.check_circle_rounded
+                                : Icons.priority_high_rounded,
+                            size: 12,
+                            color: accent,
+                          ),
+                          const SizedBox(width: 3),
+                          Text(
+                            badgeText,
+                            style: tt.labelSmall?.copyWith(
+                              fontSize: 10,
+                              fontWeight: FontWeight.w800,
+                              color: accent,
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 7),
+                // Bottom row: aligned flush with label/value above, compact action pill matching badge size
+                Row(
+                  crossAxisAlignment: CrossAxisAlignment.center,
+                  children: [
+                    Icon(noteIcon, size: 13, color: cs.onSurfaceVariant),
+                    const SizedBox(width: 4),
+                    Expanded(
+                      child: Text(
+                        noteText,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: tt.labelSmall?.copyWith(
+                          color: cs.onSurfaceVariant,
+                          fontSize: 10.5,
+                        ),
+                      ),
+                    ),
+                    const SizedBox(width: 8),
+                    InkWell(
+                      onTap: onAction,
+                      borderRadius: BorderRadius.circular(50),
+                      child: Container(
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 9,
+                          vertical: 3.5,
+                        ),
+                        decoration: BoxDecoration(
+                          color: cs.surface,
+                          borderRadius: BorderRadius.circular(50),
+                          border: Border.all(
+                            color: accent.withValues(alpha: 0.45),
+                          ),
+                        ),
+                        child: Row(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            Text(
+                              actionLabel,
+                              style: tt.labelSmall?.copyWith(
+                                fontSize: 10,
+                                fontWeight: FontWeight.w800,
+                                color: accent,
+                              ),
+                            ),
+                            const SizedBox(width: 1),
+                            Icon(
+                              Icons.chevron_right_rounded,
+                              size: 13,
+                              color: accent,
+                            ),
+                          ],
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+              ],
+            ),
+          ),
+        ],
+      ),
     );
   }
 
@@ -1253,86 +1528,15 @@ class _AgentWorkflowScreenState extends State<AgentWorkflowScreen> {
     final tt = Theme.of(context).textTheme;
     final isTelegramLive = run.activeChannelCode == 'telegram';
 
-    // STATE A: Pilih Toko (Image 2)
+    // STATE A: Pilih Toko (clean — tanpa duplikat "50 porsi & Ubah")
     if (!run.gate1Approved) {
       final distinctStores = c.subscribedStores;
+      final needsSummary = run.needs
+          .map((n) => '${n.name} (${formatKg(n.quantityKg)})')
+          .join(', ');
       return ListView(
         padding: const EdgeInsets.fromLTRB(20, 4, 20, 24),
         children: [
-          Container(
-            padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
-            decoration: BoxDecoration(
-              color: const Color(0xFFF3F5F8),
-              borderRadius: BorderRadius.circular(16),
-            ),
-            child: IntrinsicHeight(
-              child: Row(
-                children: [
-                  Container(
-                    width: 36,
-                    height: 36,
-                    decoration: BoxDecoration(
-                      color: const Color(0xFFE7F5EC),
-                      borderRadius: BorderRadius.circular(10),
-                    ),
-                    child: const Icon(
-                      Icons.shopping_bag_rounded,
-                      color: JinawiColors.emeraldPrimary,
-                      size: 19,
-                    ),
-                  ),
-                  const SizedBox(width: 12),
-                  Expanded(
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Text(
-                          '${run.portions} porsi ${run.menuName}',
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                          style: tt.titleSmall
-                              ?.copyWith(fontWeight: FontWeight.w800),
-                        ),
-                        Text(
-                          '${run.needs.length} bahan • sebelum ${formatHour(run.deadlineHour)}',
-                          style: tt.labelSmall
-                              ?.copyWith(color: cs.onSurfaceVariant),
-                        ),
-                      ],
-                    ),
-                  ),
-                  VerticalDivider(
-                    width: 20,
-                    color: cs.outline.withValues(alpha: 0.35),
-                  ),
-                  InkWell(
-                    onTap: () => setState(() => _step = 0),
-                    child: Padding(
-                      padding: const EdgeInsets.symmetric(horizontal: 4),
-                      child: Row(
-                        children: [
-                          Text(
-                            'Ubah',
-                            style: tt.labelLarge?.copyWith(
-                              fontWeight: FontWeight.w700,
-                              color: JinawiColors.emeraldPrimary,
-                            ),
-                          ),
-                          const SizedBox(width: 3),
-                          const Icon(
-                            Icons.edit_outlined,
-                            size: 15,
-                            color: JinawiColors.emeraldPrimary,
-                          ),
-                        ],
-                      ),
-                    ),
-                  ),
-                ],
-              ),
-            ),
-          ),
-          const SizedBox(height: 20),
           Row(
             children: [
               Expanded(
@@ -1354,9 +1558,45 @@ class _AgentWorkflowScreenState extends State<AgentWorkflowScreen> {
           ),
           const SizedBox(height: 4),
           Text(
-            'Pilih toko yang akan dihubungi agen untuk mengecek harga dan stok.',
+            'Pilih toko yang akan dihubungi agen untuk menanyakan harga dan stok bahan:',
             style: tt.bodySmall?.copyWith(color: cs.onSurfaceVariant),
           ),
+          if (needsSummary.isNotEmpty) ...[
+            const SizedBox(height: 8),
+            Container(
+              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 9),
+              decoration: BoxDecoration(
+                color: const Color(0xFFF3F5F8),
+                borderRadius: BorderRadius.circular(12),
+              ),
+              child: Row(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  const Padding(
+                    padding: EdgeInsets.only(top: 1),
+                    child: Icon(
+                      Icons.shopping_basket_outlined,
+                      size: 16,
+                      color: JinawiColors.emeraldPrimary,
+                    ),
+                  ),
+                  const SizedBox(width: 8),
+                  Expanded(
+                    child: Text(
+                      needsSummary,
+                      maxLines: 2,
+                      overflow: TextOverflow.ellipsis,
+                      style: tt.labelMedium?.copyWith(
+                        fontWeight: FontWeight.w600,
+                        color: cs.onSurface,
+                        height: 1.35,
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ],
           const SizedBox(height: 14),
           ...distinctStores.map((store) {
             final selected = run.selectedStoreIds.contains(store.id);
@@ -1370,8 +1610,8 @@ class _AgentWorkflowScreenState extends State<AgentWorkflowScreen> {
             final isLiveChatId =
                 RegExp(r'^-?\d{6,}$').hasMatch(store.phoneWa.trim());
             final badgeText = hasRealHistory
-                ? '⚡ Rekomendasi'
-                : (isLiveChatId ? '⚡ Telegram Live' : 'Toko Langganan');
+                ? 'Rekomendasi'
+                : (isLiveChatId ? 'Telegram Live' : 'Toko Langganan');
             final highlightBadge = hasRealHistory || isLiveChatId;
             return Padding(
               padding: const EdgeInsets.only(bottom: 10),
@@ -1428,7 +1668,7 @@ class _AgentWorkflowScreenState extends State<AgentWorkflowScreen> {
                                 const SizedBox(width: 4),
                                 Expanded(
                                   child: Text(
-                                    'Est. sebelum ${formatHour(run.deadlineHour)}${store.note.isNotEmpty ? ' • ${store.note}' : ''}',
+                                    '${run.deadlineHour <= 0.1 ? 'Jadwal fleksibel' : 'Est. sebelum ${formatHour(run.deadlineHour)}'}${store.note.isNotEmpty ? ' • ${store.note}' : ''}',
                                     maxLines: 1,
                                     overflow: TextOverflow.ellipsis,
                                     style: tt.labelSmall?.copyWith(
@@ -1513,9 +1753,12 @@ class _AgentWorkflowScreenState extends State<AgentWorkflowScreen> {
       );
     }
 
-    // STATE B: Sedang Negosiasi Harga (Image 3)
+    // STATE B: Sedang Negosiasi Harga (menampilkan daftar bahan, bukan porsi)
     if (isTelegramLive && !c.liveNegotiationFinished) {
       final selectedIds = run.selectedStoreIds.toList();
+      final ingredientsList = run.needs
+          .map((n) => '${n.name} (${formatKg(n.quantityKg)})')
+          .join(', ');
       return ListView(
         padding: const EdgeInsets.fromLTRB(20, 4, 20, 24),
         children: [
@@ -1528,7 +1771,7 @@ class _AgentWorkflowScreenState extends State<AgentWorkflowScreen> {
             child: Row(
               children: [
                 const Icon(
-                  Icons.storefront_rounded,
+                  Icons.shopping_basket_rounded,
                   color: JinawiColors.emeraldPrimary,
                   size: 20,
                 ),
@@ -1538,16 +1781,23 @@ class _AgentWorkflowScreenState extends State<AgentWorkflowScreen> {
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
                       Text(
-                        '${run.portions} porsi ${run.menuName}',
+                        '${run.needs.length} Bahan Dinegosiasikan',
                         maxLines: 1,
                         overflow: TextOverflow.ellipsis,
                         style: tt.titleSmall
                             ?.copyWith(fontWeight: FontWeight.w800),
                       ),
+                      const SizedBox(height: 2),
                       Text(
-                        '${run.needs.length} bahan • sebelum ${formatHour(run.deadlineHour)}',
-                        style: tt.labelSmall
-                            ?.copyWith(color: cs.onSurfaceVariant),
+                        ingredientsList.isNotEmpty
+                            ? ingredientsList
+                            : c.deliveryScheduleLabel(run.deadlineHour),
+                        maxLines: 2,
+                        overflow: TextOverflow.ellipsis,
+                        style: tt.labelSmall?.copyWith(
+                          color: cs.onSurfaceVariant,
+                          height: 1.3,
+                        ),
                       ),
                     ],
                   ),
@@ -1732,9 +1982,6 @@ class _AgentWorkflowScreenState extends State<AgentWorkflowScreen> {
     for (final it in run.items) {
       groupedByStore.putIfAbsent(it.storeId, () => []).add(it);
     }
-    final selectedIds = run.selectedStoreIds.isNotEmpty
-        ? run.selectedStoreIds.toList()
-        : groupedByStore.keys.toList();
     final recStoreNames = run.items.map((e) => e.storeName).toSet().toList();
 
     return ListView(
@@ -1832,55 +2079,112 @@ class _AgentWorkflowScreenState extends State<AgentWorkflowScreen> {
                         0,
                         (sum, e) => sum + e.lineTotalWithShipping,
                       );
-                      final itemNames =
-                          items.map((e) => e.ingredientName).join(', ');
+                      final shipFee = items.fold<int>(
+                        0,
+                        (sum, e) => sum + e.shippingFee,
+                      );
                       return Container(
-                        margin: const EdgeInsets.only(bottom: 8),
-                        padding: const EdgeInsets.all(12),
+                        margin: const EdgeInsets.only(bottom: 10),
+                        padding: const EdgeInsets.all(14),
                         decoration: BoxDecoration(
                           color: cs.surface,
                           borderRadius: BorderRadius.circular(14),
                           border: Border.all(
-                            color: cs.outline.withValues(alpha: 0.25),
+                            color: JinawiColors.emeraldPrimary
+                                .withValues(alpha: 0.32),
                           ),
                         ),
-                        child: Row(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
                           children: [
-                            const Icon(
-                              Icons.storefront_rounded,
-                              size: 22,
-                              color: JinawiColors.emeraldPrimary,
-                            ),
-                            const SizedBox(width: 10),
-                            Expanded(
-                              child: Column(
-                                crossAxisAlignment: CrossAxisAlignment.start,
-                                children: [
-                                  Text(
+                            Row(
+                              children: [
+                                const Icon(
+                                  Icons.storefront_rounded,
+                                  size: 20,
+                                  color: JinawiColors.emeraldPrimary,
+                                ),
+                                const SizedBox(width: 8),
+                                Expanded(
+                                  child: Text(
                                     storeName,
+                                    maxLines: 1,
+                                    overflow: TextOverflow.ellipsis,
                                     style: tt.titleSmall?.copyWith(
                                       fontWeight: FontWeight.w800,
                                     ),
                                   ),
-                                  Text(
-                                    itemNames,
-                                    maxLines: 1,
-                                    overflow: TextOverflow.ellipsis,
-                                    style: tt.labelSmall?.copyWith(
-                                      color: cs.onSurfaceVariant,
-                                    ),
+                                ),
+                                const SizedBox(width: 8),
+                                Text(
+                                  formatRupiah(sub),
+                                  style: tt.bodyMedium?.copyWith(
+                                    fontSize: 14,
+                                    fontWeight: FontWeight.w900,
+                                    color: JinawiColors.emeraldDark,
                                   ),
-                                ],
-                              ),
+                                ),
+                              ],
                             ),
-                            const SizedBox(width: 8),
-                            Text(
-                              formatRupiah(sub),
-                              style: tt.titleSmall?.copyWith(
-                                fontWeight: FontWeight.w800,
-                                color: JinawiColors.emeraldPrimary,
-                              ),
+                            Divider(
+                              height: 16,
+                              color: cs.outline.withValues(alpha: 0.2),
                             ),
+                            ...items.map((it) {
+                              final qty = DeterministicEngine.formatQtyPlain(
+                                it.quantityKg,
+                                it.unitLabel,
+                              );
+                              return Padding(
+                                padding: const EdgeInsets.only(bottom: 6),
+                                child: Row(
+                                  children: [
+                                    Expanded(
+                                      child: Text(
+                                        '${it.ingredientName} • $qty',
+                                        maxLines: 1,
+                                        overflow: TextOverflow.ellipsis,
+                                        style: tt.bodySmall?.copyWith(
+                                          color: cs.onSurface,
+                                          fontWeight: FontWeight.w500,
+                                        ),
+                                      ),
+                                    ),
+                                    const SizedBox(width: 10),
+                                    Text(
+                                      '${formatRupiah(it.unitPrice)}/${it.unitLabel}',
+                                      style: tt.bodySmall?.copyWith(
+                                        fontWeight: FontWeight.w700,
+                                        color: cs.onSurfaceVariant,
+                                      ),
+                                    ),
+                                  ],
+                                ),
+                              );
+                            }),
+                            if (shipFee > 0)
+                              Padding(
+                                padding: const EdgeInsets.only(top: 2),
+                                child: Row(
+                                  mainAxisAlignment:
+                                      MainAxisAlignment.spaceBetween,
+                                  children: [
+                                    Text(
+                                      'Ongkir',
+                                      style: tt.labelSmall?.copyWith(
+                                        color: cs.onSurfaceVariant,
+                                      ),
+                                    ),
+                                    Text(
+                                      formatRupiah(shipFee),
+                                      style: tt.labelSmall?.copyWith(
+                                        fontWeight: FontWeight.w700,
+                                        color: cs.onSurfaceVariant,
+                                      ),
+                                    ),
+                                  ],
+                                ),
+                              ),
                           ],
                         ),
                       );
@@ -1906,9 +2210,10 @@ class _AgentWorkflowScreenState extends State<AgentWorkflowScreen> {
                           ),
                           Text(
                             formatRupiah(run.totalSpend),
-                            style: tt.titleMedium?.copyWith(
-                              fontWeight: FontWeight.w800,
-                              color: JinawiColors.emeraldPrimary,
+                            style: tt.bodyLarge?.copyWith(
+                              fontSize: 15,
+                              fontWeight: FontWeight.w900,
+                              color: JinawiColors.emeraldDark,
                             ),
                           ),
                         ],
@@ -1920,121 +2225,7 @@ class _AgentWorkflowScreenState extends State<AgentWorkflowScreen> {
             ],
           ),
         ),
-        const SizedBox(height: 18),
-
-        Text(
-          'Detail Penawaran per Toko',
-          style: tt.titleSmall?.copyWith(fontWeight: FontWeight.w800),
-        ),
-        const SizedBox(height: 10),
-        ...selectedIds.map((sid) {
-          final items = groupedByStore[sid] ?? const <BasketItem>[];
-          final storeName = items.isNotEmpty
-              ? items.first.storeName
-              : (c.subscribedStores
-                      .where((s) => s.id == sid)
-                      .firstOrNull
-                      ?.name ??
-                  sid);
-          final picked = items.isNotEmpty;
-          final sub = items.fold<int>(
-            0,
-            (sum, e) => sum + e.lineTotalWithShipping,
-          );
-          return Container(
-            margin: const EdgeInsets.only(bottom: 10),
-            padding: const EdgeInsets.all(14),
-            decoration: BoxDecoration(
-              color: cs.surface,
-              borderRadius: BorderRadius.circular(16),
-              border: Border.all(color: cs.outline.withValues(alpha: 0.25)),
-            ),
-            child: Row(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                const Icon(
-                  Icons.storefront_rounded,
-                  size: 22,
-                  color: JinawiColors.emeraldPrimary,
-                ),
-                const SizedBox(width: 10),
-                Expanded(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text(
-                        storeName,
-                        style: tt.titleSmall
-                            ?.copyWith(fontWeight: FontWeight.w800),
-                      ),
-                      const SizedBox(height: 4),
-                      if (picked)
-                        ...items.map((it) {
-                          final qty = DeterministicEngine.formatQtyPlain(
-                            it.quantityKg,
-                            it.unitLabel,
-                          );
-                          return Text(
-                            '${it.ingredientName} • $qty (${formatRupiah(it.unitPrice)}/${it.unitLabel})',
-                            style: tt.labelSmall?.copyWith(
-                              color: cs.onSurfaceVariant,
-                              height: 1.35,
-                            ),
-                          );
-                        })
-                      else
-                        Text(
-                          'Cadangan / tidak dipilih',
-                          style: tt.labelSmall?.copyWith(
-                            color: cs.onSurfaceVariant,
-                          ),
-                        ),
-                    ],
-                  ),
-                ),
-                const SizedBox(width: 8),
-                Column(
-                  crossAxisAlignment: CrossAxisAlignment.end,
-                  children: [
-                    Container(
-                      padding: const EdgeInsets.symmetric(
-                        horizontal: 8,
-                        vertical: 3,
-                      ),
-                      decoration: BoxDecoration(
-                        color: picked
-                            ? const Color(0xFFE5F6EB)
-                            : const Color(0xFFF1F4F8),
-                        borderRadius: BorderRadius.circular(50),
-                      ),
-                      child: Text(
-                        picked ? '✓ Direkomendasikan' : 'Cadangan',
-                        style: tt.labelSmall?.copyWith(
-                          fontSize: 10.5,
-                          fontWeight: FontWeight.w700,
-                          color: picked
-                              ? JinawiColors.emeraldPrimary
-                              : cs.onSurfaceVariant,
-                        ),
-                      ),
-                    ),
-                    if (picked) ...[
-                      const SizedBox(height: 6),
-                      Text(
-                        formatRupiah(sub),
-                        style: tt.titleSmall?.copyWith(
-                          fontWeight: FontWeight.w800,
-                          color: JinawiColors.emeraldPrimary,
-                        ),
-                      ),
-                    ],
-                  ],
-                ),
-              ],
-            ),
-          );
-        }),
-        const SizedBox(height: 6),
+        const SizedBox(height: 12),
         Container(
           width: double.infinity,
           padding: const EdgeInsets.all(14),
@@ -2219,52 +2410,61 @@ class _AgentWorkflowScreenState extends State<AgentWorkflowScreen> {
           ),
           if (_marginBreakdownExpanded) ...[
             const SizedBox(height: 10),
-            Container(
-              padding: const EdgeInsets.symmetric(horizontal: 11, vertical: 8),
-              decoration: BoxDecoration(
-                color: cs.surfaceContainerHighest.withValues(alpha: 0.35),
-                borderRadius: BorderRadius.circular(14),
-              ),
-              child: Column(
-                children: [
-                  ...bd.items.map(
-                    (e) => Padding(
-                      padding: const EdgeInsets.symmetric(vertical: 2),
-                      child: Row(
-                        mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                        children: [
-                          Expanded(
-                            child: Text(
-                              e.key,
-                              style: tt.labelMedium,
-                              overflow: TextOverflow.ellipsis,
-                            ),
-                          ),
-                          Text(
-                            formatRupiah(e.value),
-                            style: tt.labelMedium
-                                ?.copyWith(fontWeight: FontWeight.w700),
-                          ),
-                        ],
-                      ),
-                    ),
-                  ),
-                  Padding(
-                    padding: const EdgeInsets.symmetric(vertical: 2),
+            Divider(
+              height: 1,
+              color: cs.outline.withValues(alpha: 0.25),
+            ),
+            const SizedBox(height: 8),
+            Column(
+              children: [
+                ...bd.items.map(
+                  (e) => Padding(
+                    padding: const EdgeInsets.symmetric(vertical: 3),
                     child: Row(
                       mainAxisAlignment: MainAxisAlignment.spaceBetween,
                       children: [
-                        Text('Bumbu & kemasan', style: tt.labelMedium),
+                        Expanded(
+                          child: Text(
+                            e.key,
+                            style: tt.bodySmall?.copyWith(
+                              color: cs.onSurfaceVariant,
+                            ),
+                            overflow: TextOverflow.ellipsis,
+                          ),
+                        ),
                         Text(
-                          formatRupiah(bd.fixedCostPerPortion),
-                          style: tt.labelMedium
-                              ?.copyWith(fontWeight: FontWeight.w700),
+                          formatRupiah(e.value),
+                          style: tt.bodySmall?.copyWith(
+                            fontWeight: FontWeight.w800,
+                            color: cs.onSurface,
+                          ),
                         ),
                       ],
                     ),
                   ),
-                ],
-              ),
+                ),
+                Padding(
+                  padding: const EdgeInsets.symmetric(vertical: 3),
+                  child: Row(
+                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                    children: [
+                      Text(
+                        'Bumbu & kemasan',
+                        style: tt.bodySmall?.copyWith(
+                          color: cs.onSurfaceVariant,
+                        ),
+                      ),
+                      Text(
+                        formatRupiah(bd.fixedCostPerPortion),
+                        style: tt.bodySmall?.copyWith(
+                          fontWeight: FontWeight.w800,
+                          color: cs.onSurface,
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ],
             ),
           ],
         ],
@@ -2281,132 +2481,60 @@ class _AgentWorkflowScreenState extends State<AgentWorkflowScreen> {
     final tt = Theme.of(context).textTheme;
     final over = run.breakdown.isOverLimit;
 
-    return _SectionCard(
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Row(
-            mainAxisAlignment: MainAxisAlignment.spaceBetween,
-            children: [
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Row(
+          mainAxisAlignment: MainAxisAlignment.spaceBetween,
+          children: [
+            Text(
+              over ? 'Solusi Hemat' : 'Opsi Tambahan',
+              style: tt.titleMedium?.copyWith(fontWeight: FontWeight.w800),
+            ),
+            if (run.appliedRescueIds.isNotEmpty)
               Text(
-                over ? 'Solusi Hemat' : 'Opsi Tambahan',
-                style: tt.titleSmall?.copyWith(fontWeight: FontWeight.w800),
+                '${run.appliedRescueIds.length} dipilih',
+                style: tt.labelSmall?.copyWith(
+                  color: JinawiColors.emeraldPrimary,
+                  fontWeight: FontWeight.w700,
+                ),
               ),
-              if (run.appliedRescueIds.isNotEmpty)
-                Text(
-                  '${run.appliedRescueIds.length} dipilih',
-                  style: tt.labelSmall?.copyWith(
-                    color: cs.primary,
-                    fontWeight: FontWeight.w700,
-                  ),
-                ),
-            ],
-          ),
-          const SizedBox(height: 10),
-          Row(
-            children: run.rescueCombos.map((combo) {
-              final active =
-                  run.appliedRescueIds.length == combo.optionIds.length &&
-                      run.appliedRescueIds.containsAll(combo.optionIds);
-              final parts = combo.label.split(':');
-              final badge = parts.length == 2 ? parts[0].trim() : 'Paket';
-              return Expanded(
-                child: Padding(
-                  padding: EdgeInsets.only(
-                    right: combo == run.rescueCombos.last ? 0 : 8,
-                  ),
-                  child: InkWell(
-                    onTap: () => c.applyRescueCombo(combo.optionIds),
-                    borderRadius: BorderRadius.circular(14),
-                    child: Container(
-                      padding: const EdgeInsets.symmetric(
-                        horizontal: 10,
-                        vertical: 9,
-                      ),
-                      decoration: BoxDecoration(
-                        color: active
-                            ? cs.primary
-                            : cs.secondaryContainer.withValues(alpha: 0.7),
-                        borderRadius: BorderRadius.circular(14),
-                        border: Border.all(
-                          color: active
-                              ? cs.primary
-                              : cs.primary.withValues(alpha: 0.22),
-                        ),
-                      ),
-                      child: Row(
-                        mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                        children: [
-                          Flexible(
-                            child: Text(
-                              badge,
-                              maxLines: 1,
-                              overflow: TextOverflow.ellipsis,
-                              style: tt.labelMedium?.copyWith(
-                                fontWeight: FontWeight.w800,
-                                color: active ? cs.onPrimary : cs.onSurface,
-                              ),
-                            ),
-                          ),
-                          Text(
-                            formatPercent(combo.resultingRatio),
-                            style: tt.labelMedium?.copyWith(
-                              fontWeight: FontWeight.w800,
-                              color: active ? cs.onPrimary : cs.primary,
-                            ),
-                          ),
-                        ],
-                      ),
-                    ),
-                  ),
-                ),
-              );
-            }).toList(),
-          ),
-          const SizedBox(height: 8),
-          ...run.rescueOptions.map((opt) {
-            final selected = run.appliedRescueIds.contains(opt.id);
-            return Padding(
-              padding: const EdgeInsets.only(bottom: 6),
-              child: InkWell(
+          ],
+        ),
+        const SizedBox(height: 6),
+        ...List.generate(run.rescueOptions.length, (i) {
+          final opt = run.rescueOptions[i];
+          final selected = run.appliedRescueIds.contains(opt.id);
+          return Column(
+            children: [
+              InkWell(
                 onTap: () => c.toggleRescueOption(opt.id),
-                borderRadius: BorderRadius.circular(13),
-                child: Container(
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: 10,
-                    vertical: 9,
-                  ),
-                  decoration: BoxDecoration(
-                    color: selected
-                        ? cs.primaryContainer.withValues(alpha: 0.65)
-                        : cs.surfaceContainerHighest.withValues(alpha: 0.3),
-                    borderRadius: BorderRadius.circular(13),
-                    border: Border.all(
-                      width: selected ? 1.4 : 1,
-                      color: selected
-                          ? cs.primary
-                          : cs.outline.withValues(alpha: 0.75),
-                    ),
-                  ),
+                borderRadius: BorderRadius.circular(12),
+                child: Padding(
+                  padding: const EdgeInsets.symmetric(vertical: 12, horizontal: 2),
                   child: Row(
                     children: [
                       Icon(
                         selected
                             ? Icons.check_circle_rounded
                             : Icons.radio_button_unchecked_rounded,
-                        size: 19,
-                        color: selected ? cs.primary : cs.onSurfaceVariant,
+                        size: 22,
+                        color: selected
+                            ? JinawiColors.emeraldPrimary
+                            : cs.onSurfaceVariant.withValues(alpha: 0.55),
                       ),
-                      const SizedBox(width: 9),
+                      const SizedBox(width: 12),
                       Expanded(
                         child: Column(
                           crossAxisAlignment: CrossAxisAlignment.start,
                           children: [
                             Text(
                               opt.title,
-                              style: tt.bodySmall
-                                  ?.copyWith(fontWeight: FontWeight.w700),
+                              style: tt.titleSmall?.copyWith(
+                                fontWeight: FontWeight.w700,
+                              ),
                             ),
+                            const SizedBox(height: 2),
                             Text(
                               opt.savingsPerPortion > 0
                                   ? 'Hemat ${formatRupiah(opt.savingsPerPortion)}/porsi'
@@ -2418,31 +2546,27 @@ class _AgentWorkflowScreenState extends State<AgentWorkflowScreen> {
                           ],
                         ),
                       ),
-                      Container(
-                        padding: const EdgeInsets.symmetric(
-                          horizontal: 7,
-                          vertical: 3,
-                        ),
-                        decoration: BoxDecoration(
-                          color: selected ? cs.primary : cs.surface,
-                          borderRadius: BorderRadius.circular(8),
-                        ),
-                        child: Text(
-                          formatPercent(opt.newCostRatio),
-                          style: tt.labelSmall?.copyWith(
-                            fontWeight: FontWeight.w800,
-                            color: selected ? cs.onPrimary : cs.primary,
-                          ),
+                      const SizedBox(width: 8),
+                      Text(
+                        formatPercent(opt.newCostRatio),
+                        style: tt.labelLarge?.copyWith(
+                          fontWeight: FontWeight.w900,
+                          color: JinawiColors.emeraldDark,
                         ),
                       ),
                     ],
                   ),
                 ),
               ),
-            );
-          }),
-        ],
-      ),
+              if (i < run.rescueOptions.length - 1)
+                Divider(
+                  height: 1,
+                  color: cs.outline.withValues(alpha: 0.16),
+                ),
+            ],
+          );
+        }),
+      ],
     );
   }
 
@@ -2562,12 +2686,77 @@ class _AgentWorkflowScreenState extends State<AgentWorkflowScreen> {
                   ),
                   Text(
                     formatRupiah(run.totalSpend),
-                    style: tt.titleLarge?.copyWith(
-                      fontWeight: FontWeight.w800,
-                      color: JinawiColors.emeraldPrimary,
+                    style: tt.bodyLarge?.copyWith(
+                      fontSize: 15.5,
+                      fontWeight: FontWeight.w900,
+                      color: JinawiColors.emeraldDark,
                     ),
                   ),
                 ],
+              ),
+              const SizedBox(height: 10),
+              Container(
+                padding:
+                    const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+                decoration: BoxDecoration(
+                  color: const Color(0xFFF3F5F8),
+                  borderRadius: BorderRadius.circular(14),
+                ),
+                child: Row(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    const Padding(
+                      padding: EdgeInsets.only(top: 1),
+                      child: Icon(
+                        Icons.location_on_rounded,
+                        size: 18,
+                        color: JinawiColors.emeraldPrimary,
+                      ),
+                    ),
+                    const SizedBox(width: 8),
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(
+                            'Alamat Pengiriman',
+                            style: tt.labelSmall?.copyWith(
+                              color: cs.onSurfaceVariant,
+                              fontWeight: FontWeight.w700,
+                            ),
+                          ),
+                          const SizedBox(height: 2),
+                          Text(
+                            c.profile.fullDeliveryAddress,
+                            style: tt.bodySmall?.copyWith(
+                              fontWeight: FontWeight.w700,
+                              color: cs.onSurface,
+                              height: 1.3,
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                    if (!isConfirmed)
+                      InkWell(
+                        onTap: () => _showQuickEditAddressSheet(context, c),
+                        borderRadius: BorderRadius.circular(8),
+                        child: Padding(
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 6,
+                            vertical: 2,
+                          ),
+                          child: Text(
+                            'Ubah',
+                            style: tt.labelMedium?.copyWith(
+                              fontWeight: FontWeight.w700,
+                              color: JinawiColors.emeraldPrimary,
+                            ),
+                          ),
+                        ),
+                      ),
+                  ],
+                ),
               ),
               const SizedBox(height: 12),
               Divider(color: cs.outline.withValues(alpha: 0.22)),
@@ -2590,17 +2779,29 @@ class _AgentWorkflowScreenState extends State<AgentWorkflowScreen> {
               ...grouped.entries.map((entry) {
                 final storeName = entry.key;
                 final storeItems = entry.value;
-                final allChecked = storeItems
-                    .every((e) => _checkedItemIndexes.contains(e.key));
-                final statusDone = isConfirmed &&
-                    (!c.awaitingStorePostConfirm || allChecked);
+                final storeId = storeItems.first.value.storeId;
+                final checkedCount = storeItems
+                    .where((e) => c.receivedItemIndexes.contains(e.key))
+                    .length;
+                final allChecked = checkedCount == storeItems.length;
+                final hasPartial =
+                    isConfirmed &&
+                    !c.isOrderReceived &&
+                    checkedCount > 0 &&
+                    !allChecked;
+                final missingCount = storeItems.length - checkedCount;
+                final storeDone =
+                    allChecked || c.receivedStoreIds.contains(storeId);
+
                 return Container(
                   margin: const EdgeInsets.only(bottom: 12),
                   decoration: BoxDecoration(
                     color: cs.surface,
                     borderRadius: BorderRadius.circular(16),
                     border: Border.all(
-                      color: cs.outline.withValues(alpha: 0.25),
+                      color: storeDone
+                          ? JinawiColors.emeraldPrimary.withValues(alpha: 0.45)
+                          : cs.outline.withValues(alpha: 0.25),
                     ),
                   ),
                   clipBehavior: Clip.antiAlias,
@@ -2630,49 +2831,74 @@ class _AgentWorkflowScreenState extends State<AgentWorkflowScreen> {
                                 ),
                               ),
                             ),
-                            Container(
-                              padding: const EdgeInsets.symmetric(
-                                horizontal: 9,
-                                vertical: 3,
-                              ),
-                              decoration: BoxDecoration(
-                                color: statusDone
-                                    ? const Color(0xFFDDF3E4)
-                                    : const Color(0xFFEBF0F7),
+                            if (isConfirmed && !c.isOrderReceived && !storeDone)
+                              InkWell(
+                                onTap: () =>
+                                    c.markAllStoreItemsReceived(storeId),
                                 borderRadius: BorderRadius.circular(50),
-                              ),
-                              child: Text(
-                                statusDone ? '✓ Sudah Dikonfirmasi' : 'Menunggu',
-                                style: tt.labelSmall?.copyWith(
-                                  fontSize: 10.5,
-                                  fontWeight: FontWeight.w700,
-                                  color: statusDone
-                                      ? JinawiColors.emeraldPrimary
-                                      : cs.onSurfaceVariant,
+                                child: Container(
+                                  padding: const EdgeInsets.symmetric(
+                                    horizontal: 10,
+                                    vertical: 4,
+                                  ),
+                                  decoration: BoxDecoration(
+                                    color: Colors.white,
+                                    borderRadius: BorderRadius.circular(50),
+                                    border: Border.all(
+                                      color: JinawiColors.emeraldPrimary
+                                          .withValues(alpha: 0.55),
+                                    ),
+                                  ),
+                                  child: Text(
+                                    'Semua diterima',
+                                    style: tt.labelSmall?.copyWith(
+                                      fontSize: 10.5,
+                                      fontWeight: FontWeight.w800,
+                                      color: JinawiColors.emeraldPrimary,
+                                    ),
+                                  ),
+                                ),
+                              )
+                            else
+                              Container(
+                                padding: const EdgeInsets.symmetric(
+                                  horizontal: 9,
+                                  vertical: 3,
+                                ),
+                                decoration: BoxDecoration(
+                                  color: storeDone
+                                      ? const Color(0xFFDDF3E4)
+                                      : const Color(0xFFEBF0F7),
+                                  borderRadius: BorderRadius.circular(50),
+                                ),
+                                child: Text(
+                                  storeDone ? '✓ Diterima' : 'Menunggu',
+                                  style: tt.labelSmall?.copyWith(
+                                    fontSize: 10.5,
+                                    fontWeight: FontWeight.w700,
+                                    color: storeDone
+                                        ? JinawiColors.emeraldPrimary
+                                        : cs.onSurfaceVariant,
+                                  ),
                                 ),
                               ),
-                            ),
                           ],
                         ),
                       ),
                       ...storeItems.map((pair) {
                         final idx = pair.key;
                         final item = pair.value;
-                        final checked = _checkedItemIndexes.contains(idx);
+                        final checked = c.receivedItemIndexes.contains(idx);
                         final qty = DeterministicEngine.formatQtyPlain(
                           item.quantityKg,
                           item.unitLabel,
                         );
+                        final canToggle =
+                            isConfirmed && !c.isOrderReceived && !storeDone;
                         return InkWell(
-                          onTap: () {
-                            setState(() {
-                              if (checked) {
-                                _checkedItemIndexes.remove(idx);
-                              } else {
-                                _checkedItemIndexes.add(idx);
-                              }
-                            });
-                          },
+                          onTap: canToggle
+                              ? () => c.toggleOrderItemReceived(idx)
+                              : null,
                           child: Padding(
                             padding: const EdgeInsets.symmetric(
                               horizontal: 12,
@@ -2689,15 +2915,9 @@ class _AgentWorkflowScreenState extends State<AgentWorkflowScreen> {
                                     shape: RoundedRectangleBorder(
                                       borderRadius: BorderRadius.circular(5),
                                     ),
-                                    onChanged: (v) {
-                                      setState(() {
-                                        if (v == true) {
-                                          _checkedItemIndexes.add(idx);
-                                        } else {
-                                          _checkedItemIndexes.remove(idx);
-                                        }
-                                      });
-                                    },
+                                    onChanged: canToggle
+                                        ? (_) => c.toggleOrderItemReceived(idx)
+                                        : null,
                                   ),
                                 ),
                                 const SizedBox(width: 10),
@@ -2732,6 +2952,55 @@ class _AgentWorkflowScreenState extends State<AgentWorkflowScreen> {
                           ),
                         );
                       }),
+                      if (hasPartial)
+                        Container(
+                          width: double.infinity,
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 12,
+                            vertical: 8,
+                          ),
+                          decoration: BoxDecoration(
+                            color: const Color(0xFFFFF8EB),
+                            border: Border(
+                              top: BorderSide(
+                                color: cs.outline.withValues(alpha: 0.16),
+                              ),
+                            ),
+                          ),
+                          child: Row(
+                            children: [
+                              Expanded(
+                                child: Text(
+                                  'Baru $checkedCount/${storeItems.length} diterima ($missingCount belum)',
+                                  style: tt.labelSmall?.copyWith(
+                                    fontWeight: FontWeight.w700,
+                                    color: const Color(0xFF9A5B00),
+                                  ),
+                                ),
+                              ),
+                              TextButton(
+                                style: TextButton.styleFrom(
+                                  padding: const EdgeInsets.symmetric(
+                                    horizontal: 10,
+                                    vertical: 2,
+                                  ),
+                                  minimumSize: Size.zero,
+                                  tapTargetSize:
+                                      MaterialTapTargetSize.shrinkWrap,
+                                ),
+                                onPressed: () =>
+                                    c.askStoreAboutMissingItems(storeId),
+                                child: Text(
+                                  'Tanya Toko',
+                                  style: tt.labelSmall?.copyWith(
+                                    fontWeight: FontWeight.w800,
+                                    color: JinawiColors.emeraldPrimary,
+                                  ),
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
                     ],
                   ),
                 );
@@ -2912,6 +3181,359 @@ class _AgentWorkflowScreenState extends State<AgentWorkflowScreen> {
                 ],
               ),
             ],
+          ),
+        );
+      },
+    );
+  }
+
+  void _showSellPriceSheet(
+    BuildContext context,
+    JinawiController c,
+    int currentPrice,
+    String menuName,
+  ) {
+    final priceCtrl = TextEditingController(text: currentPrice.toString());
+    const presets = [8000, 10000, 12000, 15000, 18000, 20000, 25000, 30000];
+
+    showModalBottomSheet<void>(
+      context: context,
+      useRootNavigator: true,
+      isScrollControlled: true,
+      useSafeArea: true,
+      backgroundColor: Theme.of(context).colorScheme.surface,
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(top: Radius.circular(26)),
+      ),
+      builder: (sheetCtx) {
+        final kb = MediaQuery.of(sheetCtx).viewInsets.bottom;
+        final tt = Theme.of(sheetCtx).textTheme;
+        final cs = Theme.of(sheetCtx).colorScheme;
+        return Padding(
+          padding: EdgeInsets.fromLTRB(20, 14, 20, kb + 22),
+          child: SingleChildScrollView(
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Row(
+                  children: [
+                    const Icon(
+                      Icons.sell_outlined,
+                      color: JinawiColors.emeraldPrimary,
+                    ),
+                    const SizedBox(width: 8),
+                    Expanded(
+                      child: Text(
+                        'Atur Harga Jual Menu',
+                        style: tt.titleMedium
+                            ?.copyWith(fontWeight: FontWeight.w800),
+                      ),
+                    ),
+                    IconButton(
+                      onPressed: () => Navigator.pop(sheetCtx),
+                      icon: const Icon(Icons.close_rounded),
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 4),
+                Text(
+                  'Tentukan harga jual per porsi untuk $menuName agar agen bisa menghitung untung/rugi dan solusi hemat dengan akurat.',
+                  style: tt.bodySmall?.copyWith(color: cs.onSurfaceVariant),
+                ),
+                const SizedBox(height: 14),
+                TextField(
+                  controller: priceCtrl,
+                  keyboardType: TextInputType.number,
+                  autofocus: true,
+                  decoration: InputDecoration(
+                    labelText: tr('Harga Jual / Porsi (Rp)'),
+                    prefixText: 'Rp ',
+                    border: OutlineInputBorder(
+                      borderRadius: BorderRadius.circular(14),
+                    ),
+                  ),
+                ),
+                const SizedBox(height: 12),
+                Wrap(
+                  spacing: 8,
+                  runSpacing: 8,
+                  children: presets.map((p) {
+                    return ActionChip(
+                      label: Text(formatRupiah(p)),
+                      onPressed: () {
+                        priceCtrl.text = p.toString();
+                      },
+                    );
+                  }).toList(),
+                ),
+                const SizedBox(height: 16),
+                SizedBox(
+                  width: double.infinity,
+                  height: 48,
+                  child: FilledButton(
+                    style: FilledButton.styleFrom(
+                      backgroundColor: JinawiColors.emeraldPrimary,
+                      shape: const StadiumBorder(),
+                    ),
+                    onPressed: () {
+                      final parsed = int.tryParse(
+                        priceCtrl.text.replaceAll(RegExp(r'[^0-9]'), ''),
+                      );
+                      if (parsed == null || parsed < 1000) return;
+                      c.updateActiveMenuSellPrice(parsed);
+                      Navigator.pop(sheetCtx);
+                    },
+                    child: const Text(
+                      'Simpan Harga Jual',
+                      style: TextStyle(fontWeight: FontWeight.w700),
+                    ),
+                  ),
+                ),
+              ],
+            ),
+          ),
+        );
+      },
+    );
+  }
+
+  void _showDeliveryTimeSheet(
+    BuildContext context,
+    JinawiController c,
+    double currentHour,
+  ) {
+    final presets = <(String, double)>[
+      ('Fleksibel (sesuai jadwal toko)', 0.0),
+      ('Sebelum 07.00', 7.0),
+      ('Sebelum 08.00', 8.0),
+      ('Sebelum 09.00', 9.0),
+      ('Sebelum 10.00', 10.0),
+      ('Sebelum 12.00', 12.0),
+      ('Sebelum 15.00', 15.0),
+      ('Sebelum 17.00', 17.0),
+    ];
+
+    showModalBottomSheet<void>(
+      context: context,
+      useRootNavigator: true,
+      useSafeArea: true,
+      backgroundColor: Theme.of(context).colorScheme.surface,
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(top: Radius.circular(26)),
+      ),
+      builder: (sheetCtx) {
+        final tt = Theme.of(sheetCtx).textTheme;
+        final cs = Theme.of(sheetCtx).colorScheme;
+        return Padding(
+          padding: const EdgeInsets.fromLTRB(20, 14, 20, 22),
+          child: SingleChildScrollView(
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Row(
+                  children: [
+                    const Icon(
+                      Icons.schedule_rounded,
+                      color: JinawiColors.emeraldPrimary,
+                    ),
+                    const SizedBox(width: 8),
+                    Expanded(
+                      child: Text(
+                        'Atur Jam Pengiriman',
+                        style: tt.titleMedium
+                            ?.copyWith(fontWeight: FontWeight.w800),
+                      ),
+                    ),
+                    IconButton(
+                      onPressed: () => Navigator.pop(sheetCtx),
+                      icon: const Icon(Icons.close_rounded),
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 6),
+                Text(
+                  'Pilih jam pengiriman yang sesuai kebutuhan usahamu, atau biarkan fleksibel mengikuti jadwal toko.',
+                  style: tt.bodySmall?.copyWith(color: cs.onSurfaceVariant),
+                ),
+                const SizedBox(height: 14),
+                Wrap(
+                  spacing: 8,
+                  runSpacing: 8,
+                  children: presets.map((p) {
+                    final selected = (p.$2 <= 0.1 && currentHour <= 0.1) ||
+                        (p.$2 > 0.1 && (currentHour - p.$2).abs() < 0.05);
+                    return ChoiceChip(
+                      label: Text(p.$1),
+                      selected: selected,
+                      selectedColor: const Color(0xFFE7F5EC),
+                      onSelected: (_) {
+                        c.updateActiveDeadlineHour(p.$2);
+                        Navigator.pop(sheetCtx);
+                      },
+                    );
+                  }).toList(),
+                ),
+                const SizedBox(height: 14),
+                SizedBox(
+                  width: double.infinity,
+                  height: 46,
+                  child: OutlinedButton.icon(
+                    style: OutlinedButton.styleFrom(
+                      shape: const StadiumBorder(),
+                    ),
+                    onPressed: () async {
+                      final initial = currentHour > 0.1
+                          ? TimeOfDay(
+                              hour: currentHour.floor().clamp(0, 23),
+                              minute: ((currentHour - currentHour.floor()) * 60)
+                                  .round()
+                                  .clamp(0, 59),
+                            )
+                          : const TimeOfDay(hour: 9, minute: 0);
+                      Navigator.pop(sheetCtx);
+                      final picked = await showTimePicker(
+                        context: context,
+                        initialTime: initial,
+                      );
+                      if (picked != null) {
+                        c.updateActiveDeadlineHour(
+                          picked.hour + picked.minute / 60.0,
+                        );
+                      }
+                    },
+                    icon: const Icon(Icons.access_time_rounded, size: 18),
+                    label: const Text('Pilih Jam Sendiri'),
+                  ),
+                ),
+              ],
+            ),
+          ),
+        );
+      },
+    );
+  }
+
+  void _showQuickEditAddressSheet(BuildContext context, JinawiController c) {
+    final addrCtrl = TextEditingController(text: c.profile.deliveryAddress);
+    final districtCtrl = TextEditingController(text: c.profile.district);
+    final cityCtrl = TextEditingController(text: c.profile.city);
+    showModalBottomSheet<void>(
+      context: context,
+      useRootNavigator: true,
+      isScrollControlled: true,
+      useSafeArea: true,
+      backgroundColor: Theme.of(context).colorScheme.surface,
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(top: Radius.circular(26)),
+      ),
+      builder: (sheetCtx) {
+        final kb = MediaQuery.of(sheetCtx).viewInsets.bottom;
+        final tt = Theme.of(sheetCtx).textTheme;
+        return Padding(
+          padding: EdgeInsets.fromLTRB(20, 14, 20, kb + 20),
+          child: SingleChildScrollView(
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Row(
+                  children: [
+                    const Icon(
+                      Icons.location_on_rounded,
+                      color: JinawiColors.emeraldPrimary,
+                    ),
+                    const SizedBox(width: 8),
+                    Expanded(
+                      child: Text(
+                        'Alamat Pengiriman',
+                        style: tt.titleMedium
+                            ?.copyWith(fontWeight: FontWeight.w800),
+                      ),
+                    ),
+                    IconButton(
+                      onPressed: () => Navigator.pop(sheetCtx),
+                      icon: const Icon(Icons.close_rounded),
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 12),
+                TextField(
+                  controller: addrCtrl,
+                  maxLines: 2,
+                  decoration: InputDecoration(
+                    labelText: tr('Alamat Lengkap Pengiriman'),
+                    hintText: tr('Jl. Dipatiukur No. 48 (patokan warung)'),
+                    border: OutlineInputBorder(
+                      borderRadius: BorderRadius.circular(14),
+                    ),
+                  ),
+                ),
+                const SizedBox(height: 10),
+                Row(
+                  children: [
+                    Expanded(
+                      child: TextField(
+                        controller: districtCtrl,
+                        decoration: InputDecoration(
+                          labelText: tr('Kecamatan'),
+                          border: OutlineInputBorder(
+                            borderRadius: BorderRadius.circular(14),
+                          ),
+                        ),
+                      ),
+                    ),
+                    const SizedBox(width: 10),
+                    Expanded(
+                      child: TextField(
+                        controller: cityCtrl,
+                        decoration: InputDecoration(
+                          labelText: tr('Kota / Kabupaten'),
+                          border: OutlineInputBorder(
+                            borderRadius: BorderRadius.circular(14),
+                          ),
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 16),
+                SizedBox(
+                  width: double.infinity,
+                  height: 48,
+                  child: FilledButton(
+                    style: FilledButton.styleFrom(
+                      backgroundColor: JinawiColors.emeraldPrimary,
+                      shape: const StadiumBorder(),
+                    ),
+                    onPressed: () {
+                      c.updateBusinessSettings(
+                        ownerName: c.profile.ownerName,
+                        businessName: c.profile.businessName,
+                        deliveryAddress: addrCtrl.text.trim(),
+                        district: districtCtrl.text.trim(),
+                        city: cityCtrl.text.trim(),
+                        sellPrice: c.profile.sellPricePerPortion,
+                        maxCostRatio: c.profile.maxCostRatio,
+                        dailySpendCap: c.profile.dailySpendCap,
+                        whatsappMode: c.profile.whatsappMode,
+                      );
+                      Navigator.pop(sheetCtx);
+                      ScaffoldMessenger.of(context).showSnackBar(
+                        SnackBar(
+                          content: Text(tr('Alamat pengiriman diperbarui.')),
+                        ),
+                      );
+                    },
+                    child: const Text(
+                      'Simpan Alamat',
+                      style: TextStyle(fontWeight: FontWeight.w700),
+                    ),
+                  ),
+                ),
+              ],
+            ),
           ),
         );
       },

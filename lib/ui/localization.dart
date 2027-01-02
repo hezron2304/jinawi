@@ -555,6 +555,17 @@ class AppI18n {
         'Payment is made directly by the owner — the agent never pays automatically.',
     'Ringkasan pesanan disalin': 'Order summary copied',
     'Salin Struk': 'Copy Receipt',
+    'Unduh Struk': 'Download Receipt',
+    'Semua diterima': 'All received',
+    '✓ Diterima': '✓ Received',
+    'Tanya Toko': 'Ask Store',
+    'Pesanan Selesai': 'Order Complete',
+    'Struk siap diunduh & disalin': 'Receipt ready to download & copied',
+    'Estimasi Rugi': 'Est. Loss',
+    'Pilih Riwayat untuk Dihapus': 'Select History to Delete',
+    'Belum ada riwayat chat': 'No chat history yet',
+    'Pilih riwayat yang ingin dihapus': 'Select history to delete',
+    'Batal Semua': 'Deselect All',
     'Tinjau di Agen': 'Review in Agent',
     'Pesan Lagi': 'Order Again',
     'Tandai Dibaca': 'Mark as Read',
@@ -1022,6 +1033,76 @@ class AppI18n {
     'biaya tetap / porsi': 'fixed cost / portion',
     'Kecamatan': 'District',
     'Kota / Kabupaten': 'City / Regency',
+    'Alamat Lengkap Pengiriman': 'Full Delivery Address',
+    'Alamat Pengiriman': 'Delivery Address',
+    'Alamat belum diisi': 'Address not set',
+    'Jl. Dipatiukur No. 48 (patokan warung)':
+        'Jl. Dipatiukur No. 48 (shop landmark)',
+    'Pilih toko yang akan dihubungi agen untuk menanyakan harga dan stok bahan:':
+        'Choose stores the agent will contact to ask for ingredient prices and stock:',
+    'Contoh: 50 porsi pecel lele, kirim jam 09.00':
+        'Example: 50 portions fried catfish, deliver at 09:00',
+    'Fleksibel (sesuai jadwal toko)': 'Flexible (per store schedule)',
+    'Jadwal fleksibel': 'Flexible schedule',
+    'Atur Jam Pengiriman': 'Set Delivery Time',
+    'Pilih jam pengiriman yang sesuai kebutuhan usahamu, atau biarkan fleksibel mengikuti jadwal toko.':
+        'Choose a delivery time that fits your business, or keep it flexible according to the store schedule.',
+    'Pilih Jam Sendiri': 'Pick Custom Time',
+    'Jam Buka Usaha': 'Business Opening Hour',
+    'Atur plafon belanja, jam buka & batas aman margin':
+        'Set spend cap, opening hour & margin safety limit',
+    'Agen menyesuaikan estimasi jam kirim dengan jam buka usahamu.':
+        'The agent aligns estimated delivery times with your opening hour.',
+    'Atur': 'Set',
+    'Setujui': 'Approve',
+    'Setujui Solusi': 'Approve Solution',
+    'Total Penawaran': 'Offer Total',
+    'Pantau margin & bahan usahamu ›': 'Track your margin & ingredients ›',
+    'Jaga margin,\nbisnis lebih mudah': 'Guard margins,\nrun business easier',
+    'Harga pasar sedang naik, bandingkan penawaran toko sebelum beli.':
+        'Market price is rising, compare store offers before buying.',
+    'Harga pasar turun dari kemarin, waktu bagus untuk stok bahan.':
+        'Market price dropped from yesterday, great time to restock.',
+    'Harga naik hari ini, agen siap bantu cari toko termurah.':
+        'Price rose today, agent can help find the cheapest store.',
+    'Harga sedang turun dari kemarin, cocok untuk tambah stok.':
+        'Price dropped from yesterday, ideal for restocking.',
+    'Data harga pangan didukung secara real-time oleh':
+        'Food price data is powered in real time by',
+    'Badan Pangan Nasional (Bapanas) & Gemini AI':
+        'National Food Agency (Bapanas) & Gemini AI',
+    'Jinawi • Penjaga Margin UMKM • Tidak pernah bayar otomatis':
+        'Jinawi • SME Margin Guard • Never auto-pays',
+    'Masih pakai harga default — atur agar margin akurat':
+        'Still using default price — set for accurate margin',
+    'Atur Harga Jual Menu': 'Set Menu Selling Price',
+    'Simpan Harga Jual': 'Save Selling Price',
+    'Jam Pengiriman': 'Delivery Time',
+    'Harga Jual': 'Selling Price',
+    'Terjadwal': 'Scheduled',
+    'Per Porsi': 'Per Portion',
+    'Wajib diisi': 'Required',
+    'Belum diatur': 'Not set yet',
+    'Ubah Jadwal': 'Change Time',
+    'Atur Jadwal': 'Set Time',
+    'Ubah Harga': 'Change Price',
+    'Atur Harga': 'Set Price',
+    'Jadwal kirim fleksibel sesuai toko.':
+        'Flexible delivery per store schedule.',
+    'Pilih jam kirim atau fleksibel sebelum lanjut.':
+        'Choose delivery time or flexible before continuing.',
+    'Harga ini digunakan untuk hitung margin.':
+        'This price is used to calculate margin.',
+    'Wajib diisi untuk menu baru agar margin akurat.':
+        'Required for new menus for accurate margin.',
+    'Atur jam pengiriman dan harga jual menu dulu sebelum lanjut.':
+        'Set delivery time and menu selling price first before continuing.',
+    'Atur jam pengiriman dulu sebelum lanjut.':
+        'Set delivery time first before continuing.',
+    'Atur harga jual menu baru ini dulu sebelum lanjut.':
+        'Set selling price for this new menu first before continuing.',
+    'Simpan Alamat': 'Save Address',
+    'Alamat pengiriman diperbarui.': 'Delivery address updated.',
     'Edit Profil Pemilik': 'Edit Owner Profile',
     '• Alur 2 gerbang: Gerbang 1 (L1) sebelum menghubungi toko & Gerbang 2 (L2) sebelum pesan final.\n'
             '• Saat Gerbang 1, agen hanya bertanya harga/stok (belum memesan).\n'
@@ -1873,6 +1954,42 @@ class AppI18n {
     _PatternRule(
       RegExp(r'^Pesanan aktif: (.+)$'),
       (m) => 'Active order: ${m[1]}',
+    ),
+    _PatternRule(
+      RegExp(r'^(\d+) Bahan Dinegosiasikan$'),
+      (m) => '${m[1]} Ingredients Being Negotiated',
+    ),
+    _PatternRule(
+      RegExp(r'^Fleksibel \((hari ini|besok), sesuai toko\)$'),
+      (m) => 'Flexible (${m[1] == 'besok' ? 'tomorrow' : 'today'}, per store)',
+    ),
+    _PatternRule(
+      RegExp(r'^(Hari ini|Besok) sebelum (\d{2}\.\d{2})$'),
+      (m) => '${m[1] == 'Besok' ? 'Tomorrow' : 'Today'} before ${m[2]}',
+    ),
+    _PatternRule(
+      RegExp(r'^Pengiriman maksimal (\d{2}\.\d{2})\.$'),
+      (m) => 'Delivery by ${m[1]} at latest.',
+    ),
+    _PatternRule(
+      RegExp(r'^Harga Jual: (.+)/porsi$'),
+      (m) => 'Selling Price: ${m[1]}/portion',
+    ),
+    _PatternRule(
+      RegExp(r'^Tentukan harga jual per porsi untuk (.+) agar agen bisa menghitung untung/rugi dan solusi hemat dengan akurat\.$'),
+      (m) => 'Set the selling price per portion for ${m[1]} so the agent can calculate profit/loss and savings accurately.',
+    ),
+    _PatternRule(
+      RegExp(r'^Jam Pengiriman: (.+)$'),
+      (m) => 'Delivery Time: ${_translateSub(m[1]!)}',
+    ),
+    _PatternRule(
+      RegExp(r'^Sebelum (\d{2}\.\d{2})$'),
+      (m) => 'Before ${m[1]}',
+    ),
+    _PatternRule(
+      RegExp(r'^Antar sebelum (.+)$'),
+      (m) => 'Deliver before ${m[1]}',
     ),
   ];
 

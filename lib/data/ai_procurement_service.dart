@@ -242,7 +242,9 @@ class AiProcurementService {
           'Ekstrak pesanan bahan baku warung makan/minuman Indonesia menjadi 1 objek JSON: '
           '{ "menuKeyword": string, "portions": int, "deadlineHour": double, "note": string }. '
           'menuKeyword HARUS sesuai nama menu yang ditulis pengguna (misal "Jus Mangga", "Nasi Uduk", "Pecel Lele"). '
-          'Jika jumlah porsi tidak disebut, isi 20. Jika jam antar tidak disebut, isi 6.0. Jawab HANYA JSON murni.',
+          'Jika jumlah porsi tidak disebut, isi 20. '
+          'Jika jam antar TIDAK disebut oleh pengguna, isi 0.0 (fleksibel sesuai jadwal toko) — JANGAN mengarang jam 6 pagi. '
+          'Jawab HANYA JSON murni.',
       userPrompt: 'Pesanan pemilik: $rawText',
       expectJson: true,
     );
@@ -259,7 +261,7 @@ class AiProcurementService {
             menuKeyword: (json['menuKeyword'] as String? ?? rawText).trim(),
             portions: ((json['portions'] as num?)?.toInt() ?? 20).clamp(1, 2000),
             deadlineHour:
-                ((json['deadlineHour'] as num?)?.toDouble() ?? 6.0).clamp(0.0, 23.9),
+                ((json['deadlineHour'] as num?)?.toDouble() ?? 0.0).clamp(0.0, 23.9),
             note: json['note'] as String? ?? '',
           ),
           modelUsed: modelUsed,
@@ -456,17 +458,21 @@ class AiProcurementService {
         : '';
     final historyBlock =
         recentHistory.trim().isNotEmpty ? 'Riwayat chat terakhir:\n$recentHistory\n\n' : '';
+    final greetingRule = round > 1
+        ? 'JANGAN mengulang sapaan "Selamat $waktu" lagi karena percakapan sudah berjalan; langsung lanjutkan dengan "Baik Kak," atau "Kak,".'
+        : 'Waktu saat ini: $waktu (jika menyapa gunakan "Selamat $waktu" atau langsung "Kak", JANGAN salah waktu).';
     final prompt =
         '$historyBlock'
-        'Waktu saat ini: $waktu (jika menyapa gunakan "Selamat $waktu" atau langsung "Kak", JANGAN salah waktu).\n'
+        '$greetingRule\n'
         'Penjual baru membalas: "$sellerReply".\n'
         '$fixedContext'
-        'Tawar khusus bahan berikut saja: ${targetOffers.join(', ')}.\n'
+        'Tawar khusus bahan berikut dengan PERSIS angka target ini (JANGAN ubah atau naikkan angkanya): ${targetOffers.join(', ')}.\n'
         'Ini tawar putaran ke-$round. Tulis 1-2 kalimat chat yang sangat alami, sopan, nyambung dengan ucapan penjual. '
         'ATURAN WAJIB: '
-        '1) JANGAN pernah berjanji "langsung deal/langsung pesan/langsung proses sekarang" — selalu katakan nanti dikonfirmasi dulu ke pemilik warung. '
-        '2) JANGAN pernah membatalkan atau menolak toko sendiri tanpa persetujuan pemilik. '
-        '3) JANGAN mengulang kalimat sebelumnya, JANGAN pakai emoji, dan JANGAN bilang "kalau sudah harga pas/fix kabari ya".';
+        '1) Gunakan PERSIS angka harga target yang diberikan di atas; DILARANG mengarang harga sendiri atau menawar lebih tinggi dari harga penjual. '
+        '2) JANGAN pernah berjanji "langsung deal/langsung pesan/langsung proses sekarang" — selalu katakan nanti dikonfirmasi dulu ke pemilik warung. '
+        '3) JANGAN pernah membatalkan atau menolak toko sendiri tanpa persetujuan pemilik. '
+        '4) JANGAN mengulang kalimat sebelumnya, JANGAN pakai emoji, dan JANGAN bilang "kalau sudah harga pas/fix kabari ya".';
     return _callGemini(
       systemInstruction:
           'Kamu adalah asisten pembeli warung makan Indonesia yang sopan dan hati-hati. Kamu HANYA boleh menanyakan & menawar harga, DILARANG membuat kesepakatan final atau membatalkan/menolak toko sendiri tanpa keputusan pemilik. Tulis 1-2 kalimat singkat tanpa emoji.',
@@ -476,7 +482,7 @@ class AiProcurementService {
   }
 
   /// Replies smartly to conversational seller messages that don't contain prices yet
-  /// (e.g. "kirim ke mana kak?", "bentar cek stok dulu", "gak bisa kak").
+  /// (e.g. "kirim ke mana kak?", "bentar cek stok dulu", "gak bisa jam segitu kak").
   Future<AiResult<String>> composeContextualStoreReply({
     required String sellerReply,
     required String businessName,
@@ -484,22 +490,32 @@ class AiProcurementService {
     required String orderSummary,
     required String deadlineLabel,
     required String recentHistory,
+    String? currentTimeLabel,
+    String? businessOpenHourLabel,
+    String? estimatedDayLabel,
   }) async {
     final waktu = _timeOfDayGreeting();
+    final timeCtx = [
+      if (currentTimeLabel != null) 'Jam sekarang: $currentTimeLabel ($waktu)',
+      if (businessOpenHourLabel != null)
+        'Jam buka usaha pembeli: $businessOpenHourLabel',
+      if (estimatedDayLabel != null)
+        'Perkiraan agen untuk hari pakai bahan: $estimatedDayLabel',
+    ].join('. ');
     final prompt =
-        'Waktu saat ini: $waktu.\n'
+        '${timeCtx.isNotEmpty ? '$timeCtx.\n' : 'Waktu saat ini: $waktu.\n'}'
         'Profil pembeli: $businessName ($locationLabel).\n'
-        'Kebutuhan: $orderSummary, kirim besok sebelum $deadlineLabel.\n'
+        'Kebutuhan: $orderSummary, target pengiriman: $deadlineLabel.\n'
         'Riwayat chat:\n$recentHistory\n\n'
         'Pesan terbaru penjual: "$sellerReply"\n'
         'Balas pesan penjual secara singkat (1-2 kalimat), ramah, dan akurat sesuai data di atas. '
         'ATURAN WAJIB: '
-        '1) JANGAN pernah menolak atau bilang "belum bisa lanjut / batal" sendiri — keputusan ada di pemilik warung! '
-        '2) Jika penjual bilang tidak bisa (jam antar atau harga), cukup jawab sopan bahwa info tersebut dicatat dulu dan akan disampaikan ke pemilik warung untuk keputusannya. '
+        '1) JANGAN pernah menolak, membatalkan, ATAU menyetujui perubahan jam kirim sendiri — keputusan mutlak ada di pemilik usaha! '
+        '2) Meskipun berdasarkan jam sekarang & jam buka usaha terlihat seperti untuk besok, itu hanya PREDIKSI agen (pemilik bisa saja butuh cepat hari ini). Jadi jika penjual bilang tidak bisa kirim di jam yang diminta / baru bisa jam lain, cukup jawab sopan bahwa info jam kirimnya dicatat dulu dan akan segera dikonfirmasi ke pemilik usaha. '
         '3) JANGAN pernah berjanji langsung pesan/proses. JANGAN pakai emoji.';
     return _callGemini(
       systemInstruction:
-          'Kamu adalah asisten pembeli warung makan Indonesia yang sopan. Kamu DILARANG membatalkan, menolak toko, atau membuat pesanan final sendiri — selalu sampaikan bahwa semua info dicatat untuk keputusan pemilik warung. Jawab 1-2 kalimat alami tanpa emoji.',
+          'Kamu adalah asisten pembeli warung makan Indonesia yang sopan dan sadar waktu. Kamu DILARANG membatalkan, menolak toko, menyetujui keterlambatan kirim, atau membuat pesanan final sendiri — selalu sampaikan bahwa info dicatat untuk dikonfirmasi dulu ke pemilik usaha. Jawab 1-2 kalimat alami tanpa emoji.',
       userPrompt: prompt,
       expectJson: false,
     );

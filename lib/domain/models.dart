@@ -137,11 +137,13 @@ class BusinessProfile {
   final String ownerName;
   final String roleLabel;
   final String businessName;
+  final String deliveryAddress;
   final String district;
   final String city;
   final int sellPricePerPortion;
   final double maxCostRatio;
   final int dailySpendCap;
+  final double businessOpenHour;
   final double deliveryDeadlineHour;
   final int maxCounterRounds;
   final WhatsAppMode whatsappMode;
@@ -151,26 +153,39 @@ class BusinessProfile {
     this.ownerName = 'Budi Santoso',
     this.roleLabel = 'Pemilik Usaha',
     this.businessName = 'Warung Nasi Sari Rasa',
+    this.deliveryAddress = 'Jl. Dipatiukur No. 48',
     this.district = 'Coblong',
     this.city = 'Bandung',
     this.sellPricePerPortion = 18000,
     this.maxCostRatio = 0.40,
     this.dailySpendCap = 2000000,
-    this.deliveryDeadlineHour = 6.0,
+    this.businessOpenHour = 9.0,
+    this.deliveryDeadlineHour = 9.0,
     this.maxCounterRounds = 2,
     this.whatsappMode = WhatsAppMode.sim,
     this.weights = const PriorityWeights(),
   });
 
+  String get fullDeliveryAddress {
+    final parts = <String>[
+      if (deliveryAddress.trim().isNotEmpty) deliveryAddress.trim(),
+      if (district.trim().isNotEmpty) 'Kec. ${district.trim()}',
+      if (city.trim().isNotEmpty) city.trim(),
+    ];
+    return parts.isEmpty ? 'Alamat belum diisi' : parts.join(', ');
+  }
+
   BusinessProfile copyWith({
     String? ownerName,
     String? roleLabel,
     String? businessName,
+    String? deliveryAddress,
     String? district,
     String? city,
     int? sellPricePerPortion,
     double? maxCostRatio,
     int? dailySpendCap,
+    double? businessOpenHour,
     double? deliveryDeadlineHour,
     int? maxCounterRounds,
     WhatsAppMode? whatsappMode,
@@ -180,11 +195,13 @@ class BusinessProfile {
       ownerName: ownerName ?? this.ownerName,
       roleLabel: roleLabel ?? this.roleLabel,
       businessName: businessName ?? this.businessName,
+      deliveryAddress: deliveryAddress ?? this.deliveryAddress,
       district: district ?? this.district,
       city: city ?? this.city,
       sellPricePerPortion: sellPricePerPortion ?? this.sellPricePerPortion,
       maxCostRatio: maxCostRatio ?? this.maxCostRatio,
       dailySpendCap: dailySpendCap ?? this.dailySpendCap,
+      businessOpenHour: businessOpenHour ?? this.businessOpenHour,
       deliveryDeadlineHour: deliveryDeadlineHour ?? this.deliveryDeadlineHour,
       maxCounterRounds: maxCounterRounds ?? this.maxCounterRounds,
       whatsappMode: whatsappMode ?? this.whatsappMode,
@@ -647,6 +664,86 @@ class StoreChatMessage {
     required this.channelCode,
     required this.timestampLabel,
   });
+
+  Map<String, dynamic> toJson() => {
+        'id': id,
+        'storeId': storeId,
+        'storeName': storeName,
+        'fromAgent': fromAgent,
+        'isBindingOrder': isBindingOrder,
+        'text': text,
+        'channelCode': channelCode,
+        'timestampLabel': timestampLabel,
+      };
+
+  factory StoreChatMessage.fromJson(Map<String, dynamic> json) =>
+      StoreChatMessage(
+        id: json['id'] as String? ?? '',
+        storeId: json['storeId'] as String? ?? '',
+        storeName: json['storeName'] as String? ?? 'Toko',
+        fromAgent: json['fromAgent'] as bool? ?? false,
+        isBindingOrder: json['isBindingOrder'] as bool? ?? false,
+        text: json['text'] as String? ?? '',
+        channelCode: json['channelCode'] as String? ?? 'telegram',
+        timestampLabel: json['timestampLabel'] as String? ?? '',
+      );
+}
+
+class ChatHistorySession {
+  final String id;
+  final String dateLabel;
+  final String dayKey;
+  final String title;
+  final List<String> storeNames;
+  final List<StoreChatMessage> messages;
+
+  const ChatHistorySession({
+    required this.id,
+    required this.dateLabel,
+    required this.dayKey,
+    required this.title,
+    required this.storeNames,
+    required this.messages,
+  });
+
+  Map<String, dynamic> toJson() => {
+        'id': id,
+        'dateLabel': dateLabel,
+        'dayKey': dayKey,
+        'title': title,
+        'storeNames': storeNames,
+        'messages': messages.map((m) => m.toJson()).toList(),
+      };
+
+  factory ChatHistorySession.fromJson(Map<String, dynamic> json) =>
+      ChatHistorySession(
+        id: json['id'] as String? ?? '',
+        dateLabel: json['dateLabel'] as String? ?? '',
+        dayKey: json['dayKey'] as String? ?? '',
+        title: json['title'] as String? ?? 'Percakapan Toko',
+        storeNames: (json['storeNames'] as List<dynamic>? ?? const [])
+            .whereType<String>()
+            .toList(),
+        messages: (json['messages'] as List<dynamic>? ?? const [])
+            .whereType<Map<String, dynamic>>()
+            .map(StoreChatMessage.fromJson)
+            .toList(),
+      );
+
+  static String encodeList(List<ChatHistorySession> list) =>
+      jsonEncode(list.map((e) => e.toJson()).toList());
+
+  static List<ChatHistorySession> decodeList(String raw) {
+    try {
+      return (jsonDecode(raw) as List<dynamic>)
+          .whereType<Map<String, dynamic>>()
+          .map(ChatHistorySession.fromJson)
+          .where((s) => s.id.isNotEmpty && s.messages.isNotEmpty)
+          .toList();
+    } catch (_) {
+      return const [];
+    }
+  }
 }
 
 class ProcurementRun {

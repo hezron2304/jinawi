@@ -4,6 +4,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 import 'package:jinawi/data/mock_store_simulator.dart';
 import 'package:jinawi/data/public_market_price_service.dart';
 import 'package:jinawi/data/telegram_channel_adapter.dart';
+import 'package:jinawi/domain/deterministic_engine.dart';
 import 'package:jinawi/domain/models.dart';
 import 'package:jinawi/domain/policy_engine.dart';
 import 'package:jinawi/ui/jinawi_controller.dart';
@@ -672,6 +673,161 @@ void main() {
       c.resetFlow();
       expect(c.activeRun?.approvalStatus, ApprovalStatus.draft);
       expect(c.selectedScenario, ScenarioType.aNormal);
+    });
+
+    test('buildOptimalBasket splits 2 stores ONLY when goods savings exceed extra shipping', () {
+      const storeA = StoreProfile(
+        id: 'store_a',
+        name: 'Toko A',
+        phoneWa: '111',
+        reliabilityScore: 0.95,
+        defaultShippingFee: 20000,
+        defaultDeliveryHour: 5.5,
+        note: 'Test A',
+      );
+      const storeB = StoreProfile(
+        id: 'store_b',
+        name: 'Toko B',
+        phoneWa: '222',
+        reliabilityScore: 0.95,
+        defaultShippingFee: 20000,
+        defaultDeliveryHour: 5.5,
+        note: 'Test B',
+      );
+      const weights = PriorityWeights();
+      const needs = [
+        IngredientNeed(
+          key: 'jeruk',
+          name: 'Jeruk Manis',
+          category: IngredientCategory.sayur,
+          quantityKg: 10.0,
+        ),
+        IngredientNeed(
+          key: 'air',
+          name: 'Air Putih',
+          category: IngredientCategory.lainnya,
+          quantityKg: 10.0,
+        ),
+      ];
+
+      // Case 1: Split saves Rp60.000 on goods, extra ongkir Rp20.000 -> net hemat Rp40.000 -> MUST SPLIT (2 stores)
+      StoreQuote q(StoreProfile s, String key, String name, int price, int ship) =>
+          StoreQuote(
+            id: '${s.id}_$key',
+            store: s,
+            ingredientKey: key,
+            ingredientName: name,
+            unitPrice: price,
+            availableKg: 999,
+            requestedKg: 10,
+            shippingFee: ship,
+            deliveryHour: 5.5,
+            rawChatReply: '',
+            priceBandStatus: PriceBandStatus.inBand,
+            landedTotal: (price * 10) + ship,
+            landedScore: (price * 10) + ship.toDouble(),
+            isLate: false,
+            parsedByLabel: 'test',
+          );
+
+      final splitBasket = DeterministicEngine.buildOptimalBasket(
+        needs: needs,
+        quotes: [
+          q(storeA, 'jeruk', 'Jeruk Manis', 30000, 20000),
+          q(storeA, 'air', 'Air Putih', 20000, 20000),
+          q(storeB, 'jeruk', 'Jeruk Manis', 36000, 20000),
+          q(storeB, 'air', 'Air Putih', 14000, 20000),
+        ],
+        deadlineHour: 6.0,
+        weights: weights,
+      );
+      expect(splitBasket.map((i) => i.storeId).toSet(), {'store_a', 'store_b'});
+      final splitTotal = splitBasket.fold<int>(0, (s, i) => s + i.lineSubtotal + i.shippingFee);
+      // 10*30rb + 10*14rb + 20rb + 20rb = 480rb (vs 520rb single store)
+      expect(splitTotal, 480000);
+
+      // Case 2: Split only saves Rp10.000 on goods, extra ongkir Rp20.000 -> MUST CONSOLIDATE (1 store)
+      final singleBasket = DeterministicEngine.buildOptimalBasket(
+        needs: needs,
+        quotes: [
+          q(storeA, 'jeruk', 'Jeruk Manis', 30000, 20000),
+          q(storeA, 'air', 'Air Putih', 15000, 20000),
+          q(storeB, 'jeruk', 'Jeruk Manis', 31000, 20000),
+          q(storeB, 'air', 'Air Putih', 14000, 20000),
+        ],
+        deadlineHour: 6.0,
+        weights: weights,
+      );
+      expect(singleBasket.map((i) => i.storeId).toSet().length, 1);
+      final singleTotal = singleBasket.fold<int>(0, (s, i) => s + i.lineSubtotal + i.shippingFee);
+      // 10*30rb + 10*15rb + 20rb = 470rb (vs 480rb split)
+      expect(singleTotal, 470000);
+    });
+
+    test('Final reply with ongkir ("Gak bisa kak udaah fix dan ongkirnya 20rb") updates shipping without corrupting item price', () async {
+      final c = JinawiController();
+      await Future<void>.delayed(const Duration(milliseconds: 10));
+      await c.addSubscribedStore(name: 'Toko Zoe', contact: '555666777');
+      final store = c.subscribedStores.firstWhere((s) => s.name == 'Toko Zoe');
+      c.toggleStoreForGate1(store.id);
+      await c.approveGate1AndChatStores();
+
+      // Round 1: seller sends initial prices
+      await c.handleIncomingTelegramMessage(
+        TelegramIncomingMessage(
+          updateId: 301,
+          chatId: '555666777',
+          senderName: 'Zoe',
+          text: 'Ayam 34rb, Beras 14rb',
+          timestamp: DateTime.now(),
+        ),
+      );
+
+      // Round 2: seller says fix + ongkir 20rb
+      await c.handleIncomingTelegramMessage(
+        TelegramIncomingMessage(
+          updateId: 302,
+          chatId: '555666777',
+          senderName: 'Zoe',
+          text: 'Gak bisa kak udaah fix dan ongkirnya 20rb ya kak',
+          timestamp: DateTime.now(),
+        ),
+      );
+
+      final zoeAyam = c.activeRun!.quotes
+          .where((q) => q.store.id == store.id && q.ingredientKey == 'ayam')
+          .firstOrNull;
+      expect(zoeAyam, isNotNull);
+      // Must still be Rp34.000 (NOT overwritten to Rp20.000 from ongkir!)
+      expect(zoeAyam!.unitPrice, 34000);
+      expect(zoeAyam.shippingFee, 20000);
+
+      // Once order is confirmed & received, further seller price messages MUST NOT
+      // trigger any bot reply or re-negotiation!
+      await c.approveAndConfirmOrder();
+      expect(c.areAllOrderItemsReceived, isFalse);
+      for (final sid in c.activeRun!.items.map((e) => e.storeId).toSet()) {
+        await c.markAllStoreItemsReceived(sid);
+      }
+      expect(c.areAllOrderItemsReceived, isTrue);
+      await c.markOrderReceivedByUser();
+      expect(c.isOrderReceived, isTrue);
+
+      final agentMsgsBefore =
+          c.activeRun!.chatTranscript.where((m) => m.fromAgent).length;
+      await c.handleIncomingTelegramMessage(
+        TelegramIncomingMessage(
+          updateId: 303,
+          chatId: '555666777',
+          senderName: 'Zoe',
+          text: 'Ayam 99rb, Beras 50rb',
+          timestamp: DateTime.now(),
+        ),
+      );
+      final agentMsgsAfter =
+          c.activeRun!.chatTranscript.where((m) => m.fromAgent).length;
+      // Zero new agent replies after order finished!
+      expect(agentMsgsAfter, agentMsgsBefore);
     });
   });
 }

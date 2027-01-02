@@ -95,23 +95,36 @@ class JinawiBottomNav extends StatelessWidget {
                       child: SizedBox(
                         height: 58,
                         child: Column(
-                          mainAxisAlignment: MainAxisAlignment.end,
+                          mainAxisAlignment: MainAxisAlignment.center,
                           children: [
+                            const SizedBox(height: 24),
+                            const SizedBox(height: 3),
                             Text(
                               JinawiTab.margin.label,
                               style: tt.labelMedium?.copyWith(
                                 fontWeight: isCenterSelected
-                                    ? FontWeight.w800
-                                    : FontWeight.w600,
+                                    ? FontWeight.w700
+                                    : FontWeight.w500,
                                 fontSize: 10.5,
                                 color: isCenterSelected
                                     ? cs.primary
-                                    : cs.onSurfaceVariant,
+                                    : cs.onSurfaceVariant
+                                        .withValues(alpha: 0.72),
                               ),
                               maxLines: 1,
                               overflow: TextOverflow.ellipsis,
                             ),
-                            const SizedBox(height: 6),
+                            const SizedBox(height: 3),
+                            AnimatedContainer(
+                              duration: const Duration(milliseconds: 220),
+                              curve: Curves.easeOutCubic,
+                              width: isCenterSelected ? 34 : 0,
+                              height: 3,
+                              decoration: BoxDecoration(
+                                color: cs.primary,
+                                borderRadius: BorderRadius.circular(999),
+                              ),
+                            ),
                           ],
                         ),
                       ),
@@ -136,7 +149,7 @@ class JinawiBottomNav extends StatelessWidget {
             ),
           ),
 
-          // Raised circular emerald Margin/Agen AI button (DANA-style)
+          // Raised circular emerald Margin/Agen AI button (raised 2px above aligned label)
           Positioned(
             top: 0,
             child: AnimatedScale(
@@ -147,8 +160,8 @@ class JinawiBottomNav extends StatelessWidget {
                 key: Key(JinawiTab.margin.testKey),
                 onTap: () => onTabSelected(JinawiTab.margin),
                 child: Container(
-                  width: 64,
-                  height: 64,
+                  width: 62,
+                  height: 62,
                   decoration: BoxDecoration(
                     shape: BoxShape.circle,
                     gradient: LinearGradient(

@@ -110,9 +110,9 @@ class JinawiTopBar extends StatelessWidget {
             maxLines: 1,
             overflow: TextOverflow.ellipsis,
             style: tt.headlineSmall?.copyWith(
-              fontWeight: FontWeight.w800,
-              fontSize: 23,
-              letterSpacing: -0.4,
+              fontWeight: FontWeight.w900,
+              fontSize: 20,
+              letterSpacing: -0.3,
               color: JinawiColors.emeraldDark,
             ),
           ),

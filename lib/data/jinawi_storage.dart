@@ -10,11 +10,13 @@ class StoredPrefs {
   final bool notificationsEnabled;
   final String ownerName;
   final String businessName;
+  final String deliveryAddress;
   final String district;
   final String city;
   final int sellPrice;
   final double maxCostRatio;
   final int dailySpendCap;
+  final double businessOpenHour;
   final WhatsAppMode whatsappMode;
 
   const StoredPrefs({
@@ -23,11 +25,13 @@ class StoredPrefs {
     this.notificationsEnabled = true,
     this.ownerName = 'Budi Santoso',
     this.businessName = 'Warung Nasi Sari Rasa',
+    this.deliveryAddress = 'Jl. Dipatiukur No. 48',
     this.district = 'Coblong',
     this.city = 'Bandung',
     this.sellPrice = 18000,
     this.maxCostRatio = 0.40,
     this.dailySpendCap = 2000000,
+    this.businessOpenHour = 9.0,
     this.whatsappMode = WhatsAppMode.sim,
   });
 }
@@ -56,16 +60,19 @@ class JinawiStorage {
   static const _kNotifications = 'notifications_enabled';
   static const _kOwnerName = 'owner_name';
   static const _kBusinessName = 'business_name';
+  static const _kDeliveryAddress = 'delivery_address';
   static const _kDistrict = 'district';
   static const _kCity = 'city';
   static const _kSellPrice = 'sell_price';
   static const _kMaxCostRatio = 'max_cost_ratio';
   static const _kDailyCap = 'daily_spend_cap';
+  static const _kBusinessOpenHour = 'business_open_hour';
   static const _kWaMode = 'whatsapp_mode';
   static const _kOrdersJson = 'orders_v3_json';
   static const _kRecipesJson = 'recipes_v2_json';
   static const _kSubscribedStoresJson = 'subscribed_stores_v2_json';
   static const _kKitchenStockJson = 'kitchen_stock_v1_json';
+  static const _kChatHistoryJson = 'chat_history_sessions_v1_json';
   static const _kOnboardingDone = 'auth_onboarding_done';
   static const _kIsLoggedIn = 'auth_is_logged_in';
   static const _kAuthEmail = 'auth_email_or_phone';
@@ -125,11 +132,14 @@ class JinawiStorage {
       notificationsEnabled: prefs.getBool(_kNotifications) ?? true,
       ownerName: prefs.getString(_kOwnerName) ?? 'Budi Santoso',
       businessName: prefs.getString(_kBusinessName) ?? 'Warung Nasi Sari Rasa',
+      deliveryAddress:
+          prefs.getString(_kDeliveryAddress) ?? 'Jl. Dipatiukur No. 48',
       district: prefs.getString(_kDistrict) ?? 'Coblong',
       city: prefs.getString(_kCity) ?? 'Bandung',
       sellPrice: prefs.getInt(_kSellPrice) ?? 18000,
       maxCostRatio: prefs.getDouble(_kMaxCostRatio) ?? 0.40,
       dailySpendCap: prefs.getInt(_kDailyCap) ?? 2000000,
+      businessOpenHour: prefs.getDouble(_kBusinessOpenHour) ?? 9.0,
       whatsappMode: WhatsAppMode.fromCode(
         prefs.getString(_kWaMode) ??
             (TelegramChannelAdapter.isConfigured()
@@ -162,21 +172,29 @@ class JinawiStorage {
   Future<void> updateBusinessSettings({
     required String ownerName,
     required String businessName,
+    String? deliveryAddress,
     String? district,
     String? city,
     required int sellPrice,
     required double maxCostRatio,
     required int dailySpendCap,
+    double? businessOpenHour,
     required WhatsAppMode whatsappMode,
   }) async {
     final prefs = await SharedPreferences.getInstance();
     await prefs.setString(_kOwnerName, ownerName);
     await prefs.setString(_kBusinessName, businessName);
+    if (deliveryAddress != null) {
+      await prefs.setString(_kDeliveryAddress, deliveryAddress);
+    }
     if (district != null) await prefs.setString(_kDistrict, district);
     if (city != null) await prefs.setString(_kCity, city);
     await prefs.setInt(_kSellPrice, sellPrice);
     await prefs.setDouble(_kMaxCostRatio, maxCostRatio);
     await prefs.setInt(_kDailyCap, dailySpendCap);
+    if (businessOpenHour != null) {
+      await prefs.setDouble(_kBusinessOpenHour, businessOpenHour);
+    }
     await prefs.setString(_kWaMode, whatsappMode.code);
   }
 
@@ -274,5 +292,22 @@ class JinawiStorage {
       if (v > 0.001) clean[k] = double.parse(v.toStringAsFixed(2));
     });
     await prefs.setString(_kKitchenStockJson, jsonEncode(clean));
+  }
+
+  Future<List<ChatHistorySession>> loadChatHistorySessions() async {
+    final prefs = await SharedPreferences.getInstance();
+    final raw = prefs.getString(_kChatHistoryJson);
+    if (raw == null || raw.isEmpty) return [];
+    return ChatHistorySession.decodeList(raw);
+  }
+
+  Future<void> saveChatHistorySessions(
+    List<ChatHistorySession> sessions,
+  ) async {
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.setString(
+      _kChatHistoryJson,
+      ChatHistorySession.encodeList(sessions),
+    );
   }
 }

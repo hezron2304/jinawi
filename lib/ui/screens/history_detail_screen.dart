@@ -1,5 +1,8 @@
+import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:flutter/material.dart' hide Text;
 import 'package:flutter/services.dart';
+import 'package:share_plus/share_plus.dart';
+import 'dart:io' as io;
 import '../../domain/models.dart';
 import '../components/formatters.dart';
 import '../components/jinawi_header.dart';
@@ -45,6 +48,35 @@ class HistoryDetailScreen extends StatelessWidget {
       ..writeln('Hash SHA-256: ${order.cartHashShort}')
       ..write('Idempotency Key: ${order.idempotencyKey}');
     return buf.toString();
+  }
+
+  Future<void> _downloadReceipt(BuildContext context) async {
+    final text = _buildReceiptText();
+    final safeName = 'struk_jinawi_${order.id.replaceAll(RegExp(r'[^a-zA-Z0-9_-]'), '')}.txt';
+    try {
+      if (!kIsWeb) {
+        final file = io.File('${io.Directory.systemTemp.path}/$safeName');
+        await file.writeAsString(text);
+        await Share.shareXFiles(
+          [XFile(file.path, mimeType: 'text/plain', name: safeName)],
+          subject: 'Struk Pembelian Jinawi — ${order.menuName}',
+        );
+        if (context.mounted) {
+          ScaffoldMessenger.of(context).showSnackBar(
+            SnackBar(content: Text('Struk disimpan sebagai $safeName')),
+          );
+        }
+        return;
+      }
+    } catch (_) {
+      // Fallback below when platform channels are unavailable (e.g. web/test)
+    }
+    await Clipboard.setData(ClipboardData(text: text));
+    if (context.mounted) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Struk siap diunduh & disalin')),
+      );
+    }
   }
 
   @override
@@ -176,45 +208,57 @@ class HistoryDetailScreen extends StatelessWidget {
                       const SizedBox(height: 14),
                     ],
 
-                    // 2x2 Metrics
-                    Row(
-                      children: [
-                        Expanded(
-                          child: _MetricCard(
-                            label: 'Jumlah Porsi',
-                            value: '${order.portions} porsi',
-                            icon: Icons.restaurant_rounded,
+                    // Ringkasan Transaksi (daftar vertikal bersih tanpa 4 kotak)
+                    Builder(
+                      builder: (context) {
+                        final ratio = order.costRatioPercent / 100.0;
+                        final estSellPerPortion = ratio > 0.001
+                            ? (order.costPerPortion / ratio).round()
+                            : order.costPerPortion;
+                        final profitPerPortion =
+                            estSellPerPortion - order.costPerPortion;
+                        final totalProfit = profitPerPortion * order.portions;
+                        final marginPercent = (1.0 - ratio) * 100.0;
+                        final isProfit = totalProfit >= 0;
+                        final marginSign = isProfit ? '+' : '';
+                        final profitColor = isProfit
+                            ? JinawiColors.emeraldPrimary
+                            : cs.error;
+                        final profitText =
+                            '${isProfit ? '+' : '-'}${formatRupiah(totalProfit.abs())} ($marginSign${marginPercent.toStringAsFixed(1)}%)';
+
+                        return Padding(
+                          padding: const EdgeInsets.symmetric(vertical: 4),
+                          child: Column(
+                            children: [
+                              _FlatSummaryRow(
+                                label: 'Jumlah Porsi',
+                                value: '${order.portions} porsi',
+                              ),
+                              _FlatSummaryRow(
+                                label: 'Rasio Modal',
+                                value: '${order.costRatioPercent}%',
+                              ),
+                              _FlatSummaryRow(
+                                label: 'Modal / Porsi',
+                                value: formatRupiah(order.costPerPortion),
+                              ),
+                              _FlatSummaryRow(
+                                label: 'Pemasok',
+                                value: order.storesSummary,
+                              ),
+                              _FlatSummaryRow(
+                                label: isProfit
+                                    ? 'Estimasi Untung'
+                                    : 'Estimasi Rugi',
+                                value: profitText,
+                                valueColor: profitColor,
+                                isLast: true,
+                              ),
+                            ],
                           ),
-                        ),
-                        const SizedBox(width: 10),
-                        Expanded(
-                          child: _MetricCard(
-                            label: 'Rasio Modal',
-                            value: '${order.costRatioPercent}%',
-                            icon: Icons.percent_rounded,
-                          ),
-                        ),
-                      ],
-                    ),
-                    const SizedBox(height: 10),
-                    Row(
-                      children: [
-                        Expanded(
-                          child: _MetricCard(
-                            label: 'Modal / Porsi',
-                            value: formatRupiah(order.costPerPortion),
-                            icon: Icons.auto_awesome_rounded,
-                          ),
-                        ),
-                        const SizedBox(width: 10),
-                        Expanded(
-                          child: _MetricCard(
-                            label: 'Pemasok',
-                            value: order.storesSummary,
-                            icon: Icons.storefront_rounded,
-                          ),
-                        ),
-                      ],
+                        );
+                      },
                     ),
                     const SizedBox(height: 14),
 
@@ -456,22 +500,13 @@ class HistoryDetailScreen extends StatelessWidget {
                     child: SizedBox(
                       height: 50,
                       child: OutlinedButton.icon(
-                        onPressed: () {
-                          Clipboard.setData(
-                            ClipboardData(text: _buildReceiptText()),
-                          );
-                          ScaffoldMessenger.of(context).showSnackBar(
-                            const SnackBar(
-                              content: Text('Ringkasan pesanan disalin'),
-                            ),
-                          );
-                        },
+                        onPressed: () => _downloadReceipt(context),
                         style: OutlinedButton.styleFrom(
                           padding: const EdgeInsets.symmetric(horizontal: 12),
                         ),
-                        icon: const Icon(Icons.content_copy_rounded, size: 17),
+                        icon: const Icon(Icons.download_rounded, size: 18),
                         label: const Text(
-                          'Salin Struk',
+                          'Unduh Struk',
                           maxLines: 1,
                           overflow: TextOverflow.ellipsis,
                         ),
@@ -512,54 +547,58 @@ class HistoryDetailScreen extends StatelessWidget {
   }
 }
 
-class _MetricCard extends StatelessWidget {
+class _FlatSummaryRow extends StatelessWidget {
   final String label;
   final String value;
-  final IconData icon;
+  final Color? valueColor;
+  final bool isLast;
 
-  const _MetricCard({
+  const _FlatSummaryRow({
     required this.label,
     required this.value,
-    required this.icon,
+    this.valueColor,
+    this.isLast = false,
   });
 
   @override
   Widget build(BuildContext context) {
     final cs = Theme.of(context).colorScheme;
     final tt = Theme.of(context).textTheme;
-    return Container(
-      padding: const EdgeInsets.all(14),
-      decoration: BoxDecoration(
-        color: cs.surface,
-        borderRadius: BorderRadius.circular(18),
-        border: Border.all(color: cs.onSurfaceVariant.withValues(alpha: 0.22)),
-      ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Row(
+    return Column(
+      children: [
+        Padding(
+          padding: const EdgeInsets.symmetric(vertical: 10),
+          child: Row(
+            crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              Icon(icon, color: cs.primary, size: 15),
-              const SizedBox(width: 5),
+              Text(
+                label,
+                style: tt.bodyMedium?.copyWith(
+                  color: cs.onSurfaceVariant,
+                  fontSize: 13.5,
+                ),
+              ),
+              const SizedBox(width: 12),
               Expanded(
                 child: Text(
-                  label,
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: tt.labelSmall,
+                  value,
+                  textAlign: TextAlign.right,
+                  style: tt.bodyMedium?.copyWith(
+                    fontWeight: FontWeight.w800,
+                    fontSize: 13.5,
+                    color: valueColor ?? cs.onSurface,
+                  ),
                 ),
               ),
             ],
           ),
-          const SizedBox(height: 6),
-          Text(
-            value,
-            style: tt.titleSmall?.copyWith(fontWeight: FontWeight.w800),
-            maxLines: 1,
-            overflow: TextOverflow.ellipsis,
+        ),
+        if (!isLast)
+          Divider(
+            height: 1,
+            color: cs.outline.withValues(alpha: 0.16),
           ),
-        ],
-      ),
+      ],
     );
   }
 }

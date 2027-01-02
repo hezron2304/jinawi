@@ -35,6 +35,7 @@ class RecipeDetailScreen extends StatefulWidget {
 class _RecipeDetailScreenState extends State<RecipeDetailScreen> {
   int _portions = 150;
   late int _simSellPrice;
+  bool _calcExpanded = true;
   late final TextEditingController _portionCtrl;
 
   @override
@@ -48,6 +49,72 @@ class _RecipeDetailScreenState extends State<RecipeDetailScreen> {
   void dispose() {
     _portionCtrl.dispose();
     super.dispose();
+  }
+
+  int _estimateRealisticUnitPrice(String name, IngredientCategory category) {
+    final lower = name.toLowerCase();
+    if (lower.contains('air') ||
+        lower.contains('mineral') ||
+        lower.contains('es batu') ||
+        lower == 'es' ||
+        lower.startsWith('es ')) {
+      return 2500;
+    }
+    if (lower.contains('garam')) return 8000;
+    if (lower.contains('tepung') || lower.contains('terigu')) return 13000;
+    if (lower.contains('beras') || lower.contains('nasi')) return 14500;
+    if (lower.contains('gula')) return 17500;
+    if (lower.contains('minyak')) return 18000;
+    if (lower.contains('susu') || lower.contains('kental')) return 26000;
+    if (lower.contains('jeruk')) return 22000;
+    if (lower.contains('apel') ||
+        lower.contains('mangga') ||
+        lower.contains('alpukat') ||
+        lower.contains('naga')) {
+      return 28000;
+    }
+    if (lower.contains('pisang') ||
+        lower.contains('semangka') ||
+        lower.contains('nanas')) {
+      return 16000;
+    }
+    if (lower.contains('kopi') || lower.contains('cokelat')) return 65000;
+    if (lower.contains('teh') || lower.contains('sirup')) return 28000;
+    if (lower.contains('tahu') || lower.contains('tempe')) return 16000;
+    if (lower.contains('tomat') ||
+        lower.contains('wortel') ||
+        lower.contains('kentang') ||
+        lower.contains('kol') ||
+        lower.contains('timun') ||
+        lower.contains('sawi') ||
+        lower.contains('bayam') ||
+        lower.contains('kangkung')) {
+      return 14000;
+    }
+    if (lower.contains('telur')) return 29000;
+    if (lower.contains('ayam') || lower.contains('bebek')) return 38000;
+    if (lower.contains('ikan') ||
+        lower.contains('lele') ||
+        lower.contains('tongkol')) {
+      return 32000;
+    }
+    if (lower.contains('udang') || lower.contains('cumi')) return 75000;
+    if (lower.contains('sapi') ||
+        lower.contains('kambing') ||
+        lower.contains('kerbau')) {
+      return 135000;
+    }
+    if (lower.contains('bawang')) return 38000;
+    if (lower.contains('cabai') || lower.contains('cabe')) return 55000;
+
+    return switch (category) {
+      IngredientCategory.sayur => 14000,
+      IngredientCategory.beras => 14500,
+      IngredientCategory.minyak => 18000,
+      IngredientCategory.telur => 29000,
+      IngredientCategory.daging => 45000,
+      IngredientCategory.lainnya => 15000,
+    };
   }
 
   void _setPortions(int value) {
@@ -193,165 +260,233 @@ class _RecipeDetailScreenState extends State<RecipeDetailScreen> {
                     };
                     var estIngPerPortion = 0.0;
                     for (final ing in widget.recipe.ingredients) {
-                      final unitPrice =
-                          (catalogByKey[ing.key] ?? 22000).toDouble();
+                      final unitPrice = (catalogByKey[ing.key] ??
+                              _estimateRealisticUnitPrice(
+                                ing.displayName,
+                                ing.category,
+                              ))
+                          .toDouble();
                       estIngPerPortion +=
                           (ing.gramsPerPortion / 1000.0) * unitPrice;
                     }
                     final estHpp =
                         estIngPerPortion.round() + widget.recipe.fixedCostPerPortion;
                     final estProfit = _simSellPrice - estHpp;
-                    final ratio = _simSellPrice > 0 ? estHpp / _simSellPrice : 1.0;
-                    final isSafe = ratio <= 0.45;
 
                     return Container(
-                      margin: const EdgeInsets.only(bottom: 14),
-                      padding: const EdgeInsets.all(14),
+                      margin: const EdgeInsets.only(bottom: 16),
+                      clipBehavior: Clip.antiAlias,
                       decoration: BoxDecoration(
-                        color: const Color(0xFFEFF8F2),
+                        color: cs.surface,
                         borderRadius: BorderRadius.circular(18),
                         border: Border.all(
                           color: JinawiColors.emeraldPrimary
-                              .withValues(alpha: 0.25),
+                              .withValues(alpha: 0.22),
                         ),
                       ),
                       child: Column(
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
-                          Row(
-                            children: [
-                              const Icon(
-                                Icons.calculate_rounded,
-                                size: 18,
-                                color: JinawiColors.emeraldPrimary,
+                          InkWell(
+                            onTap: () =>
+                                setState(() => _calcExpanded = !_calcExpanded),
+                            child: Container(
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: 14,
+                                vertical: 11,
                               ),
-                              const SizedBox(width: 6),
-                              Expanded(
-                                child: Text(
-                                  'Kalkulator HPP & Margin Menu',
-                                  style: tt.titleSmall?.copyWith(
-                                    fontWeight: FontWeight.w800,
-                                    color: JinawiColors.emeraldDark,
+                              color: const Color(0xFFEBF6ED),
+                              child: Row(
+                                children: [
+                                  const Icon(
+                                    Icons.calculate_rounded,
+                                    size: 20,
+                                    color: JinawiColors.emeraldPrimary,
                                   ),
-                                ),
-                              ),
-                              Container(
-                                padding: const EdgeInsets.symmetric(
-                                  horizontal: 8,
-                                  vertical: 3,
-                                ),
-                                decoration: BoxDecoration(
-                                  color: isSafe
-                                      ? const Color(0xFFDDF3E4)
-                                      : cs.errorContainer,
-                                  borderRadius: BorderRadius.circular(50),
-                                ),
-                                child: Text(
-                                  '${(ratio * 100).toStringAsFixed(0)}% modal',
-                                  style: tt.labelSmall?.copyWith(
-                                    fontWeight: FontWeight.w800,
-                                    color: isSafe
-                                        ? JinawiColors.emeraldDark
-                                        : cs.error,
-                                  ),
-                                ),
-                              ),
-                            ],
-                          ),
-                          const SizedBox(height: 10),
-                          Row(
-                            children: [
-                              Expanded(
-                                child: Column(
-                                  crossAxisAlignment: CrossAxisAlignment.start,
-                                  children: [
-                                    Text('Estimasi HPP',
-                                        style: tt.labelSmall?.copyWith(
-                                            color: cs.onSurfaceVariant)),
-                                    Text(
-                                      formatRupiah(estHpp),
+                                  const SizedBox(width: 8),
+                                  Expanded(
+                                    child: Text(
+                                      'Kalkulator HPP & Margin Menu',
                                       style: tt.titleSmall?.copyWith(
                                         fontWeight: FontWeight.w800,
+                                        color: JinawiColors.emeraldDark,
                                       ),
                                     ),
-                                  ],
-                                ),
-                              ),
-                              Expanded(
-                                child: Column(
-                                  crossAxisAlignment: CrossAxisAlignment.start,
-                                  children: [
-                                    Text('Estimasi Untung',
-                                        style: tt.labelSmall?.copyWith(
-                                            color: cs.onSurfaceVariant)),
-                                    Text(
-                                      formatRupiah(estProfit),
-                                      style: tt.titleSmall?.copyWith(
-                                        fontWeight: FontWeight.w800,
-                                        color: estProfit >= 0
-                                            ? JinawiColors.emeraldPrimary
-                                            : cs.error,
-                                      ),
-                                    ),
-                                  ],
-                                ),
-                              ),
-                            ],
-                          ),
-                          const SizedBox(height: 10),
-                          Row(
-                            children: [
-                              Expanded(
-                                child: Text(
-                                  'Harga Jual: ${formatRupiah(_simSellPrice)}/porsi',
-                                  style: tt.labelLarge?.copyWith(
-                                    fontWeight: FontWeight.w800,
+                                  ),
+                                  Icon(
+                                    _calcExpanded
+                                        ? Icons.keyboard_arrow_down_rounded
+                                        : Icons.keyboard_arrow_up_rounded,
+                                    size: 22,
                                     color: JinawiColors.emeraldDark,
                                   ),
-                                ),
-                              ),
-                              IconButton(
-                                onPressed: () => setState(
-                                  () => _simSellPrice =
-                                      (_simSellPrice - 1000).clamp(2000, 500000),
-                                ),
-                                icon: const Icon(Icons.remove_circle_outline),
-                                iconSize: 22,
-                                color: JinawiColors.emeraldPrimary,
-                                visualDensity: VisualDensity.compact,
-                              ),
-                              IconButton(
-                                onPressed: () => setState(
-                                  () => _simSellPrice =
-                                      (_simSellPrice + 1000).clamp(2000, 500000),
-                                ),
-                                icon: const Icon(Icons.add_circle_outline),
-                                iconSize: 22,
-                                color: JinawiColors.emeraldPrimary,
-                                visualDensity: VisualDensity.compact,
-                              ),
-                            ],
-                          ),
-                          if (widget.onSaveSellPrice != null &&
-                              _simSellPrice != widget.sellPricePerPortion) ...[
-                            const SizedBox(height: 6),
-                            SizedBox(
-                              width: double.infinity,
-                              height: 38,
-                              child: FilledButton(
-                                style: FilledButton.styleFrom(
-                                  backgroundColor: JinawiColors.emeraldPrimary,
-                                  shape: const StadiumBorder(),
-                                ),
-                                onPressed: () =>
-                                    widget.onSaveSellPrice!(_simSellPrice),
-                                child: const Text(
-                                  'Simpan Harga Jual Menu Ini',
-                                  style: TextStyle(fontSize: 12.5),
-                                ),
+                                ],
                               ),
                             ),
-                          ],
+                          ),
+                          if (_calcExpanded)
+                            Padding(
+                              padding: const EdgeInsets.fromLTRB(14, 14, 14, 14),
+                              child: Column(
+                                children: [
+                                  Row(
+                                    children: [
+                                      Expanded(
+                                        child: Column(
+                                          children: [
+                                            Text(
+                                              'Estimasi HPP',
+                                              style: tt.labelSmall?.copyWith(
+                                                color: cs.onSurfaceVariant,
+                                                fontSize: 12,
+                                              ),
+                                            ),
+                                            const SizedBox(height: 4),
+                                            Text(
+                                              formatRupiah(estHpp),
+                                              style: tt.titleLarge?.copyWith(
+                                                fontWeight: FontWeight.w800,
+                                                fontSize: 21,
+                                              ),
+                                            ),
+                                          ],
+                                        ),
+                                      ),
+                                      Container(
+                                        width: 1,
+                                        height: 40,
+                                        color: cs.outline.withValues(alpha: 0.25),
+                                      ),
+                                      Expanded(
+                                        child: Column(
+                                          children: [
+                                            Text(
+                                              'Estimasi Untung',
+                                              style: tt.labelSmall?.copyWith(
+                                                color: cs.onSurfaceVariant,
+                                                fontSize: 12,
+                                              ),
+                                            ),
+                                            const SizedBox(height: 4),
+                                            Text(
+                                              formatRupiah(estProfit),
+                                              style: tt.titleLarge?.copyWith(
+                                                fontWeight: FontWeight.w800,
+                                                fontSize: 21,
+                                                color: estProfit >= 0
+                                                    ? JinawiColors.emeraldPrimary
+                                                    : cs.error,
+                                              ),
+                                            ),
+                                          ],
+                                        ),
+                                      ),
+                                    ],
+                                  ),
+                                  const SizedBox(height: 14),
+                                  Container(
+                                    padding: const EdgeInsets.symmetric(
+                                      horizontal: 14,
+                                      vertical: 8,
+                                    ),
+                                    decoration: BoxDecoration(
+                                      color: const Color(0xFFEBF6ED),
+                                      borderRadius: BorderRadius.circular(50),
+                                    ),
+                                    child: Row(
+                                      children: [
+                                        Flexible(
+                                          child: Text(
+                                            'Harga Jual',
+                                            maxLines: 1,
+                                            overflow: TextOverflow.ellipsis,
+                                            style: tt.labelLarge?.copyWith(
+                                              fontWeight: FontWeight.w700,
+                                              color: JinawiColors.emeraldDark,
+                                              fontSize: 13,
+                                            ),
+                                          ),
+                                        ),
+                                        const SizedBox(width: 8),
+                                        Expanded(
+                                          child: FittedBox(
+                                            fit: BoxFit.scaleDown,
+                                            alignment: Alignment.centerRight,
+                                            child: Text(
+                                              '${formatRupiah(_simSellPrice)} /porsi',
+                                              maxLines: 1,
+                                              style: tt.titleSmall?.copyWith(
+                                                fontWeight: FontWeight.w800,
+                                                color: cs.onSurface,
+                                              ),
+                                            ),
+                                          ),
+                                        ),
+                                        const SizedBox(width: 6),
+                                        InkWell(
+                                          onTap: () => setState(
+                                            () => _simSellPrice =
+                                                (_simSellPrice - 1000)
+                                                    .clamp(2000, 500000),
+                                          ),
+                                          borderRadius:
+                                              BorderRadius.circular(50),
+                                          child: const Padding(
+                                            padding: EdgeInsets.all(2),
+                                            child: Icon(
+                                              Icons.remove_circle_outline,
+                                              size: 20,
+                                              color: JinawiColors.emeraldPrimary,
+                                            ),
+                                          ),
+                                        ),
+                                        const SizedBox(width: 2),
+                                        InkWell(
+                                          onTap: () => setState(
+                                            () => _simSellPrice =
+                                                (_simSellPrice + 1000)
+                                                    .clamp(2000, 500000),
+                                          ),
+                                          borderRadius:
+                                              BorderRadius.circular(50),
+                                          child: const Padding(
+                                            padding: EdgeInsets.all(2),
+                                            child: Icon(
+                                              Icons.add_circle_outline,
+                                              size: 20,
+                                              color: JinawiColors.emeraldPrimary,
+                                            ),
+                                          ),
+                                        ),
+                                      ],
+                                    ),
+                                  ),
+                                  if (widget.onSaveSellPrice != null &&
+                                      _simSellPrice !=
+                                          widget.sellPricePerPortion) ...[
+                                    const SizedBox(height: 10),
+                                    SizedBox(
+                                      width: double.infinity,
+                                      height: 38,
+                                      child: FilledButton(
+                                        style: FilledButton.styleFrom(
+                                          backgroundColor:
+                                              JinawiColors.emeraldPrimary,
+                                          shape: const StadiumBorder(),
+                                        ),
+                                        onPressed: () =>
+                                            widget.onSaveSellPrice!(
+                                                _simSellPrice),
+                                        child: const Text(
+                                          'Simpan Harga Jual Menu Ini',
+                                          style: TextStyle(fontSize: 12.5),
+                                        ),
+                                      ),
+                                    ),
+                                  ],
+                                ],
+                              ),
+                            ),
                         ],
                       ),
                     );
@@ -364,73 +499,73 @@ class _RecipeDetailScreenState extends State<RecipeDetailScreen> {
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    Row(
-                      children: [
-                        Expanded(
-                          child: Container(
-                            padding: const EdgeInsets.all(12),
-                            decoration: BoxDecoration(
-                              color: cs.surface,
-                              borderRadius: BorderRadius.circular(18),
-                              border: Border.all(
-                                color: cs.outline.withValues(alpha: 0.7),
-                              ),
-                            ),
+                    Padding(
+                      padding: const EdgeInsets.symmetric(vertical: 4),
+                      child: Row(
+                        children: [
+                          Expanded(
                             child: Column(
                               crossAxisAlignment: CrossAxisAlignment.start,
                               children: [
-                                Text('Biaya tetap/porsi', style: tt.labelSmall),
                                 Text(
-                                  formatRupiah(widget.recipe.fixedCostPerPortion),
+                                  'Biaya tetap/porsi',
+                                  style: tt.labelSmall?.copyWith(
+                                    color: cs.onSurfaceVariant,
+                                  ),
+                                ),
+                                const SizedBox(height: 2),
+                                Text(
+                                  formatRupiah(
+                                      widget.recipe.fixedCostPerPortion),
                                   style: tt.titleMedium?.copyWith(
                                     fontWeight: FontWeight.w800,
-                                    color: cs.primary,
+                                    color: cs.onSurface,
                                   ),
                                 ),
                               ],
                             ),
                           ),
-                        ),
-                        const SizedBox(width: 10),
-                        Expanded(
-                          child: Container(
-                            padding: const EdgeInsets.all(12),
-                            decoration: BoxDecoration(
-                              color: cs.surface,
-                              borderRadius: BorderRadius.circular(18),
-                              border: Border.all(
-                                color: cs.outline.withValues(alpha: 0.7),
-                              ),
-                            ),
+                          Container(
+                            width: 1,
+                            height: 34,
+                            margin: const EdgeInsets.symmetric(horizontal: 14),
+                            color: cs.outline.withValues(alpha: 0.25),
+                          ),
+                          Expanded(
                             child: Column(
                               crossAxisAlignment: CrossAxisAlignment.start,
                               children: [
-                                Text('Harga jual/porsi', style: tt.labelSmall),
+                                Text(
+                                  'Harga jual/porsi',
+                                  style: tt.labelSmall?.copyWith(
+                                    color: cs.onSurfaceVariant,
+                                  ),
+                                ),
+                                const SizedBox(height: 2),
                                 Text(
                                   formatRupiah(widget.sellPricePerPortion),
-                                  style: tt.titleMedium
-                                      ?.copyWith(fontWeight: FontWeight.w800),
+                                  style: tt.titleMedium?.copyWith(
+                                    fontWeight: FontWeight.w800,
+                                    color: cs.onSurface,
+                                  ),
                                 ),
                               ],
                             ),
                           ),
-                        ),
-                      ],
+                        ],
+                      ),
                     ),
-                    const SizedBox(height: 12),
+                    const SizedBox(height: 14),
 
-                    // Portion Stepper
+                    // Portion Stepper (clean pill without box icon)
                     Container(
                       padding: const EdgeInsets.symmetric(
                         horizontal: 16,
                         vertical: 12,
                       ),
                       decoration: BoxDecoration(
-                        color: cs.secondaryContainer.withValues(alpha: 0.7),
-                        borderRadius: BorderRadius.circular(22),
-                        border: Border.all(
-                          color: cs.primary.withValues(alpha: 0.25),
-                        ),
+                        color: const Color(0xFFEFF5EE),
+                        borderRadius: BorderRadius.circular(24),
                       ),
                       child: Row(
                         children: [
@@ -554,7 +689,8 @@ class _RecipeDetailScreenState extends State<RecipeDetailScreen> {
                 ),
               ),
 
-              ...widget.recipe.ingredients.map((ing) {
+              ...List.generate(widget.recipe.ingredients.length, (index) {
+                final ing = widget.recipe.ingredients[index];
                 final hasRef =
                     DeterministicEngine.hasReferencePriceBand(ing.key);
                 final totalKg = (ing.gramsPerPortion * _portions) / 1000.0;
@@ -562,86 +698,98 @@ class _RecipeDetailScreenState extends State<RecipeDetailScreen> {
                     ? '${ing.gramsPerPortion.toInt()} g'
                     : '${ing.gramsPerPortion.toStringAsFixed(1)} g';
 
-                return Padding(
-                  padding:
-                      const EdgeInsets.symmetric(horizontal: 20, vertical: 5),
-                  child: Container(
-                    padding: const EdgeInsets.all(14),
-                    decoration: BoxDecoration(
-                      color: cs.surface,
-                      borderRadius: BorderRadius.circular(18),
-                      border:
-                          Border.all(color: cs.outline.withValues(alpha: 0.65)),
-                    ),
-                    child: Row(
-                      children: [
-                        CategoryIllustration(category: ing.category, size: 42),
-                        const SizedBox(width: 12),
-                        Expanded(
-                          child: Column(
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            children: [
-                              Text(
-                                ing.displayName,
-                                style: tt.titleSmall
-                                    ?.copyWith(fontWeight: FontWeight.w700),
-                              ),
-                              Wrap(
-                                crossAxisAlignment: WrapCrossAlignment.center,
-                                spacing: 6,
-                                runSpacing: 2,
-                                children: [
-                                  Text('$gText / porsi', style: tt.bodySmall),
-                                  Row(
-                                    mainAxisSize: MainAxisSize.min,
-                                    children: [
-                                      Icon(
-                                        hasRef
-                                            ? Icons.verified_user_rounded
-                                            : Icons.info_rounded,
-                                        size: 13,
-                                        color: hasRef
-                                            ? cs.primary
-                                            : JinawiColors.goldTertiary,
-                                      ),
-                                      const SizedBox(width: 3),
-                                      Text(
-                                        hasRef
-                                            ? 'Pita rujukan'
-                                            : 'Tanpa rujukan',
-                                        style: tt.labelSmall?.copyWith(
+                return Column(
+                  children: [
+                    Padding(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 20,
+                        vertical: 11,
+                      ),
+                      child: Row(
+                        children: [
+                          CommodityIllustration(
+                            name: ing.displayName,
+                            category: ing.category,
+                            size: 44,
+                          ),
+                          const SizedBox(width: 12),
+                          Expanded(
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                Text(
+                                  ing.displayName,
+                                  style: tt.titleSmall?.copyWith(
+                                    fontWeight: FontWeight.w700,
+                                  ),
+                                ),
+                                const SizedBox(height: 2),
+                                Wrap(
+                                  crossAxisAlignment: WrapCrossAlignment.center,
+                                  spacing: 6,
+                                  runSpacing: 2,
+                                  children: [
+                                    Text('$gText / porsi', style: tt.bodySmall),
+                                    Row(
+                                      mainAxisSize: MainAxisSize.min,
+                                      children: [
+                                        Icon(
+                                          hasRef
+                                              ? Icons.verified_user_rounded
+                                              : Icons.info_rounded,
+                                          size: 13,
                                           color: hasRef
                                               ? cs.primary
-                                              : const Color(0xFF7A5600),
+                                              : JinawiColors.goldTertiary,
                                         ),
-                                      ),
-                                    ],
-                                  ),
-                                ],
-                              ),
-                            ],
-                          ),
-                        ),
-                        Container(
-                          padding: const EdgeInsets.symmetric(
-                            horizontal: 12,
-                            vertical: 6,
-                          ),
-                          decoration: BoxDecoration(
-                            color: cs.primaryContainer,
-                            borderRadius: BorderRadius.circular(50),
-                          ),
-                          child: Text(
-                            formatKg(totalKg),
-                            style: tt.labelLarge?.copyWith(
-                              fontWeight: FontWeight.w800,
-                              color: cs.primary,
+                                        const SizedBox(width: 3),
+                                        Text(
+                                          hasRef
+                                              ? 'Pita rujukan'
+                                              : 'Tanpa rujukan',
+                                          style: tt.labelSmall?.copyWith(
+                                            color: hasRef
+                                                ? cs.primary
+                                                : const Color(0xFF7A5600),
+                                          ),
+                                        ),
+                                      ],
+                                    ),
+                                  ],
+                                ),
+                              ],
                             ),
                           ),
-                        ),
-                      ],
+                          const SizedBox(width: 8),
+                          Container(
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: 11,
+                              vertical: 5,
+                            ),
+                            decoration: BoxDecoration(
+                              color: cs.primaryContainer,
+                              borderRadius: BorderRadius.circular(50),
+                            ),
+                            child: Text(
+                              formatKg(totalKg),
+                              style: tt.labelMedium?.copyWith(
+                                fontWeight: FontWeight.w800,
+                                color: cs.primary,
+                              ),
+                            ),
+                          ),
+                        ],
+                      ),
                     ),
-                  ),
+                    if (index < widget.recipe.ingredients.length - 1)
+                      Divider(
+                        height: 1,
+                        thickness: 0.8,
+                        indent: 76,
+                        endIndent: 20,
+                        color: cs.outline.withValues(alpha: 0.25),
+                      ),
+                  ],
                 );
               }),
 

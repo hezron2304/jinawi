@@ -21,7 +21,6 @@ import 'ui/screens/notification_detail_screen.dart';
 import 'ui/screens/notifications_screen.dart';
 import 'ui/screens/onboarding_screen.dart';
 import 'ui/screens/procurement_screen.dart';
-import 'ui/screens/quote_compare_screen.dart';
 import 'ui/screens/recipe_detail_screen.dart';
 import 'ui/screens/settings_screen.dart';
 import 'ui/screens/stock_screen.dart';
@@ -180,7 +179,6 @@ class _JinawiAppState extends State<JinawiApp> {
                   ),
                   onOpenIngredientStores: (item) =>
                       context.push('/ingredient_stores/${item.key}'),
-                  onOpenCompare: () => context.push('/quote_compare'),
                   onOpenAgentWorkflow: () => context.push('/agent_workflow'),
                   onOpenNotifications: () => context.push('/notifications'),
                 );
@@ -328,18 +326,6 @@ class _JinawiAppState extends State<JinawiApp> {
             return AgentWorkflowScreen(
               controller: c,
               onBack: () => context.pop(),
-              onOpenCompare: () => context.push('/quote_compare'),
-            );
-          },
-        ),
-        GoRoute(
-          path: '/quote_compare',
-          builder: (context, state) {
-            final c = context.watch<JinawiController>();
-            return QuoteCompareScreen(
-              controller: c,
-              onBack: () => context.pop(),
-              onOpenAgentWorkflow: () => context.push('/agent_workflow'),
             );
           },
         ),
