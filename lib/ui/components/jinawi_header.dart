@@ -22,11 +22,21 @@ class JinawiBrandMark extends StatelessWidget {
 class JinawiTopBar extends StatelessWidget {
   final int unreadCount;
   final VoidCallback onNotificationClick;
+  final String? title;
+  final String? subtitle;
+  final bool showProfile;
+  final String? profileName;
+  final String? profileSubtitle;
 
   const JinawiTopBar({
     super.key,
     required this.unreadCount,
     required this.onNotificationClick,
+    this.title,
+    this.subtitle,
+    this.showProfile = false,
+    this.profileName,
+    this.profileSubtitle,
   });
 
   @override
@@ -34,41 +44,118 @@ class JinawiTopBar extends StatelessWidget {
     final cs = Theme.of(context).colorScheme;
     final tt = Theme.of(context).textTheme;
 
-    return Padding(
-      padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 10),
-      child: Row(
-        mainAxisAlignment: MainAxisAlignment.spaceBetween,
+    Widget leftContent;
+    if (showProfile) {
+      final name = (profileName ?? '').trim().isNotEmpty
+          ? profileName!.trim()
+          : 'Pengguna';
+      leftContent = Row(
         children: [
-          Row(
-            children: [
-              const JinawiBrandMark(),
-              const SizedBox(width: 10),
-              Text(
-                'Jinawi',
-                style: tt.headlineSmall?.copyWith(
-                  fontWeight: FontWeight.w800,
-                  fontSize: 23,
-                  letterSpacing: -0.5,
-                  color: cs.onSurface,
-                ),
+          Container(
+            width: 44,
+            height: 44,
+            decoration: BoxDecoration(
+              color: const Color(0xFFE5F4EA),
+              shape: BoxShape.circle,
+              border: Border.all(
+                color: JinawiColors.emeraldPrimary.withValues(alpha: 0.28),
+                width: 1.4,
               ),
-            ],
+            ),
+            child: const Icon(
+              Icons.person_rounded,
+              color: JinawiColors.emeraldPrimary,
+              size: 24,
+            ),
           ),
+          const SizedBox(width: 11),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Text(
+                  name,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: tt.titleMedium?.copyWith(
+                    fontWeight: FontWeight.w800,
+                    fontSize: 17.5,
+                    color: cs.onSurface,
+                    letterSpacing: -0.2,
+                  ),
+                ),
+                if (profileSubtitle != null && profileSubtitle!.isNotEmpty)
+                  Text(
+                    profileSubtitle!,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: tt.labelSmall?.copyWith(
+                      fontSize: 11.5,
+                      color: cs.onSurfaceVariant,
+                    ),
+                  ),
+              ],
+            ),
+          ),
+        ],
+      );
+    } else if (title != null && title!.isNotEmpty) {
+      leftContent = Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Text(
+            title!,
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+            style: tt.headlineSmall?.copyWith(
+              fontWeight: FontWeight.w800,
+              fontSize: 23,
+              letterSpacing: -0.4,
+              color: JinawiColors.emeraldDark,
+            ),
+          ),
+          if (subtitle != null && subtitle!.isNotEmpty) ...[
+            const SizedBox(height: 2),
+            Text(
+              subtitle!,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: tt.bodySmall?.copyWith(
+                color: cs.onSurfaceVariant,
+                fontSize: 12.5,
+              ),
+            ),
+          ],
+        ],
+      );
+    } else {
+      leftContent = const SizedBox.shrink();
+    }
+
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(20, 12, 20, 8),
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.center,
+        children: [
+          Expanded(child: leftContent),
+          const SizedBox(width: 10),
           Stack(
             clipBehavior: Clip.none,
             children: [
               Material(
-                color: cs.surface.withValues(alpha: 0.88),
+                color: cs.surface,
                 shape: CircleBorder(
-                  side: BorderSide(color: cs.outline.withValues(alpha: 0.7)),
+                  side: BorderSide(color: cs.outline.withValues(alpha: 0.35)),
                 ),
                 child: IconButton(
                   key: const Key('notifications_button'),
                   onPressed: onNotificationClick,
-                  icon: Icon(
+                  icon: const Icon(
                     Icons.notifications_rounded,
-                    color: cs.primary,
-                    size: 23,
+                    color: JinawiColors.emeraldPrimary,
+                    size: 22,
                   ),
                   tooltip: tr('Notifikasi'),
                 ),

@@ -12,6 +12,9 @@ class JinawiAssets {
   static const String menuGeprek = 'assets/images/img_menu_geprek.jpg';
   static const String appArt = 'assets/images/ic_jinawi_art.jpg';
   static const String logo = 'assets/images/logo_jinawi.png';
+  static const String onboarding1 = 'assets/images/img_onboarding_1.png';
+  static const String onboarding2 = 'assets/images/img_onboarding_2.png';
+  static const String onboarding3 = 'assets/images/img_onboarding_3.png';
 
   static String ingredientImage(String ingredientKey) {
     switch (ingredientKey.toLowerCase()) {

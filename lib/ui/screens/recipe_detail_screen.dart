@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart' hide Text;
+import '../../data/mock_store_simulator.dart';
 import '../../domain/deterministic_engine.dart';
 import '../../domain/models.dart';
 import '../components/category_artwork.dart';
@@ -14,6 +15,7 @@ class RecipeDetailScreen extends StatefulWidget {
   final VoidCallback onEdit;
   final VoidCallback onDelete;
   final ValueChanged<int> onOrder;
+  final ValueChanged<int>? onSaveSellPrice;
 
   const RecipeDetailScreen({
     super.key,
@@ -23,6 +25,7 @@ class RecipeDetailScreen extends StatefulWidget {
     required this.onEdit,
     required this.onDelete,
     required this.onOrder,
+    this.onSaveSellPrice,
   });
 
   @override
@@ -31,11 +34,13 @@ class RecipeDetailScreen extends StatefulWidget {
 
 class _RecipeDetailScreenState extends State<RecipeDetailScreen> {
   int _portions = 150;
+  late int _simSellPrice;
   late final TextEditingController _portionCtrl;
 
   @override
   void initState() {
     super.initState();
+    _simSellPrice = widget.sellPricePerPortion;
     _portionCtrl = TextEditingController(text: '$_portions');
   }
 
@@ -174,6 +179,183 @@ class _RecipeDetailScreenState extends State<RecipeDetailScreen> {
                       ),
                     ),
                   ],
+                ),
+              ),
+
+              Padding(
+                padding: const EdgeInsets.fromLTRB(20, 4, 20, 0),
+                child: Builder(
+                  builder: (context) {
+                    // Built-in HPP & Margin Calculator for this menu
+                    final catalogByKey = {
+                      for (final cat in MockStoreSimulator.catalogItems)
+                        cat.key: cat.todayAvgPrice,
+                    };
+                    var estIngPerPortion = 0.0;
+                    for (final ing in widget.recipe.ingredients) {
+                      final unitPrice =
+                          (catalogByKey[ing.key] ?? 22000).toDouble();
+                      estIngPerPortion +=
+                          (ing.gramsPerPortion / 1000.0) * unitPrice;
+                    }
+                    final estHpp =
+                        estIngPerPortion.round() + widget.recipe.fixedCostPerPortion;
+                    final estProfit = _simSellPrice - estHpp;
+                    final ratio = _simSellPrice > 0 ? estHpp / _simSellPrice : 1.0;
+                    final isSafe = ratio <= 0.45;
+
+                    return Container(
+                      margin: const EdgeInsets.only(bottom: 14),
+                      padding: const EdgeInsets.all(14),
+                      decoration: BoxDecoration(
+                        color: const Color(0xFFEFF8F2),
+                        borderRadius: BorderRadius.circular(18),
+                        border: Border.all(
+                          color: JinawiColors.emeraldPrimary
+                              .withValues(alpha: 0.25),
+                        ),
+                      ),
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Row(
+                            children: [
+                              const Icon(
+                                Icons.calculate_rounded,
+                                size: 18,
+                                color: JinawiColors.emeraldPrimary,
+                              ),
+                              const SizedBox(width: 6),
+                              Expanded(
+                                child: Text(
+                                  'Kalkulator HPP & Margin Menu',
+                                  style: tt.titleSmall?.copyWith(
+                                    fontWeight: FontWeight.w800,
+                                    color: JinawiColors.emeraldDark,
+                                  ),
+                                ),
+                              ),
+                              Container(
+                                padding: const EdgeInsets.symmetric(
+                                  horizontal: 8,
+                                  vertical: 3,
+                                ),
+                                decoration: BoxDecoration(
+                                  color: isSafe
+                                      ? const Color(0xFFDDF3E4)
+                                      : cs.errorContainer,
+                                  borderRadius: BorderRadius.circular(50),
+                                ),
+                                child: Text(
+                                  '${(ratio * 100).toStringAsFixed(0)}% modal',
+                                  style: tt.labelSmall?.copyWith(
+                                    fontWeight: FontWeight.w800,
+                                    color: isSafe
+                                        ? JinawiColors.emeraldDark
+                                        : cs.error,
+                                  ),
+                                ),
+                              ),
+                            ],
+                          ),
+                          const SizedBox(height: 10),
+                          Row(
+                            children: [
+                              Expanded(
+                                child: Column(
+                                  crossAxisAlignment: CrossAxisAlignment.start,
+                                  children: [
+                                    Text('Estimasi HPP',
+                                        style: tt.labelSmall?.copyWith(
+                                            color: cs.onSurfaceVariant)),
+                                    Text(
+                                      formatRupiah(estHpp),
+                                      style: tt.titleSmall?.copyWith(
+                                        fontWeight: FontWeight.w800,
+                                      ),
+                                    ),
+                                  ],
+                                ),
+                              ),
+                              Expanded(
+                                child: Column(
+                                  crossAxisAlignment: CrossAxisAlignment.start,
+                                  children: [
+                                    Text('Estimasi Untung',
+                                        style: tt.labelSmall?.copyWith(
+                                            color: cs.onSurfaceVariant)),
+                                    Text(
+                                      formatRupiah(estProfit),
+                                      style: tt.titleSmall?.copyWith(
+                                        fontWeight: FontWeight.w800,
+                                        color: estProfit >= 0
+                                            ? JinawiColors.emeraldPrimary
+                                            : cs.error,
+                                      ),
+                                    ),
+                                  ],
+                                ),
+                              ),
+                            ],
+                          ),
+                          const SizedBox(height: 10),
+                          Row(
+                            children: [
+                              Expanded(
+                                child: Text(
+                                  'Harga Jual: ${formatRupiah(_simSellPrice)}/porsi',
+                                  style: tt.labelLarge?.copyWith(
+                                    fontWeight: FontWeight.w800,
+                                    color: JinawiColors.emeraldDark,
+                                  ),
+                                ),
+                              ),
+                              IconButton(
+                                onPressed: () => setState(
+                                  () => _simSellPrice =
+                                      (_simSellPrice - 1000).clamp(2000, 500000),
+                                ),
+                                icon: const Icon(Icons.remove_circle_outline),
+                                iconSize: 22,
+                                color: JinawiColors.emeraldPrimary,
+                                visualDensity: VisualDensity.compact,
+                              ),
+                              IconButton(
+                                onPressed: () => setState(
+                                  () => _simSellPrice =
+                                      (_simSellPrice + 1000).clamp(2000, 500000),
+                                ),
+                                icon: const Icon(Icons.add_circle_outline),
+                                iconSize: 22,
+                                color: JinawiColors.emeraldPrimary,
+                                visualDensity: VisualDensity.compact,
+                              ),
+                            ],
+                          ),
+                          if (widget.onSaveSellPrice != null &&
+                              _simSellPrice != widget.sellPricePerPortion) ...[
+                            const SizedBox(height: 6),
+                            SizedBox(
+                              width: double.infinity,
+                              height: 38,
+                              child: FilledButton(
+                                style: FilledButton.styleFrom(
+                                  backgroundColor: JinawiColors.emeraldPrimary,
+                                  shape: const StadiumBorder(),
+                                ),
+                                onPressed: () =>
+                                    widget.onSaveSellPrice!(_simSellPrice),
+                                child: const Text(
+                                  'Simpan Harga Jual Menu Ini',
+                                  style: TextStyle(fontSize: 12.5),
+                                ),
+                              ),
+                            ),
+                          ],
+                        ],
+                      ),
+                    );
+                  },
                 ),
               ),
 

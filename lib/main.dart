@@ -1,6 +1,8 @@
 import 'package:flutter/material.dart' hide Text;
 import 'package:go_router/go_router.dart';
 import 'package:provider/provider.dart';
+import 'data/jinawi_storage.dart';
+import 'data/local_notification_service.dart';
 import 'data/local_secrets.dart';
 import 'data/mock_store_simulator.dart';
 import 'domain/models.dart';
@@ -8,6 +10,7 @@ import 'ui/components/jinawi_bottom_nav.dart';
 import 'ui/jinawi_controller.dart';
 import 'ui/screens/agent_workflow_screen.dart';
 import 'ui/screens/analytics_screen.dart';
+import 'ui/screens/auth_screen.dart';
 import 'ui/screens/history_detail_screen.dart';
 import 'ui/screens/history_screen.dart';
 import 'ui/screens/home_screen.dart';
@@ -16,10 +19,12 @@ import 'ui/screens/ingredient_stores_screen.dart';
 import 'ui/screens/menu_recipes_screen.dart';
 import 'ui/screens/notification_detail_screen.dart';
 import 'ui/screens/notifications_screen.dart';
+import 'ui/screens/onboarding_screen.dart';
 import 'ui/screens/procurement_screen.dart';
 import 'ui/screens/quote_compare_screen.dart';
 import 'ui/screens/recipe_detail_screen.dart';
 import 'ui/screens/settings_screen.dart';
+import 'ui/screens/stock_screen.dart';
 import 'ui/screens/store_chat_screen.dart';
 import 'ui/theme/jinawi_theme.dart';
 import 'ui/components/localized_text.dart';
@@ -27,16 +32,23 @@ import 'ui/components/localized_text.dart';
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
   await LocalSecrets.load();
+  await LocalNotificationService.initialize();
+  final auth = await JinawiStorage().loadAuthState();
+  final initialRoute = !auth.onboardingDone
+      ? '/onboarding'
+      : (!auth.isLoggedIn ? '/login' : '/home');
   runApp(
     ChangeNotifierProvider(
       create: (_) => JinawiController(),
-      child: const JinawiApp(),
+      child: JinawiApp(initialRoute: initialRoute),
     ),
   );
 }
 
 class JinawiApp extends StatefulWidget {
-  const JinawiApp({super.key});
+  final String initialRoute;
+
+  const JinawiApp({super.key, this.initialRoute = '/home'});
 
   @override
   State<JinawiApp> createState() => _JinawiAppState();
@@ -66,8 +78,31 @@ class _JinawiAppState extends State<JinawiApp> {
 
   GoRouter _buildRouter() {
     return GoRouter(
-      initialLocation: '/home',
+      initialLocation: widget.initialRoute,
       routes: [
+        GoRoute(
+          path: '/onboarding',
+          builder: (context, state) => OnboardingScreen(
+            onFinished: () => context.go('/login'),
+          ),
+        ),
+        GoRoute(
+          path: '/login',
+          builder: (context, state) => LoginScreen(
+            onLoginSuccess: () => context.go('/home'),
+            onOpenRegister: () => context.push('/register'),
+          ),
+        ),
+        GoRoute(
+          path: '/register',
+          builder: (context, state) => RegisterScreen(
+            onRegisterSuccess: () {
+              context.read<JinawiController>().refreshProfileFromStorage();
+              context.go('/home');
+            },
+            onBackToLogin: () => context.pop(),
+          ),
+        ),
         ShellRoute(
           builder: (context, state, child) {
             // Rebuild the shell (bottom navigation labels) when preferences
@@ -113,7 +148,7 @@ class _JinawiAppState extends State<JinawiApp> {
                   controller: c,
                   onOpenAgentWorkflow: () => context.push('/agent_workflow'),
                   onOpenStoreChat: () => context.push('/store_chat'),
-                  onOpenCompare: () => context.push('/quote_compare'),
+                  onOpenKitchenStock: () => context.push('/kitchen_stock'),
                   onOpenMenuRecipes: () => context.push('/menu_recipes'),
                   onOpenRecipeDetail: (r) =>
                       context.push('/recipe_detail/${r.id}'),
@@ -174,6 +209,13 @@ class _JinawiAppState extends State<JinawiApp> {
                   onOpenNotifications: () => context.push('/notifications'),
                   onOpenAgentWorkflow: () => context.push('/agent_workflow'),
                   onOpenHistory: () => _navigateToTab(context, '/history'),
+                  onShowTutorial: () => context.push('/onboarding'),
+                  onLogout: () async {
+                    await JinawiStorage().setLoggedIn(loggedIn: false);
+                    if (context.mounted) {
+                      context.go('/login');
+                    }
+                  },
                 );
               },
             ),
@@ -182,6 +224,16 @@ class _JinawiAppState extends State<JinawiApp> {
         GoRoute(
           path: '/store_chat',
           builder: (context, state) => const StoreChatScreen(),
+        ),
+        GoRoute(
+          path: '/kitchen_stock',
+          builder: (context, state) {
+            final c = context.watch<JinawiController>();
+            return StockScreen(
+              controller: c,
+              onBack: () => context.pop(),
+            );
+          },
         ),
         GoRoute(
           path: '/history_detail/:orderId',
@@ -217,8 +269,11 @@ class _JinawiAppState extends State<JinawiApp> {
                 c.recipes.first;
             return RecipeDetailScreen(
               recipe: recipe,
-              sellPricePerPortion: c.profile.sellPricePerPortion,
+              sellPricePerPortion:
+                  recipe.sellPricePerPortion ?? c.profile.sellPricePerPortion,
               onBack: () => context.pop(),
+              onSaveSellPrice: (price) =>
+                  c.updateRecipeSellPrice(recipe.id, price),
               onEdit: () {
                 c.startEditRecipe(recipe);
                 context.push('/menu_recipes');

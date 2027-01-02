@@ -6,9 +6,9 @@ import '../components/jinawi_header.dart';
 import '../jinawi_controller.dart';
 import '../components/localized_text.dart';
 import '../localization.dart';
+import '../theme/jinawi_theme.dart';
 
-/// Dedicated full-screen AI / Telegram chat room per store so Halaman 2 (Toko)
-/// stays clean and uncluttered even when negotiating with multiple stores.
+/// Dedicated full-screen AI / Telegram / WhatsApp chat room per store.
 class StoreChatScreen extends StatefulWidget {
   final String? initialStoreId;
 
@@ -34,6 +34,14 @@ class _StoreChatScreenState extends State<StoreChatScreen> {
     super.dispose();
   }
 
+  String _channelLabel(WhatsAppMode mode) {
+    return switch (mode) {
+      WhatsAppMode.telegram => 'Telegram',
+      WhatsAppMode.link => 'WhatsApp',
+      WhatsAppMode.sim => 'Simulasi',
+    };
+  }
+
   @override
   Widget build(BuildContext context) {
     final c = context.watch<JinawiController>();
@@ -41,11 +49,14 @@ class _StoreChatScreenState extends State<StoreChatScreen> {
     final tt = Theme.of(context).textTheme;
     final run = c.activeRun;
     final allMessages = run?.chatTranscript ?? const <StoreChatMessage>[];
+    final currentMode = c.profile.whatsappMode;
 
     // Collect distinct stores present in chat transcript
     final storeNamesById = <String, String>{};
+    final storeCountById = <String, int>{};
     for (final m in allMessages) {
       storeNamesById[m.storeId] = m.storeName;
+      storeCountById[m.storeId] = (storeCountById[m.storeId] ?? 0) + 1;
     }
     final storeIds = storeNamesById.keys.toList();
     final activeFilter = (_selectedStoreId != null &&
@@ -57,10 +68,9 @@ class _StoreChatScreenState extends State<StoreChatScreen> {
         ? allMessages
         : allMessages.where((m) => m.storeId == activeFilter).toList();
 
-    final isTelegramLive = run?.activeChannelCode == 'telegram';
+    final isTelegramLive = run?.activeChannelCode == 'telegram' ||
+        currentMode == WhatsAppMode.telegram;
     final bottomPad = MediaQuery.of(context).padding.bottom;
-    // When only one store is in the room we can target it automatically; with
-    // multiple stores the owner must pick a store tab before sending.
     final composerStoreId =
         activeFilter ?? (storeIds.length == 1 ? storeIds.first : null);
     final canSendCustomMessage = composerStoreId != null;
@@ -73,7 +83,7 @@ class _StoreChatScreenState extends State<StoreChatScreen> {
           context: context,
           builder: (dialogCtx) => AlertDialog(
             shape:
-                RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
+                RoundedRectangleBorder(borderRadius: BorderRadius.circular(22)),
             title: const Text('Negosiasi Selesai'),
             content: const Text(
               'Harga dari toko sudah final. Kembali ke halaman utama untuk meninjau Margin dan mengambil keputusan.',
@@ -102,17 +112,22 @@ class _StoreChatScreenState extends State<StoreChatScreen> {
           SizedBox(height: MediaQuery.of(context).padding.top),
           SubScreenTopBar(
             title: activeFilter != null
-                ? (storeNamesById[activeFilter] ?? 'Riwayat Chat Toko')
-                : 'Riwayat Chat Toko',
+                ? (storeNamesById[activeFilter] ?? 'Chat Toko')
+                : 'Chat Toko',
             subtitle: isTelegramLive
                 ? (c.liveNegotiationFinished
                     ? 'Harga final diterima • siap ke Margin'
                     : 'Telegram Live • Agen aktif memantau')
-                : 'Log percakapan agen dengan toko',
+                : 'Mode ${_channelLabel(currentMode)} • Percakapan agen & toko',
             onBack: () => Navigator.of(context).pop(),
             trailing: Row(
               mainAxisSize: MainAxisSize.min,
               children: [
+                IconButton(
+                  onPressed: () => _showAddStoreQuickSheet(context, c),
+                  icon: Icon(Icons.person_add_alt_1_rounded, color: cs.primary),
+                  tooltip: tr('Tambah Toko Langganan'),
+                ),
                 if (allMessages.isNotEmpty)
                   IconButton(
                     onPressed: c.clearChatHistory,
@@ -140,10 +155,93 @@ class _StoreChatScreenState extends State<StoreChatScreen> {
             ),
           ),
 
-          // Store Switcher Tabs (if chatting with multiple stores)
+          // Channel Mode Selector Card (Telegram vs WhatsApp vs Simulasi)
+          Padding(
+            padding: const EdgeInsets.fromLTRB(16, 4, 16, 8),
+            child: Container(
+              padding: const EdgeInsets.all(10),
+              decoration: BoxDecoration(
+                color: cs.surface,
+                borderRadius: BorderRadius.circular(18),
+                border: Border.all(color: cs.outline.withValues(alpha: 0.65)),
+              ),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Row(
+                    children: [
+                      Icon(Icons.hub_rounded, size: 15, color: cs.primary),
+                      const SizedBox(width: 6),
+                      Text(
+                        'Mode Chat Toko Aktif:',
+                        style: tt.labelSmall?.copyWith(
+                          fontWeight: FontWeight.w800,
+                          color: cs.onSurfaceVariant,
+                        ),
+                      ),
+                      const Spacer(),
+                      Container(
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 8,
+                          vertical: 2,
+                        ),
+                        decoration: BoxDecoration(
+                          color: cs.primaryContainer,
+                          borderRadius: BorderRadius.circular(50),
+                        ),
+                        child: Text(
+                          _channelLabel(currentMode),
+                          style: tt.labelSmall?.copyWith(
+                            fontWeight: FontWeight.w800,
+                            color: cs.primary,
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
+                  const SizedBox(height: 8),
+                  Row(
+                    children: [
+                      Expanded(
+                        child: _ChannelPillButton(
+                          icon: Icons.send_rounded,
+                          label: 'Telegram',
+                          active: currentMode == WhatsAppMode.telegram,
+                          accentColor: const Color(0xFF0088CC),
+                          onTap: () => c.setChannelMode(WhatsAppMode.telegram),
+                        ),
+                      ),
+                      const SizedBox(width: 6),
+                      Expanded(
+                        child: _ChannelPillButton(
+                          icon: Icons.chat_rounded,
+                          label: 'WhatsApp',
+                          active: currentMode == WhatsAppMode.link,
+                          accentColor: const Color(0xFF16A34A),
+                          onTap: () => c.setChannelMode(WhatsAppMode.link),
+                        ),
+                      ),
+                      const SizedBox(width: 6),
+                      Expanded(
+                        child: _ChannelPillButton(
+                          icon: Icons.science_rounded,
+                          label: 'Simulasi',
+                          active: currentMode == WhatsAppMode.sim,
+                          accentColor: JinawiColors.emeraldPrimary,
+                          onTap: () => c.setChannelMode(WhatsAppMode.sim),
+                        ),
+                      ),
+                    ],
+                  ),
+                ],
+              ),
+            ),
+          ),
+
+          // Store Switcher Pills (if chatting with multiple stores)
           if (storeIds.length > 1)
             SizedBox(
-              height: 40,
+              height: 42,
               child: ListView(
                 scrollDirection: Axis.horizontal,
                 padding: const EdgeInsets.symmetric(horizontal: 16),
@@ -157,10 +255,18 @@ class _StoreChatScreenState extends State<StoreChatScreen> {
                     ),
                   ),
                   ...storeIds.map((sid) {
+                    final cnt = storeCountById[sid] ?? 0;
                     return Padding(
                       padding: const EdgeInsets.only(right: 6),
                       child: ChoiceChip(
-                        label: Text(storeNamesById[sid] ?? sid),
+                        avatar: Icon(
+                          Icons.storefront_rounded,
+                          size: 16,
+                          color: activeFilter == sid
+                              ? cs.onPrimaryContainer
+                              : cs.primary,
+                        ),
+                        label: Text('${storeNamesById[sid] ?? sid} ($cnt)'),
                         selected: activeFilter == sid,
                         onSelected: (_) =>
                             setState(() => _selectedStoreId = sid),
@@ -180,19 +286,19 @@ class _StoreChatScreenState extends State<StoreChatScreen> {
               child: Container(
                 width: double.infinity,
                 padding:
-                    const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+                    const EdgeInsets.symmetric(horizontal: 12, vertical: 9),
                 decoration: BoxDecoration(
                   color: c.liveAgentEventIsAlert
-                      ? cs.errorContainer.withValues(alpha: 0.75)
-                      : cs.primaryContainer.withValues(alpha: 0.7),
+                      ? cs.errorContainer.withValues(alpha: 0.78)
+                      : cs.primaryContainer.withValues(alpha: 0.72),
                   borderRadius: BorderRadius.circular(14),
                 ),
                 child: Row(
                   children: [
                     if (c.isPollingTelegram && !c.liveNegotiationFinished) ...[
                       SizedBox(
-                        width: 13,
-                        height: 13,
+                        width: 14,
+                        height: 14,
                         child: CircularProgressIndicator(
                           strokeWidth: 2,
                           color: cs.primary,
@@ -204,7 +310,7 @@ class _StoreChatScreenState extends State<StoreChatScreen> {
                         c.liveNegotiationFinished
                             ? Icons.check_circle_rounded
                             : Icons.smart_toy_rounded,
-                        size: 16,
+                        size: 17,
                         color: c.liveAgentEventIsAlert ? cs.error : cs.primary,
                       ),
                       const SizedBox(width: 8),
@@ -233,25 +339,51 @@ class _StoreChatScreenState extends State<StoreChatScreen> {
                 ? Center(
                     child: Padding(
                       padding: const EdgeInsets.all(24),
-                      child: Column(
-                        mainAxisSize: MainAxisSize.min,
-                        children: [
-                          Icon(Icons.forum_outlined,
-                              size: 44,
-                              color: cs.onSurfaceVariant.withValues(alpha: 0.5)),
-                          const SizedBox(height: 10),
-                          Text(
-                            'Belum ada percakapan dengan toko.',
-                            style: tt.titleSmall
-                                ?.copyWith(fontWeight: FontWeight.w700),
+                      child: Container(
+                        padding: const EdgeInsets.all(22),
+                        decoration: BoxDecoration(
+                          color: cs.surface,
+                          borderRadius: BorderRadius.circular(24),
+                          border: Border.all(
+                            color: cs.outline.withValues(alpha: 0.6),
                           ),
-                          const SizedBox(height: 4),
-                          Text(
-                            'Setujui Gerbang 1 agar agen mulai menanyakan stok & harga ke toko.',
-                            textAlign: TextAlign.center,
-                            style: tt.bodySmall,
-                          ),
-                        ],
+                        ),
+                        child: Column(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            Container(
+                              width: 62,
+                              height: 62,
+                              decoration: BoxDecoration(
+                                color: cs.primaryContainer,
+                                shape: BoxShape.circle,
+                              ),
+                              child: Icon(
+                                currentMode == WhatsAppMode.telegram
+                                    ? Icons.send_rounded
+                                    : Icons.forum_rounded,
+                                size: 30,
+                                color: cs.primary,
+                              ),
+                            ),
+                            const SizedBox(height: 14),
+                            Text(
+                              'Belum ada percakapan dengan toko',
+                              textAlign: TextAlign.center,
+                              style: tt.titleSmall
+                                  ?.copyWith(fontWeight: FontWeight.w800),
+                            ),
+                            const SizedBox(height: 6),
+                            Text(
+                              'Saat ini mode aktif adalah ${_channelLabel(currentMode)}. Mulai pesanan di Penjaga Margin agar agen menghubungi toko otomatis.',
+                              textAlign: TextAlign.center,
+                              style: tt.bodySmall?.copyWith(
+                                color: cs.onSurfaceVariant,
+                                height: 1.4,
+                              ),
+                            ),
+                          ],
+                        ),
                       ),
                     ),
                   )
@@ -263,14 +395,14 @@ class _StoreChatScreenState extends State<StoreChatScreen> {
                       final isAgent = m.fromAgent;
                       final bg = isAgent
                           ? (m.isBindingOrder
-                              ? cs.primary
-                              : cs.primaryContainer.withValues(alpha: 0.85))
-                          : cs.surfaceContainerHighest.withValues(alpha: 0.7);
-                      final fg = isAgent
-                          ? (m.isBindingOrder
-                              ? cs.onPrimary
-                              : cs.onPrimaryContainer)
-                          : cs.onSurface;
+                              ? JinawiColors.emeraldDark
+                              : JinawiColors.emeraldPrimary)
+                          : cs.surface;
+                      final fg = isAgent ? Colors.white : cs.onSurface;
+                      final subFg = isAgent
+                          ? Colors.white.withValues(alpha: 0.78)
+                          : cs.onSurfaceVariant;
+
                       return Align(
                         alignment: isAgent
                             ? Alignment.centerRight
@@ -278,8 +410,8 @@ class _StoreChatScreenState extends State<StoreChatScreen> {
                         child: Container(
                           margin: const EdgeInsets.only(bottom: 10),
                           padding: const EdgeInsets.symmetric(
-                            horizontal: 13,
-                            vertical: 10,
+                            horizontal: 14,
+                            vertical: 11,
                           ),
                           constraints: BoxConstraints(
                             maxWidth: MediaQuery.of(context).size.width * 0.84,
@@ -292,32 +424,66 @@ class _StoreChatScreenState extends State<StoreChatScreen> {
                               bottomLeft: Radius.circular(isAgent ? 18 : 4),
                               bottomRight: Radius.circular(isAgent ? 4 : 18),
                             ),
+                            border: isAgent
+                                ? null
+                                : Border.all(
+                                    color: cs.outline.withValues(alpha: 0.65),
+                                  ),
+                            boxShadow: [
+                              BoxShadow(
+                                color: Colors.black.withValues(alpha: 0.05),
+                                blurRadius: 8,
+                                offset: const Offset(0, 2),
+                              ),
+                            ],
                           ),
                           child: Column(
                             crossAxisAlignment: CrossAxisAlignment.start,
                             children: [
-                              Text(
-                                isAgent ? 'Agen Jinawi' : m.storeName,
-                                style: tt.labelSmall?.copyWith(
-                                  fontWeight: FontWeight.w800,
-                                  color: fg.withValues(alpha: 0.85),
-                                ),
+                              Row(
+                                mainAxisSize: MainAxisSize.min,
+                                children: [
+                                  Icon(
+                                    isAgent
+                                        ? Icons.auto_awesome_rounded
+                                        : Icons.storefront_rounded,
+                                    size: 13,
+                                    color: subFg,
+                                  ),
+                                  const SizedBox(width: 5),
+                                  Flexible(
+                                    child: Text(
+                                      isAgent ? 'Agen Jinawi' : m.storeName,
+                                      maxLines: 1,
+                                      overflow: TextOverflow.ellipsis,
+                                      style: tt.labelSmall?.copyWith(
+                                        fontWeight: FontWeight.w800,
+                                        color: subFg,
+                                      ),
+                                    ),
+                                  ),
+                                ],
                               ),
-                              const SizedBox(height: 4),
+                              const SizedBox(height: 5),
                               Text(
                                 m.text,
                                 style: tt.bodySmall?.copyWith(
                                   color: fg,
-                                  height: 1.38,
+                                  height: 1.42,
                                 ),
                               ),
-                              const SizedBox(height: 4),
-                              Text(
-                                '${m.timestampLabel} • ${m.channelCode}',
-                                style: tt.labelSmall?.copyWith(
-                                  fontSize: 9.5,
-                                  color: fg.withValues(alpha: 0.7),
-                                ),
+                              const SizedBox(height: 5),
+                              Row(
+                                mainAxisSize: MainAxisSize.min,
+                                children: [
+                                  Text(
+                                    '${m.timestampLabel} • ${m.channelCode}',
+                                    style: tt.labelSmall?.copyWith(
+                                      fontSize: 9.5,
+                                      color: subFg,
+                                    ),
+                                  ),
+                                ],
                               ),
                             ],
                           ),
@@ -331,7 +497,7 @@ class _StoreChatScreenState extends State<StoreChatScreen> {
           if (isTelegramLive)
             Container(
               padding:
-                  EdgeInsets.fromLTRB(14, 8, 14, math.max(12, bottomPad + 6)),
+                  EdgeInsets.fromLTRB(14, 10, 14, math.max(12, bottomPad + 8)),
               decoration: BoxDecoration(
                 color: cs.surface,
                 border: Border(
@@ -348,49 +514,55 @@ class _StoreChatScreenState extends State<StoreChatScreen> {
                       decoration: InputDecoration(
                         hintText: canSendCustomMessage
                             ? tr('Kirim pesan tambahan ke Telegram...')
-                            : tr('Pilih salah satu toko dulu untuk mengirim pesan...'),
-                        isDense: true,
+                            : tr('Pilih tab toko di atas untuk kirim pesan'),
+                        filled: true,
+                        fillColor:
+                            cs.surfaceContainerHighest.withValues(alpha: 0.55),
                         contentPadding: const EdgeInsets.symmetric(
                           horizontal: 14,
                           vertical: 10,
                         ),
                         border: OutlineInputBorder(
-                          borderRadius: BorderRadius.circular(18),
+                          borderRadius: BorderRadius.circular(20),
+                          borderSide: BorderSide.none,
                         ),
                       ),
                     ),
                   ),
                   const SizedBox(width: 8),
-                  SizedBox(
-                    height: 42,
-                    width: 42,
-                    child: FilledButton(
-                      style: FilledButton.styleFrom(
-                        padding: EdgeInsets.zero,
-                        shape: const CircleBorder(),
+                  Material(
+                    color: canSendCustomMessage
+                        ? JinawiColors.emeraldPrimary
+                        : cs.surfaceContainerHighest,
+                    shape: const CircleBorder(),
+                    child: IconButton(
+                      onPressed: canSendCustomMessage
+                          ? () {
+                              final txt = _msgCtrl.text.trim();
+                              if (txt.isEmpty) return;
+                              _msgCtrl.clear();
+                              if (run?.approvalStatus ==
+                                      ApprovalStatus.confirmed &&
+                                  !c.isOrderReceived) {
+                                c.reportDeliveryIssueToStore(
+                                  issueText: txt,
+                                  storeId: composerStoreId,
+                                );
+                              } else {
+                                c.sendCustomTelegramMessage(
+                                  txt,
+                                  storeId: composerStoreId,
+                                );
+                              }
+                            }
+                          : null,
+                      icon: Icon(
+                        Icons.send_rounded,
+                        size: 20,
+                        color: canSendCustomMessage
+                            ? Colors.white
+                            : cs.onSurfaceVariant,
                       ),
-                      onPressed:
-                          c.isSendingTelegram || !canSendCustomMessage
-                              ? null
-                              : () {
-                                  final txt = _msgCtrl.text.trim();
-                                  if (txt.isEmpty) return;
-                                  _msgCtrl.clear();
-                                  c.sendCustomTelegramMessage(
-                                    txt,
-                                    storeId: composerStoreId,
-                                  );
-                                },
-                      child: c.isSendingTelegram
-                          ? SizedBox(
-                              width: 16,
-                              height: 16,
-                              child: CircularProgressIndicator(
-                                strokeWidth: 2,
-                                color: cs.onPrimary,
-                              ),
-                            )
-                          : const Icon(Icons.send_rounded, size: 18),
                     ),
                   ),
                 ],
@@ -400,5 +572,154 @@ class _StoreChatScreenState extends State<StoreChatScreen> {
       ),
     );
   }
+
+  void _showAddStoreQuickSheet(BuildContext context, JinawiController c) {
+    final nameCtrl = TextEditingController();
+    final contactCtrl = TextEditingController();
+    final noteCtrl = TextEditingController();
+    showModalBottomSheet<void>(
+      context: context,
+      useRootNavigator: true,
+      isScrollControlled: true,
+      useSafeArea: true,
+      backgroundColor: Theme.of(context).colorScheme.surface,
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(top: Radius.circular(26)),
+      ),
+      builder: (sheetCtx) {
+        final kb = MediaQuery.of(sheetCtx).viewInsets.bottom;
+        return Padding(
+          padding: EdgeInsets.fromLTRB(20, 14, 20, kb + 20),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(
+                'Tambah Toko Langganan',
+                style: Theme.of(sheetCtx)
+                    .textTheme
+                    .titleMedium
+                    ?.copyWith(fontWeight: FontWeight.w800),
+              ),
+              const SizedBox(height: 12),
+              TextField(
+                controller: nameCtrl,
+                decoration: InputDecoration(
+                  labelText: tr('Nama Toko'),
+                  border: OutlineInputBorder(
+                    borderRadius: BorderRadius.circular(14),
+                  ),
+                ),
+              ),
+              const SizedBox(height: 10),
+              TextField(
+                controller: contactCtrl,
+                decoration: InputDecoration(
+                  labelText: tr('Telegram Chat ID / Nomor Kontak'),
+                  border: OutlineInputBorder(
+                    borderRadius: BorderRadius.circular(14),
+                  ),
+                ),
+              ),
+              const SizedBox(height: 10),
+              TextField(
+                controller: noteCtrl,
+                decoration: InputDecoration(
+                  labelText: tr('Catatan (opsional)'),
+                  border: OutlineInputBorder(
+                    borderRadius: BorderRadius.circular(14),
+                  ),
+                ),
+              ),
+              const SizedBox(height: 16),
+              SizedBox(
+                width: double.infinity,
+                height: 48,
+                child: FilledButton(
+                  style: FilledButton.styleFrom(
+                    backgroundColor: JinawiColors.emeraldPrimary,
+                    shape: const StadiumBorder(),
+                  ),
+                  onPressed: () async {
+                    final ok = await c.addSubscribedStore(
+                      name: nameCtrl.text,
+                      contact: contactCtrl.text,
+                      note: noteCtrl.text,
+                    );
+                    if (ok && sheetCtx.mounted) {
+                      Navigator.of(sheetCtx).pop();
+                    }
+                  },
+                  child: const Text('Tambah Toko'),
+                ),
+              ),
+            ],
+          ),
+        );
+      },
+    );
+  }
 }
 
+class _ChannelPillButton extends StatelessWidget {
+  final IconData icon;
+  final String label;
+  final bool active;
+  final Color accentColor;
+  final VoidCallback onTap;
+
+  const _ChannelPillButton({
+    required this.icon,
+    required this.label,
+    required this.active,
+    required this.accentColor,
+    required this.onTap,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final cs = Theme.of(context).colorScheme;
+    final tt = Theme.of(context).textTheme;
+
+    return InkWell(
+      onTap: onTap,
+      borderRadius: BorderRadius.circular(12),
+      child: AnimatedContainer(
+        duration: const Duration(milliseconds: 180),
+        padding: const EdgeInsets.symmetric(vertical: 8, horizontal: 6),
+        decoration: BoxDecoration(
+          color: active
+              ? accentColor.withValues(alpha: 0.14)
+              : cs.surfaceContainerHighest.withValues(alpha: 0.45),
+          borderRadius: BorderRadius.circular(12),
+          border: Border.all(
+            color: active ? accentColor : Colors.transparent,
+            width: 1.3,
+          ),
+        ),
+        child: Row(
+          mainAxisAlignment: MainAxisAlignment.center,
+          children: [
+            Icon(
+              icon,
+              size: 15,
+              color: active ? accentColor : cs.onSurfaceVariant,
+            ),
+            const SizedBox(width: 5),
+            Flexible(
+              child: Text(
+                label,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: tt.labelSmall?.copyWith(
+                  fontWeight: FontWeight.w800,
+                  color: active ? accentColor : cs.onSurfaceVariant,
+                ),
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}

@@ -85,10 +85,11 @@ void main() {
     );
     await tester.pumpAndSettle();
 
-    expect(find.text('Jinawi'), findsOneWidget);
+    expect(find.text('Aktivitas Cepat'), findsOneWidget);
     expect(find.text('Beranda'), findsOneWidget);
     expect(find.text('Margin'), findsOneWidget);
     expect(find.text('Chat'), findsOneWidget);
+    expect(find.text('Stok'), findsOneWidget);
 
     await tester.tap(find.byKey(const Key('nav_analytics')));
     await tester.pumpAndSettle();
@@ -114,6 +115,8 @@ void main() {
     await tester.pumpAndSettle();
 
     await tester.tap(find.byKey(const Key('nav_settings')));
+    await tester.pumpAndSettle();
+    await tester.drag(find.byType(ListView).first, const Offset(0, -220));
     await tester.pumpAndSettle();
     expect(find.text('Kelola Toko Langganan'), findsOneWidget);
 
@@ -159,6 +162,8 @@ void main() {
 
     await tester.tap(find.byKey(const Key('nav_settings')));
     await tester.pumpAndSettle();
+    await tester.drag(find.byType(ListView).first, const Offset(0, -220));
+    await tester.pumpAndSettle();
     await tester.tap(find.text('Kelola Toko Langganan'));
     await tester.pumpAndSettle();
 
@@ -177,8 +182,12 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.widgetWithText(ListTile, 'Grosir Raya Baru'), findsOneWidget);
 
-    final resetButton =
-        find.widgetWithText(OutlinedButton, 'Reset ke 2 Toko Simulasi');
+    final resetButton = find.text('Reset ke 2 Toko Simulasi');
+    await tester.drag(
+      find.byType(SingleChildScrollView).last,
+      const Offset(0, -500),
+    );
+    await tester.pumpAndSettle();
     await tester.ensureVisible(resetButton);
     await tester.pumpAndSettle();
     await tester.tap(resetButton);

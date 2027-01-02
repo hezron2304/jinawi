@@ -67,7 +67,6 @@ class _ProcurementScreenState extends State<ProcurementScreen> {
 
   List<PublicMarketAlert> _effectiveAlerts(JinawiController c) {
     if (c.marketAlerts.isNotEmpty) return c.marketAlerts;
-    // Fallback alerts derived from catalog while live Bapanas data is loading
     return c.catalog
         .where((item) => item.changePercent != 0)
         .take(5)
@@ -85,6 +84,55 @@ class _ProcurementScreenState extends State<ProcurementScreen> {
         .toList();
   }
 
+  void _openAlertDestination(JinawiController c, PublicMarketAlert alert) {
+    final lower = alert.name.toLowerCase();
+    IngredientCatalogItem? matched;
+    for (final item in c.catalog) {
+      final itemLower = item.name.toLowerCase();
+      if (lower.contains(itemLower) || itemLower.contains(lower)) {
+        matched = item;
+        break;
+      }
+      if (lower.contains('cabai rawit') && item.key == 'cabai_rawit') {
+        matched = item;
+        break;
+      }
+      if (lower.contains('cabai') && item.key == 'cabai_keriting') {
+        matched = item;
+        break;
+      }
+      if (lower.contains('ayam') && item.key == 'ayam') {
+        matched = item;
+        break;
+      }
+      if (lower.contains('sapi') && item.key == 'daging_sapi') {
+        matched = item;
+        break;
+      }
+      if (lower.contains('telur') && item.key == 'telur_ayam') {
+        matched = item;
+        break;
+      }
+      if (lower.contains('beras') && item.key == 'beras') {
+        matched = item;
+        break;
+      }
+      if (lower.contains('minyak') && item.key == 'minyak_goreng') {
+        matched = item;
+        break;
+      }
+      if (lower.contains('bawang') && item.key == 'bawang_merah') {
+        matched = item;
+        break;
+      }
+    }
+    if (matched != null) {
+      widget.onOpenIngredientStores(matched);
+    } else {
+      widget.onOpenCategory(alert.category);
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
     final c = widget.controller;
@@ -92,23 +140,37 @@ class _ProcurementScreenState extends State<ProcurementScreen> {
     final tt = Theme.of(context).textTheme;
     final filtered = c.filteredCatalog;
 
+    // Pick best price-drop recommendation for the soft-mint Rekomendasi Belanja card
+    final bestDeal = c.catalog
+            .where((e) => e.changePercent < 0)
+            .fold<IngredientCatalogItem?>(
+              null,
+              (prev, cur) => (prev == null || cur.changePercent < prev.changePercent)
+                  ? cur
+                  : prev,
+            ) ??
+        c.catalog.firstOrNull;
+
     return ListView(
       padding: EdgeInsets.only(
         top: MediaQuery.of(context).padding.top,
         bottom: 132,
       ),
       children: [
+        // Clean Belanja Bahan Header (NO Jinawi logo!)
         JinawiTopBar(
+          title: 'Belanja Bahan',
+          subtitle: 'Pantau harga & beli bahan dengan lebih bijak.',
           unreadCount: c.unreadCount,
           onNotificationClick: widget.onOpenNotifications,
         ),
-        const SizedBox(height: 6),
+        const SizedBox(height: 8),
 
-        // Dynamic Live Public Market Alert Carousel (Auto-updating from Bapanas)
+        // Soft-tinted Live Bapanas Market Alert Card (matching Image 1)
         _buildLiveMarketCarousel(context, c),
         const SizedBox(height: 16),
 
-        // Search Bar + Filter Button
+        // Clean White Pill Search Bar + Soft-mint Filter Button
         Padding(
           padding: const EdgeInsets.symmetric(horizontal: 20),
           child: Material(
@@ -116,23 +178,27 @@ class _ProcurementScreenState extends State<ProcurementScreen> {
             elevation: 2,
             shadowColor: Colors.black12,
             shape: StadiumBorder(
-              side: BorderSide(color: cs.outline.withValues(alpha: 0.7)),
+              side: BorderSide(color: cs.outline.withValues(alpha: 0.35)),
             ),
             child: Padding(
-              padding: const EdgeInsets.fromLTRB(16, 5, 6, 5),
+              padding: const EdgeInsets.fromLTRB(16, 4, 5, 4),
               child: Row(
                 children: [
-                  Icon(Icons.search_rounded, color: cs.primary, size: 23),
+                  const Icon(
+                    Icons.search_rounded,
+                    color: JinawiColors.emeraldDark,
+                    size: 22,
+                  ),
                   const SizedBox(width: 10),
                   Expanded(
                     child: TextField(
                       controller: _searchCtrl,
                       onChanged: c.updateSearchQuery,
-                      style: tt.bodyLarge?.copyWith(color: cs.primary),
+                      style: tt.bodyMedium?.copyWith(color: cs.onSurface),
                       decoration: InputDecoration(
                         hintText: tr('Cari bahan…'),
-                        hintStyle: tt.bodyLarge?.copyWith(
-                          color: cs.primary.withValues(alpha: 0.72),
+                        hintStyle: tt.bodyMedium?.copyWith(
+                          color: cs.onSurfaceVariant.withValues(alpha: 0.7),
                         ),
                         border: InputBorder.none,
                         isDense: true,
@@ -145,14 +211,19 @@ class _ProcurementScreenState extends State<ProcurementScreen> {
                         _searchCtrl.clear();
                         c.updateSearchQuery('');
                       },
-                      icon: Icon(Icons.close_rounded, color: cs.primary, size: 18),
+                      icon: Icon(Icons.close_rounded,
+                          color: cs.onSurfaceVariant, size: 18),
                     ),
                   Material(
-                    color: cs.primaryContainer.withValues(alpha: 0.75),
+                    color: const Color(0xFFE7F5EC),
                     shape: const CircleBorder(),
                     child: IconButton(
                       onPressed: widget.onOpenCompare,
-                      icon: Icon(Icons.tune_rounded, color: cs.primary, size: 20),
+                      icon: const Icon(
+                        Icons.tune_rounded,
+                        color: JinawiColors.emeraldDark,
+                        size: 20,
+                      ),
                       tooltip: tr('Bandingkan Paket'),
                     ),
                   ),
@@ -161,37 +232,44 @@ class _ProcurementScreenState extends State<ProcurementScreen> {
             ),
           ),
         ),
-        const SizedBox(height: 22),
+        const SizedBox(height: 20),
 
-        // Kategori Header + 3x2 Grid
+        // Kategori Bahan Header + Clean 3x2 White Tiles (matching Image 1)
         Padding(
           padding: const EdgeInsets.symmetric(horizontal: 20),
           child: Row(
             children: [
               Expanded(
                 child: Text(
-                  'Kategori',
+                  'Kategori Bahan',
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
-                  style: tt.titleLarge?.copyWith(
+                  style: tt.titleMedium?.copyWith(
                     fontWeight: FontWeight.w800,
-                    color: cs.primary,
+                    color: JinawiColors.emeraldDark,
                   ),
                 ),
               ),
-              const SizedBox(width: 8),
               InkWell(
                 onTap: () => widget.onOpenCategory(null),
                 borderRadius: BorderRadius.circular(50),
                 child: Padding(
-                  padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 6),
+                  padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 4),
                   child: Row(
                     mainAxisSize: MainAxisSize.min,
                     children: [
-                      Text('Lihat Semua',
-                          style: tt.labelLarge?.copyWith(color: cs.primary)),
-                      Icon(Icons.chevron_right_rounded,
-                          color: cs.primary, size: 18),
+                      Text(
+                        'Lihat Semua',
+                        style: tt.labelLarge?.copyWith(
+                          color: JinawiColors.emeraldPrimary,
+                          fontWeight: FontWeight.w700,
+                        ),
+                      ),
+                      const Icon(
+                        Icons.chevron_right_rounded,
+                        color: JinawiColors.emeraldPrimary,
+                        size: 18,
+                      ),
                     ],
                   ),
                 ),
@@ -199,7 +277,7 @@ class _ProcurementScreenState extends State<ProcurementScreen> {
             ],
           ),
         ),
-        const SizedBox(height: 12),
+        const SizedBox(height: 10),
         Padding(
           padding: const EdgeInsets.symmetric(horizontal: 20),
           child: Column(
@@ -213,7 +291,7 @@ class _ProcurementScreenState extends State<ProcurementScreen> {
                     .map((cat) => Expanded(
                           child: Padding(
                             padding: EdgeInsets.only(
-                              right: cat == IngredientCategory.telur ? 0 : 6,
+                              right: cat == IngredientCategory.telur ? 0 : 8,
                             ),
                             child: _CategoryTile(
                               category: cat,
@@ -223,7 +301,7 @@ class _ProcurementScreenState extends State<ProcurementScreen> {
                         ))
                     .toList(),
               ),
-              const SizedBox(height: 6),
+              const SizedBox(height: 8),
               Row(
                 children: [
                   IngredientCategory.beras,
@@ -233,7 +311,7 @@ class _ProcurementScreenState extends State<ProcurementScreen> {
                     .map((cat) => Expanded(
                           child: Padding(
                             padding: EdgeInsets.only(
-                              right: cat == IngredientCategory.lainnya ? 0 : 6,
+                              right: cat == IngredientCategory.lainnya ? 0 : 8,
                             ),
                             child: _CategoryTile(
                               category: cat,
@@ -246,76 +324,147 @@ class _ProcurementScreenState extends State<ProcurementScreen> {
             ],
           ),
         ),
-        const SizedBox(height: 20),
+        const SizedBox(height: 18),
 
-        // Bandingkan Paket Belanja Banner
-        Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 20),
-          child: GestureDetector(
-            onTap: widget.onOpenCompare,
-            child: Container(
-              padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 15),
-              decoration: BoxDecoration(
-                borderRadius: BorderRadius.circular(24),
-                gradient: const LinearGradient(
-                  colors: [
-                    JinawiColors.emeraldDark,
-                    JinawiColors.emeraldPrimary,
-                    JinawiColors.emeraldSoft,
+        // Soft-Mint Rekomendasi Belanja Card (matching Image 1!)
+        if (bestDeal != null)
+          Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 20),
+            child: GestureDetector(
+              onTap: () => widget.onOpenIngredientStores(bestDeal),
+              child: Container(
+                padding: const EdgeInsets.all(16),
+                decoration: BoxDecoration(
+                  color: const Color(0xFFE7F5EC),
+                  borderRadius: BorderRadius.circular(22),
+                  border: Border.all(
+                    color: JinawiColors.emeraldPrimary.withValues(alpha: 0.16),
+                  ),
+                ),
+                child: Row(
+                  children: [
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Container(
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: 10,
+                              vertical: 4,
+                            ),
+                            decoration: BoxDecoration(
+                              color: JinawiColors.emeraldPrimary,
+                              borderRadius: BorderRadius.circular(50),
+                            ),
+                            child: const Row(
+                              mainAxisSize: MainAxisSize.min,
+                              children: [
+                                Icon(Icons.star_rounded,
+                                    color: Colors.white, size: 13),
+                                SizedBox(width: 4),
+                                Text(
+                                  'Rekomendasi Belanja',
+                                  style: TextStyle(
+                                    color: Colors.white,
+                                    fontWeight: FontWeight.w700,
+                                    fontSize: 11,
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ),
+                          const SizedBox(height: 10),
+                          Text(
+                            bestDeal.name,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: tt.titleMedium?.copyWith(
+                              fontWeight: FontWeight.w800,
+                              color: cs.onSurface,
+                            ),
+                          ),
+                          const SizedBox(height: 2),
+                          Wrap(
+                            spacing: 6,
+                            crossAxisAlignment: WrapCrossAlignment.center,
+                            children: [
+                              Text(
+                                '${formatRupiah(bestDeal.todayAvgPrice)}/${bestDeal.unit}',
+                                style: tt.titleMedium?.copyWith(
+                                  fontWeight: FontWeight.w900,
+                                  color: JinawiColors.emeraldDark,
+                                ),
+                              ),
+                              if (bestDeal.changePercent < 0)
+                                Container(
+                                  padding: const EdgeInsets.symmetric(
+                                    horizontal: 7,
+                                    vertical: 2,
+                                  ),
+                                  decoration: BoxDecoration(
+                                    color: const Color(0xFFCFF0DA),
+                                    borderRadius: BorderRadius.circular(50),
+                                  ),
+                                  child: Text(
+                                    '↓ ${bestDeal.changePercent.abs()}%',
+                                    style: tt.labelSmall?.copyWith(
+                                      fontWeight: FontWeight.w800,
+                                      color: JinawiColors.emeraldDark,
+                                    ),
+                                  ),
+                                ),
+                            ],
+                          ),
+                          const SizedBox(height: 4),
+                          Text(
+                            'Harga sedang bagus, yuk cek sekarang!',
+                            style: tt.bodySmall?.copyWith(
+                              color: cs.onSurfaceVariant,
+                              fontSize: 11.5,
+                            ),
+                          ),
+                          const SizedBox(height: 10),
+                          FilledButton.icon(
+                            onPressed: widget.onOpenAgentWorkflow,
+                            style: FilledButton.styleFrom(
+                              backgroundColor: JinawiColors.emeraldDark,
+                              foregroundColor: Colors.white,
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: 14,
+                                vertical: 8,
+                              ),
+                              minimumSize: const Size(0, 36),
+                              shape: const StadiumBorder(),
+                            ),
+                            icon: const Icon(Icons.auto_awesome_rounded,
+                                size: 15),
+                            label: const Text(
+                              'Pesan via Agen',
+                              style: TextStyle(
+                                fontSize: 12,
+                                fontWeight: FontWeight.w700,
+                              ),
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                    const SizedBox(width: 12),
+                    ClipRRect(
+                      borderRadius: BorderRadius.circular(18),
+                      child: Image.asset(
+                        JinawiAssets.ingredientImage(bestDeal.key),
+                        width: 92,
+                        height: 92,
+                        fit: BoxFit.cover,
+                      ),
+                    ),
                   ],
                 ),
               ),
-              child: Row(
-                children: [
-                  Container(
-                    padding: const EdgeInsets.all(6),
-                    decoration: BoxDecoration(
-                      color: Colors.white.withValues(alpha: 0.16),
-                      borderRadius: BorderRadius.circular(18),
-                    ),
-                    child: const BalanceScaleIllustration(size: 52),
-                  ),
-                  const SizedBox(width: 14),
-                  Expanded(
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Text(
-                          'Bandingkan Paket Belanja',
-                          style: tt.titleMedium?.copyWith(
-                            fontWeight: FontWeight.w800,
-                            color: Colors.white,
-                          ),
-                        ),
-                        const SizedBox(height: 2),
-                        Text(
-                          '1 toko vs pecah toko — mana lebih hemat?',
-                          style: tt.bodySmall?.copyWith(
-                            color: Colors.white.withValues(alpha: 0.85),
-                          ),
-                        ),
-                      ],
-                    ),
-                  ),
-                  const SizedBox(width: 10),
-                  Container(
-                    width: 46,
-                    height: 46,
-                    decoration: const BoxDecoration(
-                      color: Color(0xFFD9FF9E),
-                      shape: BoxShape.circle,
-                    ),
-                    child: const Icon(
-                      Icons.arrow_forward_rounded,
-                      color: JinawiColors.emeraldDark,
-                      size: 22,
-                    ),
-                  ),
-                ],
-              ),
             ),
           ),
-        ),
+
         const SizedBox(height: 20),
 
         // Pantauan Harga Hari Ini
@@ -330,7 +479,7 @@ class _ProcurementScreenState extends State<ProcurementScreen> {
                       : 'Pantauan Harga Hari Ini',
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
-                  style: tt.titleMedium?.copyWith(fontWeight: FontWeight.w700),
+                  style: tt.titleMedium?.copyWith(fontWeight: FontWeight.w800),
                 ),
               ),
               const SizedBox(width: 8),
@@ -341,7 +490,7 @@ class _ProcurementScreenState extends State<ProcurementScreen> {
         const SizedBox(height: 6),
         ...filtered.map(
           (item) => Padding(
-            padding: const EdgeInsets.fromLTRB(20, 0, 20, 10),
+            padding: const EdgeInsets.fromLTRB(20, 0, 20, 8),
             child: _CatalogRowCard(
               item: item,
               onTap: () => widget.onOpenIngredientStores(item),
@@ -370,168 +519,217 @@ class _ProcurementScreenState extends State<ProcurementScreen> {
             itemBuilder: (_, idx) {
               final alert = alerts[idx];
               final isUp = alert.isUp;
-              final gradColors = isUp
-                  ? const [Color(0xFFB42318), Color(0xFF8A1C14), Color(0xFF5D130E)]
-                  : const [
-                      JinawiColors.emeraldSoft,
-                      JinawiColors.emeraldPrimary,
-                      JinawiColors.emeraldDark,
-                    ];
+              final cardBg =
+                  isUp ? const Color(0xFFFFF1F2) : const Color(0xFFEFF8F2);
+              final borderClr = isUp
+                  ? const Color(0xFFFECDD3)
+                  : JinawiColors.emeraldPrimary.withValues(alpha: 0.22);
+              final pillBg = isUp
+                  ? const Color(0xFFC81E1E)
+                  : JinawiColors.emeraldPrimary;
+              final priceClr = isUp
+                  ? const Color(0xFFB42318)
+                  : JinawiColors.emeraldDark;
+              final deltaBg = isUp
+                  ? const Color(0xFFFEE2E2)
+                  : const Color(0xFFD7F7E0);
 
               return Padding(
                 padding: const EdgeInsets.symmetric(horizontal: 20),
                 child: GestureDetector(
-                  onTap: widget.onOpenAgentWorkflow,
+                  onTap: () => _openAlertDestination(c, alert),
                   child: Container(
+                    padding: const EdgeInsets.fromLTRB(14, 12, 14, 12),
                     decoration: BoxDecoration(
-                      borderRadius: BorderRadius.circular(24),
-                      gradient: LinearGradient(
-                        begin: Alignment.topLeft,
-                        end: Alignment.bottomRight,
-                        colors: gradColors,
-                      ),
+                      color: cardBg,
+                      borderRadius: BorderRadius.circular(22),
+                      border: Border.all(color: borderClr),
                     ),
-                    padding: const EdgeInsets.fromLTRB(16, 13, 14, 13),
-                    child: Row(
+                    child: Column(
+                      mainAxisAlignment: MainAxisAlignment.spaceBetween,
                       children: [
-                        // Dynamic commodity visual (real Bapanas image or category artwork)
-                        Container(
-                          width: 82,
-                          height: 82,
-                          decoration: BoxDecoration(
-                            color: Colors.white.withValues(alpha: 0.16),
-                            borderRadius: BorderRadius.circular(20),
-                            border: Border.all(
-                              color: Colors.white.withValues(alpha: 0.22),
-                            ),
-                          ),
-                          padding: const EdgeInsets.all(8),
-                          child: alert.imageUrl != null
-                              ? Image.network(
-                                  alert.imageUrl!,
-                                  fit: BoxFit.contain,
-                                  errorBuilder: (_, _, _) =>
-                                      CategoryIllustration(
-                                    category: alert.category,
-                                    size: 56,
-                                  ),
-                                )
-                              : CategoryIllustration(
-                                  category: alert.category,
-                                  size: 56,
-                                ),
-                        ),
-                        const SizedBox(width: 14),
-                        Expanded(
-                          child: Column(
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            mainAxisAlignment: MainAxisAlignment.center,
-                            children: [
-                              Row(
+                        Row(
+                          children: [
+                            Container(
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: 10,
+                                vertical: 4,
+                              ),
+                              decoration: BoxDecoration(
+                                color: pillBg,
+                                borderRadius: BorderRadius.circular(50),
+                              ),
+                              child: Row(
+                                mainAxisSize: MainAxisSize.min,
                                 children: [
-                                  Container(
-                                    padding: const EdgeInsets.symmetric(
-                                      horizontal: 8,
-                                      vertical: 2.5,
-                                    ),
-                                    decoration: BoxDecoration(
-                                      color: Colors.white.withValues(alpha: 0.22),
-                                      borderRadius: BorderRadius.circular(50),
-                                    ),
-                                    child: Row(
-                                      mainAxisSize: MainAxisSize.min,
-                                      children: [
-                                        Icon(
-                                          isUp
-                                              ? Icons.arrow_upward_rounded
-                                              : Icons.arrow_downward_rounded,
-                                          color: Colors.white,
-                                          size: 11,
-                                        ),
-                                        const SizedBox(width: 3),
-                                        Text(
-                                          alert.trendLabel,
-                                          style: tt.labelSmall?.copyWith(
-                                            fontWeight: FontWeight.w800,
-                                            fontSize: 10,
-                                            color: Colors.white,
-                                          ),
-                                        ),
-                                      ],
-                                    ),
+                                  Icon(
+                                    isUp
+                                        ? Icons.trending_up_rounded
+                                        : Icons.trending_down_rounded,
+                                    color: Colors.white,
+                                    size: 13,
                                   ),
-                                  const SizedBox(width: 6),
-                                  Expanded(
-                                    child: Text(
-                                      c.marketUpdatedAtLabel ?? 'Live Bapanas',
-                                      maxLines: 1,
-                                      overflow: TextOverflow.ellipsis,
-                                      style: tt.labelSmall?.copyWith(
-                                        fontSize: 9.5,
-                                        color: Colors.white.withValues(alpha: 0.78),
-                                      ),
-                                    ),
-                                  ),
-                                  InkWell(
-                                    onTap: c.isLoadingMarketAlerts
-                                        ? null
-                                        : () => c.refreshPublicMarketPrices(
-                                              silent: false,
-                                            ),
-                                    borderRadius: BorderRadius.circular(50),
-                                    child: Padding(
-                                      padding: const EdgeInsets.all(3),
-                                      child: c.isLoadingMarketAlerts
-                                          ? const SizedBox(
-                                              width: 13,
-                                              height: 13,
-                                              child: CircularProgressIndicator(
-                                                strokeWidth: 1.8,
-                                                color: Colors.white,
-                                              ),
-                                            )
-                                          : Icon(
-                                              Icons.refresh_rounded,
-                                              size: 16,
-                                              color: Colors.white
-                                                  .withValues(alpha: 0.9),
-                                            ),
+                                  const SizedBox(width: 4),
+                                  Text(
+                                    isUp ? 'Harga Naik' : 'Harga Turun',
+                                    style: tt.labelSmall?.copyWith(
+                                      color: Colors.white,
+                                      fontWeight: FontWeight.w800,
+                                      fontSize: 10.5,
                                     ),
                                   ),
                                 ],
                               ),
-                              const SizedBox(height: 6),
-                              Text(
-                                alert.name,
-                                maxLines: 1,
-                                overflow: TextOverflow.ellipsis,
-                                style: tt.titleMedium?.copyWith(
-                                  fontWeight: FontWeight.w800,
-                                  color: Colors.white,
+                            ),
+                            const Spacer(),
+                            Icon(
+                              Icons.schedule_rounded,
+                              size: 13,
+                              color: cs.onSurfaceVariant,
+                            ),
+                            const SizedBox(width: 4),
+                            Text(
+                              c.marketUpdatedAtLabel ?? 'Live Bapanas',
+                              style: tt.labelSmall?.copyWith(
+                                color: cs.onSurfaceVariant,
+                                fontSize: 10.5,
+                              ),
+                            ),
+                            const SizedBox(width: 4),
+                            InkWell(
+                              onTap: c.isLoadingMarketAlerts
+                                  ? null
+                                  : () => c.refreshPublicMarketPrices(
+                                        silent: false,
+                                      ),
+                              child: c.isLoadingMarketAlerts
+                                  ? SizedBox(
+                                      width: 13,
+                                      height: 13,
+                                      child: CircularProgressIndicator(
+                                        strokeWidth: 1.8,
+                                        color: priceClr,
+                                      ),
+                                    )
+                                  : Icon(
+                                      Icons.refresh_rounded,
+                                      size: 15,
+                                      color: cs.onSurfaceVariant,
+                                    ),
+                            ),
+                          ],
+                        ),
+                        Row(
+                          children: [
+                            Container(
+                              width: 66,
+                              height: 66,
+                              decoration: BoxDecoration(
+                                color: Colors.white,
+                                borderRadius: BorderRadius.circular(16),
+                              ),
+                              padding: const EdgeInsets.all(6),
+                              child: alert.imageUrl != null
+                                  ? Image.network(
+                                      alert.imageUrl!,
+                                      fit: BoxFit.contain,
+                                      errorBuilder: (_, _, _) =>
+                                          CategoryIllustration(
+                                        category: alert.category,
+                                        size: 46,
+                                      ),
+                                    )
+                                  : CategoryIllustration(
+                                      category: alert.category,
+                                      size: 46,
+                                    ),
+                            ),
+                            const SizedBox(width: 12),
+                            Expanded(
+                              child: Column(
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                children: [
+                                  Text(
+                                    alert.name,
+                                    maxLines: 1,
+                                    overflow: TextOverflow.ellipsis,
+                                    style: tt.titleSmall?.copyWith(
+                                      fontWeight: FontWeight.w800,
+                                      color: cs.onSurface,
+                                    ),
+                                  ),
+                                  Text(
+                                    '${formatRupiah(alert.todayPrice)}/${alert.unit}',
+                                    maxLines: 1,
+                                    overflow: TextOverflow.ellipsis,
+                                    style: tt.titleMedium?.copyWith(
+                                      fontWeight: FontWeight.w900,
+                                      color: priceClr,
+                                    ),
+                                  ),
+                                  const SizedBox(height: 3),
+                                  Row(
+                                    children: [
+                                      Container(
+                                        padding: const EdgeInsets.symmetric(
+                                          horizontal: 7,
+                                          vertical: 2,
+                                        ),
+                                        decoration: BoxDecoration(
+                                          color: deltaBg,
+                                          borderRadius:
+                                              BorderRadius.circular(50),
+                                        ),
+                                        child: Text(
+                                          alert.trendLabel,
+                                          style: tt.labelSmall?.copyWith(
+                                            fontWeight: FontWeight.w800,
+                                            fontSize: 10,
+                                            color: priceClr,
+                                          ),
+                                        ),
+                                      ),
+                                      const SizedBox(width: 5),
+                                      Expanded(
+                                        child: Text(
+                                          'dari kemarin',
+                                          maxLines: 1,
+                                          overflow: TextOverflow.ellipsis,
+                                          style: tt.labelSmall?.copyWith(
+                                            fontSize: 10,
+                                            color: cs.onSurfaceVariant,
+                                          ),
+                                        ),
+                                      ),
+                                    ],
+                                  ),
+                                ],
+                              ),
+                            ),
+                            const SizedBox(width: 8),
+                            Container(
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: 10,
+                                vertical: 9,
+                              ),
+                              decoration: BoxDecoration(
+                                color: Colors.white,
+                                borderRadius: BorderRadius.circular(14),
+                                border: Border.all(
+                                  color: cs.outline.withValues(alpha: 0.25),
                                 ),
                               ),
-                              Text(
-                                '${formatRupiah(alert.todayPrice)}/${alert.unit}  •  ${alert.sourceLabel}',
-                                maxLines: 1,
-                                overflow: TextOverflow.ellipsis,
+                              child: Text(
+                                'Lihat\nDetail →',
+                                textAlign: TextAlign.center,
                                 style: tt.labelSmall?.copyWith(
-                                  fontWeight: FontWeight.w700,
-                                  color: const Color(0xFFECFFCE),
-                                ),
-                              ),
-                              const SizedBox(height: 5),
-                              Text(
-                                alert.actionTip,
-                                maxLines: 2,
-                                overflow: TextOverflow.ellipsis,
-                                style: tt.bodySmall?.copyWith(
-                                  fontSize: 11,
-                                  color: Colors.white.withValues(alpha: 0.88),
+                                  fontWeight: FontWeight.w800,
+                                  color: JinawiColors.emeraldDark,
                                   height: 1.25,
                                 ),
                               ),
-                            ],
-                          ),
+                            ),
+                          ],
                         ),
                       ],
                     ),
@@ -554,8 +752,8 @@ class _ProcurementScreenState extends State<ProcurementScreen> {
                 height: 6,
                 decoration: BoxDecoration(
                   color: active
-                      ? cs.primary
-                      : cs.outline.withValues(alpha: 0.7),
+                      ? JinawiColors.emeraldPrimary
+                      : cs.outline.withValues(alpha: 0.5),
                   borderRadius: BorderRadius.circular(50),
                 ),
               );
@@ -580,26 +778,26 @@ class _CategoryTile extends StatelessWidget {
 
     return Material(
       color: cs.surface,
-      elevation: 1.5,
+      elevation: 1,
       shadowColor: Colors.black12,
       shape: RoundedRectangleBorder(
-        borderRadius: BorderRadius.circular(22),
-        side: BorderSide(color: cs.outline.withValues(alpha: 0.9)),
+        borderRadius: BorderRadius.circular(18),
+        side: BorderSide(color: cs.outline.withValues(alpha: 0.3)),
       ),
       child: InkWell(
         onTap: onTap,
-        borderRadius: BorderRadius.circular(22),
+        borderRadius: BorderRadius.circular(18),
         child: Padding(
-          padding: const EdgeInsets.symmetric(vertical: 10, horizontal: 6),
+          padding: const EdgeInsets.symmetric(vertical: 11, horizontal: 6),
           child: Column(
             children: [
-              CategoryIllustration(category: category, size: 50),
-              const SizedBox(height: 4),
+              CategoryIllustration(category: category, size: 46),
+              const SizedBox(height: 5),
               Text(
                 category.label,
-                style: tt.labelLarge?.copyWith(
+                style: tt.labelMedium?.copyWith(
                   fontWeight: FontWeight.w700,
-                  color: cs.primary,
+                  color: cs.onSurface,
                 ),
               ),
             ],
@@ -621,28 +819,28 @@ class _CatalogRowCard extends StatelessWidget {
     final cs = Theme.of(context).colorScheme;
     final tt = Theme.of(context).textTheme;
     final isUp = item.changePercent > 0;
-    final badgeBg = isUp ? cs.errorContainer : cs.primaryContainer;
+    final badgeBg = isUp ? cs.errorContainer : const Color(0xFFE7F5EC);
     final badgeFg = isUp ? cs.error : JinawiColors.emeraldPrimary;
 
     return Material(
       color: cs.surface,
       shape: RoundedRectangleBorder(
-        borderRadius: BorderRadius.circular(18),
-        side: BorderSide(color: cs.outline.withValues(alpha: 0.65)),
+        borderRadius: BorderRadius.circular(16),
+        side: BorderSide(color: cs.outline.withValues(alpha: 0.3)),
       ),
       child: InkWell(
         onTap: onTap,
-        borderRadius: BorderRadius.circular(18),
+        borderRadius: BorderRadius.circular(16),
         child: Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
           child: Row(
             children: [
               ClipRRect(
-                borderRadius: BorderRadius.circular(14),
+                borderRadius: BorderRadius.circular(12),
                 child: Image.asset(
                   JinawiAssets.ingredientImage(item.key),
-                  width: 48,
-                  height: 48,
+                  width: 44,
+                  height: 44,
                   fit: BoxFit.cover,
                 ),
               ),
@@ -656,7 +854,7 @@ class _CatalogRowCard extends StatelessWidget {
                       style: tt.titleSmall?.copyWith(fontWeight: FontWeight.w700),
                     ),
                     Text(
-                      'Terbaik: ${item.bestStoreName}',
+                      'Acuan Bapanas',
                       style: tt.bodySmall,
                     ),
                   ],
@@ -694,4 +892,3 @@ class _CatalogRowCard extends StatelessWidget {
     );
   }
 }
-

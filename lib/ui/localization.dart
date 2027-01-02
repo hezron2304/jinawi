@@ -93,6 +93,186 @@ class AppI18n {
     'Tandai semua dibaca': 'Mark all as read',
     'Jinawi': 'Jinawi',
     'Kembali ke Chat': 'Back to Chat',
+    'KOMUNIKASI & AI': 'COMMUNICATION & AI',
+    'USAHA & TOKO': 'BUSINESS & STORES',
+    'TAMPILAN & BAHASA': 'APPEARANCE & LANGUAGE',
+    'BANTUAN & INFORMASI': 'HELP & INFORMATION',
+    'Mode Chat Toko': 'Store Chat Mode',
+    'Pilih saluran agen saat menghubungi toko':
+        'Choose the channel used when contacting stores',
+    'Telegram': 'Telegram',
+    'WhatsApp': 'WhatsApp',
+    'Simulasi': 'Simulation',
+    'Konfigurasi API & Database': 'API & Database Config',
+    'Atur 2 kunci Gemini & database remote':
+        'Set 2 Gemini keys & remote database',
+    '1 Kunci Gemini aktif • Tambah akun cadangan':
+        '1 Gemini key active • Add backup account',
+    '2 Kunci Gemini aktif • Failover otomatis saat limit':
+        '2 Gemini keys active • Auto-failover on limit',
+    'Panduan Awal Aplikasi': 'App Intro Tutorial',
+    'Putar ulang tutorial cara pakai Jinawi':
+        'Replay the Jinawi getting-started tutorial',
+    'Keluar dari Akun': 'Log Out',
+    'Info Harga Pangan Terupdate': 'Latest Food Price Updates',
+    'Perbarui': 'Refresh',
+    'Chat Toko': 'Store Chat',
+    'Mode Chat Toko Aktif:': 'Active Store Chat Mode:',
+    'Belum ada percakapan dengan toko': 'No store conversations yet',
+    'Lewati': 'Skip',
+    'Selanjutnya': 'Next',
+    'Mulai Sekarang': 'Get Started',
+    'Masuk ke Akun Anda': 'Sign In to Your Account',
+    'Lanjutkan perjalanan bersama Jinawi': 'Continue your journey with Jinawi',
+    'Bersama, kita tumbuh lebih maju': 'Together, we grow stronger',
+    'Email atau Nomor HP': 'Email or Phone Number',
+    'Password': 'Password',
+    'Ingat saya': 'Remember me',
+    'Lupa password?': 'Forgot password?',
+    'Masuk': 'Sign In',
+    'atau': 'or',
+    'Masuk dengan Google': 'Continue with Google',
+    'Belum punya akun? ': "Don't have an account? ",
+    'Daftar sekarang': 'Sign up now',
+    'Daftar Akun': 'Create Account',
+    'Isi data berikut untuk membuat akun':
+        'Fill in the details below to create an account',
+    'Nama Lengkap': 'Full Name',
+    'Email': 'Email',
+    'Nomor HP': 'Phone Number',
+    'Konfirmasi Password': 'Confirm Password',
+    'Daftar Sekarang': 'Sign Up Now',
+    'Sudah punya akun? ': 'Already have an account? ',
+    'Masuk di sini': 'Sign in here',
+    'Pantau harga bahan & jaga margin usahamu hari ini.':
+        'Track ingredient prices & guard your margin today.',
+    'Atur nama pemilik & lokasi pengiriman':
+        'Manage owner name & delivery area',
+    'Atur plafon belanja & batas aman margin':
+        'Set daily spend cap & safe margin limit',
+    'Batas Rasio Modal': 'Cost Ratio Limit',
+    '2 kunci Gemini (failover otomatis) & database':
+        '2 Gemini keys (auto-failover) & database',
+    'Transaksi Terbaru': 'Recent Transactions',
+    'Belum ada transaksi pada filter ini.':
+        'No transactions match this filter.',
+    'Ketuk transaksi untuk melihat rincian pesanan':
+        'Tap a transaction to view order details',
+    'Info Jinawi': 'Jinawi Updates',
+    'Semua terbaca': 'All read',
+    'Belum ada notifikasi.': 'No notifications yet.',
+    'Pesanan Diterima & Selesai': 'Order Received & Completed',
+    'Kendala Dilaporkan Toko!': 'Store Reported an Issue!',
+    'Pemantauan Chat Toko Aktif': 'Active Store Chat Monitoring',
+    'Agen tetap memantau balasan toko sampai Anda konfirmasi barang diterima.':
+        'Agent keeps monitoring store replies until you confirm delivery.',
+    'Pesanan Sudah Diterima': 'Mark Order Received',
+    'Pesanan Diterima': 'Order Received',
+    'Ada Kendala': 'Report Issue',
+    'Laporkan Kendala Pesanan': 'Report Order Issue',
+    'Pilih toko yang dituju:': 'Select target store:',
+    'Sampaikan via Agen': 'Send via Agent',
+    'Ada Kendala / Alihkan Toko': 'Report Issue / Switch Store',
+    'Laporkan Kendala / Alihkan Toko': 'Report Issue / Switch Store',
+    'Toko yang bermasalah:': 'Affected store:',
+    'Alihkan ke toko pengganti (opsional):': 'Switch to replacement store (optional):',
+    'Jalankan via Agen': 'Execute via Agent',
+    'Tinjau Rekomendasi': 'Review Recommendation',
+    'Kelola pesanan Anda': 'Manage your order',
+    'Pilih toko & negosiasi harga': 'Choose stores & negotiate prices',
+    'Cek modal & solusi hemat': 'Check cost & savings options',
+    'Konfirmasi Pesanan': 'Order Confirmation',
+    'Ubah': 'Edit',
+    'Detail Pesanan': 'Order Details',
+    'Perlu Diketahui': 'Good to Know',
+    'Jumlah bahan bisa diubah sebelum pesanan dikirim ke toko.':
+        'Ingredient quantities can be adjusted before sending to stores.',
+    'Lanjut ke Pilih Toko': 'Continue to Choose Stores',
+    'Pilih Toko': 'Choose Stores',
+    'Pilih toko yang akan dihubungi agen untuk mengecek harga dan stok.':
+        'Select stores for the agent to check prices and stock.',
+    'Informasi': 'Information',
+    'Agen akan menghubungi toko yang dipilih untuk menanyakan harga dan stok (belum memesan).':
+        'The agent will contact selected stores to inquire prices and stock (no order placed yet).',
+    'Hubungi Toko': 'Contact Stores',
+    'Sedang Negosiasi Harga': 'Negotiating Prices',
+    'Agen sedang menghubungi beberapa toko untuk mendapatkan harga terbaik.':
+        'Agent is contacting stores to find the best prices.',
+    'Toko yang sedang dihubungi': 'Stores being contacted',
+    '• Sedang Diskusi': '• Negotiating',
+    'Kami akan merekomendasikan pilihan terbaik setelah semua toko memberikan penawaran.':
+        'We will recommend the best option once all stores reply.',
+    'Estimasi waktu proses': 'Estimated processing time',
+    '1 – 3 menit': '1 – 3 minutes',
+    'Negosiasi Selesai!': 'Negotiation Complete!',
+    'Berikut hasil penawaran dari beberapa toko untuk pesanan Anda:':
+        'Here are the store offers for your order:',
+    'Rekomendasi Terbaik': 'Best Recommendation',
+    'Lihat Rincian Pesanan': 'View Order Details',
+    'Berikut detail hasil penawaran dari toko-toko untuk pesanan Anda:':
+        'Here are the detailed store offers for your order:',
+    'Rekomendasi Agen': 'Agent Recommendation',
+    'Pilihan terbaik untuk harga paling hemat & tepat waktu.':
+        'Best choice for lowest cost & on-time delivery.',
+    'Detail Penawaran per Toko': 'Offer Details per Store',
+    'Cadangan / tidak dipilih': 'Backup / not selected',
+    'Setujui & Lanjut ke Perhitungan Margin': 'Approve & Go to Margin Calculation',
+    'Setujui Solusi & Lanjut ke Pesan': 'Approve Solution & Go to Order',
+    'Ringkasan Pesanan': 'Order Summary',
+    'Detail Pesanan per Toko': 'Order Details per Store',
+    '✓ Sudah Dikonfirmasi': '✓ Confirmed',
+    'Konfirmasi Pesanan Selesai': 'Confirm Order Completed',
+    'Chat / Kendala Pesanan': 'Chat / Order Issues',
+    'Setujui & Konfirmasi Pesanan': 'Approve & Confirm Order',
+    'Chat & Instruksi ke Agen': 'Chat & Instructions to Agent',
+    '⚡ Telegram Live': '⚡ Telegram Live',
+    '⚡ Rekomendasi': '⚡ Recommended',
+    '✓ Direkomendasikan': '✓ Recommended',
+    'Cek': 'Check',
+    'Stok': 'Stock',
+    'Stok Dapur': 'Kitchen Stock',
+    'Sisa bahan di warung • otomatis dipotong agen':
+        'Remaining kitchen stock • auto-deducted by agent',
+    'Belum ada stok dapur dicatat': 'No kitchen stock recorded yet',
+    'Sisa stok di sini otomatis mengurangi jumlah belanja saat Anda membuat pesanan di Penjaga Margin.':
+        'Stock entered here automatically reduces shopping quantities in Margin Guard.',
+    'Tersedia di dapur': 'Available in kitchen',
+    'Habis / belum dicatat': 'Empty / not recorded',
+    'Tambah Stok Bahan': 'Add Ingredient Stock',
+    'Simpan Stok': 'Save Stock',
+    'Kalkulator HPP & Margin Menu': 'Menu COGS & Margin Calculator',
+    'Estimasi HPP': 'Est. COGS',
+    'Estimasi Untung': 'Est. Profit',
+    'Simpan Harga Jual Menu Ini': 'Save Sell Price for This Menu',
+    'Toko Langganan': 'Subscribed Store',
+    'Acuan Bapanas': 'Bapanas Ref.',
+    'Toko Langganan & Estimasi': 'Subscribed Stores & Estimates',
+    'Pantau margin & bahan usahamu': 'Track your margins & ingredients',
+    'Total margin yang dijaga': 'Total guarded margin',
+    'Margin bulan ini': 'Monthly margin',
+    'Transaksi terpantau': 'Tracked transactions',
+    'Margin rata-rata': 'Average margin',
+    'Aktivitas Cepat': 'Quick Actions',
+    'Jaga margin,\nkelola bisnis lebih mudah':
+        'Guard margins,\nmanage business smarter',
+    'otomatis bersama agen AI.': 'automatically with AI agent.',
+    'Coba ketik: “50 nasi kotak besok”': 'Try typing: “50 lunch boxes tomorrow”',
+    'Belanja Bahan': 'Shop Ingredients',
+    'Pantau harga & beli bahan dengan lebih bijak.':
+        'Track prices & buy ingredients smarter.',
+    'Kategori Bahan': 'Ingredient Categories',
+    'Rekomendasi Belanja': 'Shopping Pick',
+    'Harga sedang bagus, yuk cek sekarang!': 'Great price right now, check it out!',
+    'Pesan via Agen': 'Order via Agent',
+    'Harga Naik': 'Price Up',
+    'dari kemarin': 'vs yesterday',
+    'Lihat\nDetail →': 'View\nDetail →',
+    'Ringkasan penghematan & tren margin usaha':
+        'Savings summary & business margin trends',
+    'Pantau seluruh pesanan & audit keranjang':
+        'Track all orders & cart audit logs',
+    'Kelola akun, toko langganan, & preferensi':
+        'Manage account, suppliers, & preferences',
 
     // ── Enums & shared labels ──────────────────────────────────────────────
     'Menunggu Review': 'Pending Review',
@@ -1625,6 +1805,74 @@ class AppI18n {
     _PatternRule(
       RegExp(r'^(.+)\s+•\s+Pantauan Harga Pangan$'),
       (m) => '${m[1]}  •  Food Price Watch',
+    ),
+    _PatternRule(
+      RegExp(r'^Info Harga Terupdate • (.+)$'),
+      (m) => 'Latest Price Updates • ${m[1]}',
+    ),
+    _PatternRule(
+      RegExp(r'^Plafon (Rp.+)$'),
+      (m) => 'Cap ${m[1]}',
+    ),
+    _PatternRule(
+      RegExp(r'^Batas (\d+)%$'),
+      (m) => 'Limit ${m[1]}%',
+    ),
+    _PatternRule(
+      RegExp(r'^(.+) • Pemilik Usaha$'),
+      (m) => '${m[1]} • Business Owner',
+    ),
+    _PatternRule(
+      RegExp(r'^Kec\. (.+), (.+)$'),
+      (m) => '${m[1]} Dist., ${m[2]}',
+    ),
+    _PatternRule(
+      RegExp(r'^Halo, (.+)!$'),
+      (m) => 'Hello, ${m[1]}!',
+    ),
+    _PatternRule(
+      RegExp(r'^(\d+) pemasok aktif • agen hanya hubungi daftar ini$'),
+      (m) => '${m[1]} active suppliers • agent only contacts this list',
+    ),
+    _PatternRule(
+      RegExp(r'^Baca Semua \((\d+)\)$'),
+      (m) => 'Read All (${m[1]})',
+    ),
+    _PatternRule(
+      RegExp(r'^Sebelum (\d{2}\.\d{2}) • Ongkir (Rp.+)$'),
+      (m) => 'Before ${m[1]} • Shipping ${m[2]}',
+    ),
+    _PatternRule(
+      RegExp(r'^(\d{2}\.\d{2}) • Ongkir (Rp.+)$'),
+      (m) => '${m[1]} • Shipping ${m[2]}',
+    ),
+    _PatternRule(
+      RegExp(r'^(.+) × (Rp.+)/(.+) • (.+)$'),
+      (m) => '${m[1]} × ${m[2]}/${m[3]} • ${_translateStores(m[4]!)}',
+    ),
+    _PatternRule(
+      RegExp(r'^(\d+) bahan tersedia di dapur$'),
+      (m) => '${m[1]} ingredients available in kitchen',
+    ),
+    _PatternRule(
+      RegExp(r'^(\d+)% modal$'),
+      (m) => '${m[1]}% cost',
+    ),
+    _PatternRule(
+      RegExp(r'^Harga Jual: (Rp.+)/porsi$'),
+      (m) => 'Sell Price: ${m[1]}/portion',
+    ),
+    _PatternRule(
+      RegExp(r'^Target aman: (\d+)%$'),
+      (m) => 'Safe target: ${m[1]}%',
+    ),
+    _PatternRule(
+      RegExp(r'^(\d+) bahan • (Rp.+)/porsi$'),
+      (m) => '${m[1]} items • ${m[2]}/portion',
+    ),
+    _PatternRule(
+      RegExp(r'^Pesanan aktif: (.+)$'),
+      (m) => 'Active order: ${m[1]}',
     ),
   ];
 

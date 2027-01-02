@@ -272,13 +272,14 @@ class _MenuRecipesScreenState extends State<MenuRecipesScreen> {
                         padding: const EdgeInsets.all(16),
                         gridDelegate: isMobile
                             ? const SliverGridDelegateWithFixedCrossAxisCount(
-                                crossAxisCount: 1,
-                                mainAxisExtent: 255,
-                                mainAxisSpacing: 14,
+                                crossAxisCount: 2,
+                                mainAxisExtent: 230,
+                                crossAxisSpacing: 12,
+                                mainAxisSpacing: 12,
                               )
                             : const SliverGridDelegateWithMaxCrossAxisExtent(
-                                maxCrossAxisExtent: 260,
-                                mainAxisExtent: 255,
+                                maxCrossAxisExtent: 240,
+                                mainAxisExtent: 235,
                                 crossAxisSpacing: 14,
                                 mainAxisSpacing: 14,
                               ),
@@ -372,7 +373,7 @@ class _FoodMenuSquareCard extends StatelessWidget {
           children: [
             // Foto di atas
             SizedBox(
-              height: 140,
+              height: 115,
               width: double.infinity,
               child: Image.asset(
                 JinawiAssets.recipeImage(recipe),
@@ -383,7 +384,7 @@ class _FoodMenuSquareCard extends StatelessWidget {
             // Area teks di bawah
             Expanded(
               child: Padding(
-                padding: const EdgeInsets.fromLTRB(12, 10, 12, 12),
+                padding: const EdgeInsets.fromLTRB(10, 8, 10, 10),
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   mainAxisAlignment: MainAxisAlignment.spaceBetween,
@@ -397,19 +398,19 @@ class _FoodMenuSquareCard extends StatelessWidget {
                           maxLines: 1,
                           overflow: TextOverflow.ellipsis,
                           style: const TextStyle(
-                            fontSize: 14.5,
+                            fontSize: 13.5,
                             fontWeight: FontWeight.w800,
                             color: Color(0xFF111827),
                             height: 1.2,
                           ),
                         ),
-                        const SizedBox(height: 3),
+                        const SizedBox(height: 2),
                         Text(
                           '${recipe.ingredients.length} bahan resep',
                           maxLines: 1,
                           overflow: TextOverflow.ellipsis,
                           style: const TextStyle(
-                            fontSize: 12,
+                            fontSize: 11.5,
                             fontWeight: FontWeight.w400,
                             color: Color(0xFF6B7280),
                           ),
@@ -432,7 +433,7 @@ class _FoodMenuSquareCard extends StatelessWidget {
                                 maxLines: 1,
                                 overflow: TextOverflow.ellipsis,
                                 style: const TextStyle(
-                                  fontSize: 16,
+                                  fontSize: 14.5,
                                   fontWeight: FontWeight.w900,
                                   color: Color(0xFF111827),
                                   fontFeatures: [FontFeature.tabularFigures()],

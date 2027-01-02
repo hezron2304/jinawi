@@ -228,19 +228,39 @@ class Recipe {
   final String id;
   final String menuName;
   final int fixedCostPerPortion;
+  final int? sellPricePerPortion;
   final List<RecipeIngredient> ingredients;
 
   const Recipe({
     required this.id,
     required this.menuName,
     required this.fixedCostPerPortion,
+    this.sellPricePerPortion,
     required this.ingredients,
   });
+
+  Recipe copyWith({
+    String? id,
+    String? menuName,
+    int? fixedCostPerPortion,
+    int? sellPricePerPortion,
+    List<RecipeIngredient>? ingredients,
+  }) {
+    return Recipe(
+      id: id ?? this.id,
+      menuName: menuName ?? this.menuName,
+      fixedCostPerPortion: fixedCostPerPortion ?? this.fixedCostPerPortion,
+      sellPricePerPortion: sellPricePerPortion ?? this.sellPricePerPortion,
+      ingredients: ingredients ?? this.ingredients,
+    );
+  }
 
   Map<String, dynamic> toJson() => {
         'id': id,
         'menuName': menuName,
         'fixedCostPerPortion': fixedCostPerPortion,
+        if (sellPricePerPortion != null)
+          'sellPricePerPortion': sellPricePerPortion,
         'ingredients': ingredients.map((e) => e.toJson()).toList(),
       };
 
@@ -251,6 +271,7 @@ class Recipe {
       menuName: json['menuName'] as String? ?? 'Menu',
       fixedCostPerPortion:
           (json['fixedCostPerPortion'] as num?)?.toInt() ?? 1500,
+      sellPricePerPortion: (json['sellPricePerPortion'] as num?)?.toInt(),
       ingredients: rawList
           .whereType<Map<String, dynamic>>()
           .map(RecipeIngredient.fromJson)

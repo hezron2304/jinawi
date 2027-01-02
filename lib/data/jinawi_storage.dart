@@ -32,6 +32,24 @@ class StoredPrefs {
   });
 }
 
+class AuthState {
+  final bool onboardingDone;
+  final bool isLoggedIn;
+  final String emailOrPhone;
+  final String fullName;
+  final String phone;
+  final String savedPasswordHash;
+
+  const AuthState({
+    this.onboardingDone = false,
+    this.isLoggedIn = false,
+    this.emailOrPhone = '',
+    this.fullName = '',
+    this.phone = '',
+    this.savedPasswordHash = '',
+  });
+}
+
 class JinawiStorage {
   static const _kDarkTheme = 'dark_theme';
   static const _kLanguage = 'language';
@@ -47,6 +65,57 @@ class JinawiStorage {
   static const _kOrdersJson = 'orders_v3_json';
   static const _kRecipesJson = 'recipes_v2_json';
   static const _kSubscribedStoresJson = 'subscribed_stores_v2_json';
+  static const _kKitchenStockJson = 'kitchen_stock_v1_json';
+  static const _kOnboardingDone = 'auth_onboarding_done';
+  static const _kIsLoggedIn = 'auth_is_logged_in';
+  static const _kAuthEmail = 'auth_email_or_phone';
+  static const _kAuthName = 'auth_full_name';
+  static const _kAuthPhone = 'auth_phone';
+  static const _kAuthPassword = 'auth_password_hash';
+
+  Future<AuthState> loadAuthState() async {
+    final prefs = await SharedPreferences.getInstance();
+    return AuthState(
+      onboardingDone: prefs.getBool(_kOnboardingDone) ?? false,
+      isLoggedIn: prefs.getBool(_kIsLoggedIn) ?? false,
+      emailOrPhone: prefs.getString(_kAuthEmail) ?? '',
+      fullName: prefs.getString(_kAuthName) ?? '',
+      phone: prefs.getString(_kAuthPhone) ?? '',
+      savedPasswordHash: prefs.getString(_kAuthPassword) ?? '',
+    );
+  }
+
+  Future<void> setOnboardingDone(bool done) async {
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.setBool(_kOnboardingDone, done);
+  }
+
+  Future<void> saveRegisteredAccount({
+    required String fullName,
+    required String email,
+    required String phone,
+    required String password,
+  }) async {
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.setString(_kAuthName, fullName.trim());
+    await prefs.setString(_kAuthEmail, email.trim());
+    await prefs.setString(_kAuthPhone, phone.trim());
+    await prefs.setString(_kAuthPassword, password);
+    await prefs.setString(_kOwnerName, fullName.trim());
+    await prefs.setBool(_kOnboardingDone, true);
+    await prefs.setBool(_kIsLoggedIn, true);
+  }
+
+  Future<void> setLoggedIn({
+    required bool loggedIn,
+    String? emailOrPhone,
+  }) async {
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.setBool(_kIsLoggedIn, loggedIn);
+    if (emailOrPhone != null && emailOrPhone.trim().isNotEmpty) {
+      await prefs.setString(_kAuthEmail, emailOrPhone.trim());
+    }
+  }
 
   Future<StoredPrefs> loadPrefs() async {
     final prefs = await SharedPreferences.getInstance();
@@ -178,5 +247,32 @@ class JinawiStorage {
       _kSubscribedStoresJson,
       jsonEncode(stores.map((e) => e.toJson()).toList()),
     );
+  }
+
+  Future<Map<String, double>> loadKitchenStock() async {
+    final prefs = await SharedPreferences.getInstance();
+    final raw = prefs.getString(_kKitchenStockJson);
+    if (raw == null || raw.isEmpty) return {};
+    try {
+      final decoded = jsonDecode(raw);
+      if (decoded is Map<String, dynamic>) {
+        final out = <String, double>{};
+        decoded.forEach((k, v) {
+          final qty = (v as num?)?.toDouble() ?? 0.0;
+          if (qty > 0) out[k] = qty;
+        });
+        return out;
+      }
+    } catch (_) {}
+    return {};
+  }
+
+  Future<void> saveKitchenStock(Map<String, double> stock) async {
+    final prefs = await SharedPreferences.getInstance();
+    final clean = <String, double>{};
+    stock.forEach((k, v) {
+      if (v > 0.001) clean[k] = double.parse(v.toStringAsFixed(2));
+    });
+    await prefs.setString(_kKitchenStockJson, jsonEncode(clean));
   }
 }

@@ -65,6 +65,8 @@ class _AnalyticsScreenState extends State<AnalyticsScreen> {
       ),
       children: [
         JinawiTopBar(
+          title: 'Analitik',
+          subtitle: 'Ringkasan penghematan & tren margin usaha',
           unreadCount: c.unreadCount,
           onNotificationClick: widget.onOpenNotifications,
         ),

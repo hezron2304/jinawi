@@ -1,16 +1,21 @@
 import 'package:flutter/material.dart' hide Text;
+import '../../data/ai_procurement_service.dart';
+import '../../data/local_secrets.dart';
 import '../../domain/models.dart';
 import '../components/formatters.dart';
 import '../components/jinawi_header.dart';
 import '../jinawi_controller.dart';
 import '../localization.dart';
 import '../components/localized_text.dart';
+import '../theme/jinawi_theme.dart';
 
 class SettingsScreen extends StatelessWidget {
   final JinawiController controller;
   final VoidCallback onOpenNotifications;
   final VoidCallback onOpenAgentWorkflow;
   final VoidCallback onOpenHistory;
+  final VoidCallback? onShowTutorial;
+  final VoidCallback? onLogout;
 
   const SettingsScreen({
     super.key,
@@ -18,6 +23,8 @@ class SettingsScreen extends StatelessWidget {
     required this.onOpenNotifications,
     required this.onOpenAgentWorkflow,
     required this.onOpenHistory,
+    this.onShowTutorial,
+    this.onLogout,
   });
 
   @override
@@ -25,6 +32,8 @@ class SettingsScreen extends StatelessWidget {
     final c = controller;
     final cs = Theme.of(context).colorScheme;
     final tt = Theme.of(context).textTheme;
+    final geminiCount = AiProcurementService.configuredKeyCount;
+    final activeMode = c.profile.whatsappMode;
 
     return ListView(
       padding: EdgeInsets.only(
@@ -33,80 +42,271 @@ class SettingsScreen extends StatelessWidget {
       ),
       children: [
         JinawiTopBar(
+          title: 'Pengaturan',
+          subtitle: 'Kelola akun, toko langganan, & preferensi',
           unreadCount: c.unreadCount,
           onNotificationClick: onOpenNotifications,
         ),
-        const SizedBox(height: 6),
+        const SizedBox(height: 8),
 
-        // Profile Header -> buka dialog Profil Akun
-        InkWell(
-          onTap: () => _showProfileDialog(context, c),
-          child: Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 22, vertical: 12),
-            child: Row(
-              children: [
-                Stack(
-                  children: [
-                    Container(
-                      width: 68,
-                      height: 68,
-                      decoration: BoxDecoration(
-                        color: cs.primaryContainer,
-                        shape: BoxShape.circle,
-                      ),
-                      child: Icon(Icons.person_rounded,
-                          color: cs.primary, size: 40),
-                    ),
-                    Positioned(
-                      right: 0,
-                      bottom: 0,
-                      child: Container(
-                        width: 26,
-                        height: 26,
-                        decoration: BoxDecoration(
-                          color: cs.surface,
-                          shape: BoxShape.circle,
-                        ),
-                        padding: const EdgeInsets.all(2),
-                        child: Container(
-                          decoration: BoxDecoration(
-                            color: cs.primaryContainer,
-                            shape: BoxShape.circle,
-                          ),
-                          child: Icon(Icons.edit_rounded,
-                              color: cs.primary, size: 14),
-                        ),
-                      ),
-                    ),
+        // Elevated Emerald Account & Warung Header Card
+        Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 20),
+          child: InkWell(
+            onTap: () => _showProfileDialog(context, c),
+            borderRadius: BorderRadius.circular(26),
+            child: Container(
+              padding: const EdgeInsets.all(18),
+              decoration: BoxDecoration(
+                borderRadius: BorderRadius.circular(26),
+                gradient: const LinearGradient(
+                  begin: Alignment.topLeft,
+                  end: Alignment.bottomRight,
+                  colors: [
+                    JinawiColors.emeraldDark,
+                    JinawiColors.emeraldPrimary,
+                    JinawiColors.emeraldSoft,
                   ],
                 ),
-                const SizedBox(width: 16),
-                Expanded(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
+                boxShadow: [
+                  BoxShadow(
+                    color: JinawiColors.emeraldDark.withValues(alpha: 0.22),
+                    blurRadius: 16,
+                    offset: const Offset(0, 6),
+                  ),
+                ],
+              ),
+              child: Column(
+                children: [
+                  Row(
                     children: [
-                      Text(
-                        c.profile.ownerName,
-                        style: tt.titleLarge
-                            ?.copyWith(fontWeight: FontWeight.w700),
+                      Stack(
+                        children: [
+                          Container(
+                            width: 60,
+                            height: 60,
+                            decoration: BoxDecoration(
+                              color: Colors.white.withValues(alpha: 0.2),
+                              shape: BoxShape.circle,
+                              border: Border.all(
+                                color: Colors.white.withValues(alpha: 0.45),
+                                width: 1.5,
+                              ),
+                            ),
+                            child: const Icon(
+                              Icons.storefront_rounded,
+                              color: Colors.white,
+                              size: 30,
+                            ),
+                          ),
+                          Positioned(
+                            right: 0,
+                            bottom: 0,
+                            child: Container(
+                              width: 24,
+                              height: 24,
+                              decoration: const BoxDecoration(
+                                color: Colors.white,
+                                shape: BoxShape.circle,
+                              ),
+                              child: const Icon(
+                                Icons.edit_rounded,
+                                color: JinawiColors.emeraldDark,
+                                size: 13,
+                              ),
+                            ),
+                          ),
+                        ],
                       ),
-                      Text(
-                        '${c.profile.roleLabel} • ${c.profile.businessName}\n'
-                        'Kec. ${c.profile.district}, ${c.profile.city}',
-                        style: tt.bodyMedium
-                            ?.copyWith(color: cs.onSurfaceVariant),
+                      const SizedBox(width: 14),
+                      Expanded(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Text(
+                              c.profile.ownerName,
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: tt.titleMedium?.copyWith(
+                                fontWeight: FontWeight.w800,
+                                color: Colors.white,
+                              ),
+                            ),
+                            const SizedBox(height: 2),
+                            Text(
+                              c.profile.roleLabel,
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: tt.bodySmall?.copyWith(
+                                color: Colors.white.withValues(alpha: 0.9),
+                                fontWeight: FontWeight.w600,
+                              ),
+                            ),
+                            Text(
+                              'Kec. ${c.profile.district}, ${c.profile.city}',
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: tt.labelSmall?.copyWith(
+                                color: const Color(0xFFD9FF9E),
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                      const Icon(
+                        Icons.chevron_right_rounded,
+                        color: Colors.white,
                       ),
                     ],
                   ),
-                ),
-                Icon(Icons.chevron_right_rounded, color: cs.primary),
-              ],
+                  const SizedBox(height: 14),
+                  Row(
+                    children: [
+                      Expanded(
+                        child: Container(
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 10,
+                            vertical: 7,
+                          ),
+                          decoration: BoxDecoration(
+                            color: Colors.white.withValues(alpha: 0.14),
+                            borderRadius: BorderRadius.circular(14),
+                          ),
+                          child: Row(
+                            children: [
+                              const Icon(
+                                Icons.account_balance_wallet_rounded,
+                                size: 15,
+                                color: Color(0xFFD9FF9E),
+                              ),
+                              const SizedBox(width: 6),
+                              Expanded(
+                                child: Text(
+                                  'Plafon ${formatRupiah(c.profile.dailySpendCap)}',
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
+                                  style: tt.labelSmall?.copyWith(
+                                    color: Colors.white,
+                                    fontWeight: FontWeight.w700,
+                                  ),
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
+                      ),
+                      const SizedBox(width: 8),
+                      Container(
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 10,
+                          vertical: 7,
+                        ),
+                        decoration: BoxDecoration(
+                          color: Colors.white.withValues(alpha: 0.14),
+                          borderRadius: BorderRadius.circular(14),
+                        ),
+                        child: Text(
+                          'Batas ${(c.profile.maxCostRatio * 100).round()}%',
+                          style: tt.labelSmall?.copyWith(
+                            color: const Color(0xFFD9FF9E),
+                            fontWeight: FontWeight.w800,
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
+                ],
+              ),
             ),
           ),
         ),
-        const SizedBox(height: 10),
+        const SizedBox(height: 18),
 
-        // Group 1
+        // Section: Komunikasi & AI
+        const _SectionLabel(title: 'Komunikasi & AI'),
+        _SettingsGroup(
+          children: [
+            Padding(
+              padding: const EdgeInsets.fromLTRB(16, 14, 16, 14),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Row(
+                    children: [
+                      const _IconBadge(icon: Icons.forum_rounded),
+                      const SizedBox(width: 14),
+                      Expanded(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Text(
+                              'Mode Chat Toko',
+                              style: tt.titleSmall
+                                  ?.copyWith(fontWeight: FontWeight.w700),
+                            ),
+                            Text(
+                              'Pilih saluran agen saat menghubungi toko',
+                              style: tt.bodySmall,
+                            ),
+                          ],
+                        ),
+                      ),
+                    ],
+                  ),
+                  const SizedBox(height: 12),
+                  Row(
+                    children: [
+                      Expanded(
+                        child: _ModeSelectChip(
+                          icon: Icons.send_rounded,
+                          label: 'Telegram',
+                          active: activeMode == WhatsAppMode.telegram,
+                          color: const Color(0xFF0088CC),
+                          onTap: () => c.setChannelMode(WhatsAppMode.telegram),
+                        ),
+                      ),
+                      const SizedBox(width: 8),
+                      Expanded(
+                        child: _ModeSelectChip(
+                          icon: Icons.chat_rounded,
+                          label: 'WhatsApp',
+                          active: activeMode == WhatsAppMode.link,
+                          color: const Color(0xFF16A34A),
+                          onTap: () => c.setChannelMode(WhatsAppMode.link),
+                        ),
+                      ),
+                      const SizedBox(width: 8),
+                      Expanded(
+                        child: _ModeSelectChip(
+                          icon: Icons.science_rounded,
+                          label: 'Simulasi',
+                          active: activeMode == WhatsAppMode.sim,
+                          color: JinawiColors.emeraldPrimary,
+                          onTap: () => c.setChannelMode(WhatsAppMode.sim),
+                        ),
+                      ),
+                    ],
+                  ),
+                ],
+              ),
+            ),
+            const _GroupDivider(),
+            _SettingsRow(
+              icon: Icons.key_rounded,
+              title: 'Konfigurasi API & Database',
+              subtitle: geminiCount >= 2
+                  ? '2 Kunci Gemini aktif • Failover otomatis saat limit'
+                  : (geminiCount == 1
+                      ? '1 Kunci Gemini aktif • Tambah akun cadangan'
+                      : 'Atur 2 kunci Gemini & database remote'),
+              onTap: () => _showApiDatabaseDialog(context, c),
+            ),
+          ],
+        ),
+        const SizedBox(height: 16),
+
+        // Section: Usaha & Toko
+        const _SectionLabel(title: 'Usaha & Toko'),
         _SettingsGroup(
           children: [
             _SettingsRow(
@@ -150,9 +350,10 @@ class SettingsScreen extends StatelessWidget {
             ),
           ],
         ),
-        const SizedBox(height: 14),
+        const SizedBox(height: 16),
 
-        // Group 2: Theme & Language
+        // Section: Tampilan & Bahasa
+        const _SectionLabel(title: 'Tampilan & Bahasa'),
         _SettingsGroup(
           children: [
             Padding(
@@ -257,11 +458,21 @@ class SettingsScreen extends StatelessWidget {
             ),
           ],
         ),
-        const SizedBox(height: 14),
+        const SizedBox(height: 16),
 
-        // Group 3: About & Help
+        // Section: Bantuan & Informasi
+        const _SectionLabel(title: 'Bantuan & Informasi'),
         _SettingsGroup(
           children: [
+            if (onShowTutorial != null) ...[
+              _SettingsRow(
+                icon: Icons.auto_stories_rounded,
+                title: 'Panduan Awal Aplikasi',
+                subtitle: 'Putar ulang tutorial cara pakai Jinawi',
+                onTap: onShowTutorial!,
+              ),
+              const _GroupDivider(),
+            ],
             _SettingsRow(
               icon: Icons.info_rounded,
               title: 'Tentang Jinawi',
@@ -306,16 +517,36 @@ class SettingsScreen extends StatelessWidget {
         ),
         const SizedBox(height: 16),
 
-        // Reset all local data
+        // Logout + Reset all local data
+        if (onLogout != null) ...[
+          Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 20),
+            child: SizedBox(
+              height: 50,
+              child: OutlinedButton.icon(
+                onPressed: onLogout,
+                style: OutlinedButton.styleFrom(
+                  foregroundColor: cs.primary,
+                  side: BorderSide(color: cs.primary.withValues(alpha: 0.45)),
+                  shape: const StadiumBorder(),
+                ),
+                icon: const Icon(Icons.logout_rounded, size: 19),
+                label: const Text('Keluar dari Akun'),
+              ),
+            ),
+          ),
+          const SizedBox(height: 10),
+        ],
         Padding(
           padding: const EdgeInsets.symmetric(horizontal: 20),
           child: SizedBox(
-            height: 54,
+            height: 50,
             child: FilledButton.icon(
               onPressed: () => _confirmResetLocalData(context, c),
               style: FilledButton.styleFrom(
                 backgroundColor: cs.errorContainer,
                 foregroundColor: cs.error,
+                shape: const StadiumBorder(),
               ),
               icon: const Icon(Icons.restart_alt_rounded, size: 20),
               label: const Text('Reset Data Lokal'),
@@ -323,6 +554,256 @@ class SettingsScreen extends StatelessWidget {
           ),
         ),
       ],
+    );
+  }
+
+  InputDecoration _sheetInputDecoration(
+    BuildContext context, {
+    required String label,
+    String? hint,
+    IconData? icon,
+  }) {
+    final cs = Theme.of(context).colorScheme;
+    return InputDecoration(
+      labelText: tr(label),
+      hintText: hint != null ? tr(hint) : null,
+      prefixIcon: icon != null ? Icon(icon, size: 19, color: cs.primary) : null,
+      filled: true,
+      fillColor: cs.surfaceContainerHighest.withValues(alpha: 0.45),
+      contentPadding: const EdgeInsets.symmetric(horizontal: 14, vertical: 13),
+      border: OutlineInputBorder(
+        borderRadius: BorderRadius.circular(14),
+        borderSide: BorderSide(color: cs.outline.withValues(alpha: 0.55)),
+      ),
+      enabledBorder: OutlineInputBorder(
+        borderRadius: BorderRadius.circular(14),
+        borderSide: BorderSide(color: cs.outline.withValues(alpha: 0.55)),
+      ),
+      focusedBorder: OutlineInputBorder(
+        borderRadius: BorderRadius.circular(14),
+        borderSide: BorderSide(color: cs.primary, width: 1.5),
+      ),
+    );
+  }
+
+  Widget _sheetHeader(
+    BuildContext context, {
+    required IconData icon,
+    required String title,
+    String? subtitle,
+    required VoidCallback onClose,
+  }) {
+    final cs = Theme.of(context).colorScheme;
+    final tt = Theme.of(context).textTheme;
+    return Column(
+      children: [
+        Center(
+          child: Container(
+            width: 40,
+            height: 4,
+            margin: const EdgeInsets.only(bottom: 14),
+            decoration: BoxDecoration(
+              color: cs.outline.withValues(alpha: 0.55),
+              borderRadius: BorderRadius.circular(50),
+            ),
+          ),
+        ),
+        Row(
+          children: [
+            Container(
+              width: 42,
+              height: 42,
+              decoration: BoxDecoration(
+                color: cs.primaryContainer,
+                borderRadius: BorderRadius.circular(14),
+              ),
+              child: Icon(icon, color: cs.primary, size: 22),
+            ),
+            const SizedBox(width: 12),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    title,
+                    style: tt.titleMedium?.copyWith(fontWeight: FontWeight.w800),
+                  ),
+                  if (subtitle != null)
+                    Text(
+                      subtitle,
+                      style: tt.bodySmall?.copyWith(color: cs.onSurfaceVariant),
+                    ),
+                ],
+              ),
+            ),
+            IconButton(
+              onPressed: onClose,
+              icon: Icon(Icons.close_rounded, color: cs.onSurfaceVariant),
+            ),
+          ],
+        ),
+      ],
+    );
+  }
+
+  void _showApiDatabaseDialog(BuildContext context, JinawiController c) {
+    final g1Ctrl = TextEditingController(text: LocalSecrets.geminiApiKey);
+    final g2Ctrl = TextEditingController(text: LocalSecrets.geminiApiKey2);
+    final tgCtrl = TextEditingController(text: LocalSecrets.telegramBotToken);
+    final dbUrlCtrl = TextEditingController(text: LocalSecrets.remoteConfigUrl);
+    final dbKeyCtrl =
+        TextEditingController(text: LocalSecrets.remoteConfigApiKey);
+    bool syncing = false;
+
+    showModalBottomSheet<void>(
+      context: context,
+      useRootNavigator: true,
+      isScrollControlled: true,
+      useSafeArea: true,
+      backgroundColor: Theme.of(context).colorScheme.surface,
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(top: Radius.circular(28)),
+      ),
+      builder: (sheetCtx) => StatefulBuilder(
+        builder: (ctx, setState) {
+          final cs = Theme.of(ctx).colorScheme;
+          final tt = Theme.of(ctx).textTheme;
+          final kb = MediaQuery.of(ctx).viewInsets.bottom;
+          return Padding(
+            padding: EdgeInsets.fromLTRB(20, 12, 20, kb + 20),
+            child: SingleChildScrollView(
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  _sheetHeader(
+                    ctx,
+                    icon: Icons.key_rounded,
+                    title: 'Konfigurasi API & Database',
+                    subtitle: '2 kunci Gemini (failover otomatis) & database',
+                    onClose: () => Navigator.of(sheetCtx).pop(),
+                  ),
+                  const SizedBox(height: 14),
+                  Container(
+                    width: double.infinity,
+                    padding: const EdgeInsets.all(12),
+                    decoration: BoxDecoration(
+                      color: cs.primaryContainer.withValues(alpha: 0.55),
+                      borderRadius: BorderRadius.circular(14),
+                    ),
+                    child: Text(
+                      'Status: ${LocalSecrets.remoteStatusMessage}\n'
+                      'Kunci Gemini aktif: ${AiProcurementService.configuredKeyCount} akun',
+                      style: tt.labelSmall?.copyWith(
+                        fontWeight: FontWeight.w700,
+                        color: cs.onPrimaryContainer,
+                      ),
+                    ),
+                  ),
+                  const SizedBox(height: 14),
+                  TextField(
+                    controller: g1Ctrl,
+                    decoration: _sheetInputDecoration(
+                      ctx,
+                      label: 'Gemini API Key 1 (Akun Utama)',
+                      icon: Icons.vpn_key_outlined,
+                    ),
+                  ),
+                  const SizedBox(height: 10),
+                  TextField(
+                    controller: g2Ctrl,
+                    decoration: _sheetInputDecoration(
+                      ctx,
+                      label: 'Gemini API Key 2 (Akun Cadangan)',
+                      icon: Icons.vpn_key_outlined,
+                    ),
+                  ),
+                  const SizedBox(height: 10),
+                  TextField(
+                    controller: tgCtrl,
+                    decoration: _sheetInputDecoration(
+                      ctx,
+                      label: 'Telegram Bot Token',
+                      icon: Icons.send_rounded,
+                    ),
+                  ),
+                  const SizedBox(height: 10),
+                  TextField(
+                    controller: dbUrlCtrl,
+                    decoration: _sheetInputDecoration(
+                      ctx,
+                      label: 'URL Database Remote (Opsional)',
+                      hint: 'https://.../config.json',
+                      icon: Icons.cloud_sync_rounded,
+                    ),
+                  ),
+                  const SizedBox(height: 10),
+                  TextField(
+                    controller: dbKeyCtrl,
+                    decoration: _sheetInputDecoration(
+                      ctx,
+                      label: 'API Key Database Remote (Opsional)',
+                      icon: Icons.shield_outlined,
+                    ),
+                  ),
+                  const SizedBox(height: 18),
+                  Row(
+                    children: [
+                      Expanded(
+                        child: OutlinedButton(
+                          onPressed: syncing
+                              ? null
+                              : () => Navigator.of(sheetCtx).pop(),
+                          style: OutlinedButton.styleFrom(
+                            minimumSize: const Size(0, 48),
+                            shape: const StadiumBorder(),
+                          ),
+                          child: const Text('Tutup'),
+                        ),
+                      ),
+                      const SizedBox(width: 10),
+                      Expanded(
+                        flex: 2,
+                        child: FilledButton(
+                          onPressed: syncing
+                              ? null
+                              : () async {
+                                  setState(() => syncing = true);
+                                  await LocalSecrets.saveRuntimeOverrides(
+                                    geminiKey1: g1Ctrl.text,
+                                    geminiKey2: g2Ctrl.text,
+                                    telegramBotToken: tgCtrl.text,
+                                    remoteUrl: dbUrlCtrl.text,
+                                    remoteApiKey: dbKeyCtrl.text,
+                                  );
+                                  if (sheetCtx.mounted) {
+                                    Navigator.of(sheetCtx).pop();
+                                  }
+                                },
+                          style: FilledButton.styleFrom(
+                            minimumSize: const Size(0, 48),
+                            shape: const StadiumBorder(),
+                          ),
+                          child: syncing
+                              ? const SizedBox(
+                                  width: 18,
+                                  height: 18,
+                                  child: CircularProgressIndicator(
+                                    strokeWidth: 2,
+                                    color: Colors.white,
+                                  ),
+                                )
+                              : const Text('Simpan'),
+                        ),
+                      ),
+                    ],
+                  ),
+                ],
+              ),
+            ),
+          );
+        },
+      ),
     );
   }
 
@@ -555,119 +1036,159 @@ class SettingsScreen extends StatelessWidget {
       return confirmed == true;
     }
 
-    showDialog<void>(
+    showModalBottomSheet<void>(
       context: context,
+      useRootNavigator: true,
+      isScrollControlled: true,
+      useSafeArea: true,
+      backgroundColor: Theme.of(context).colorScheme.surface,
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(top: Radius.circular(28)),
+      ),
       builder: (ctx) => StatefulBuilder(
         builder: (ctx, setDialogState) {
           final cs = Theme.of(ctx).colorScheme;
           final tt = Theme.of(ctx).textTheme;
-          return AlertDialog(
-            title: const Text('Kelola Toko Langganan'),
-            content: SizedBox(
-              width: 380,
+          final kb = MediaQuery.of(ctx).viewInsets.bottom;
+          return ConstrainedBox(
+            constraints: BoxConstraints(
+              maxHeight: MediaQuery.of(ctx).size.height * 0.88,
+            ),
+            child: Padding(
+              padding: EdgeInsets.fromLTRB(20, 12, 20, kb + 18),
               child: SingleChildScrollView(
                 child: Column(
                   mainAxisSize: MainAxisSize.min,
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    Text(
-                      'Daftarkan pemasok langganan Anda. Agen hanya menghubungi kontak di daftar ini — penjual cukup membalas chat biasa tanpa aplikasi khusus.',
-                      style: tt.bodySmall,
+                    _sheetHeader(
+                      ctx,
+                      icon: Icons.contacts_rounded,
+                      title: 'Kelola Toko Langganan',
+                      subtitle:
+                          '${c.subscribedStores.length} pemasok aktif • agen hanya hubungi daftar ini',
+                      onClose: () => Navigator.pop(ctx),
                     ),
-                    const SizedBox(height: 12),
+                    const SizedBox(height: 14),
                     ...c.subscribedStores.map(
-                      (store) => ListTile(
-                        contentPadding: EdgeInsets.zero,
-                        dense: true,
-                        leading: CircleAvatar(
-                          radius: 18,
-                          backgroundColor: cs.primaryContainer,
-                          foregroundColor: cs.primary,
-                          child: Text(
-                            store.name.isNotEmpty
-                                ? store.name[0].toUpperCase()
-                                : 'T',
-                            style: const TextStyle(fontWeight: FontWeight.w800),
+                      (store) => Container(
+                        margin: const EdgeInsets.only(bottom: 8),
+                        decoration: BoxDecoration(
+                          color: cs.surfaceContainerHighest
+                              .withValues(alpha: 0.35),
+                          borderRadius: BorderRadius.circular(16),
+                          border: Border.all(
+                            color: cs.outline.withValues(alpha: 0.45),
                           ),
                         ),
-                        title: Text(
-                          store.name,
-                          style: tt.titleSmall
-                              ?.copyWith(fontWeight: FontWeight.w700),
-                        ),
-                        subtitle: Text(
-                          '${store.phoneWa}'
-                          '${store.note.isNotEmpty ? ' • ${store.note}' : ''}',
-                          maxLines: 2,
-                          overflow: TextOverflow.ellipsis,
-                          style: tt.bodySmall,
-                        ),
-                        trailing: Row(
-                          mainAxisSize: MainAxisSize.min,
-                          children: [
-                            IconButton(
-                              tooltip: tr('Edit toko'),
-                              icon: Icon(
-                                Icons.edit_outlined,
-                                color: cs.primary,
-                                size: 21,
-                              ),
-                              onPressed: () async {
-                                await showEditStoreDialog(store);
-                                setDialogState(() {});
-                              },
+                        child: ListTile(
+                          contentPadding:
+                              const EdgeInsets.fromLTRB(12, 2, 4, 2),
+                          leading: CircleAvatar(
+                            radius: 20,
+                            backgroundColor: cs.primaryContainer,
+                            foregroundColor: cs.primary,
+                            child: Text(
+                              store.name.isNotEmpty
+                                  ? store.name[0].toUpperCase()
+                                  : 'T',
+                              style:
+                                  const TextStyle(fontWeight: FontWeight.w800),
                             ),
-                            IconButton(
-                              tooltip: tr('Hapus toko'),
-                              icon: Icon(
-                                Icons.delete_outline_rounded,
-                                color: cs.error,
-                                size: 21,
+                          ),
+                          title: Text(
+                            store.name,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: tt.titleSmall
+                                ?.copyWith(fontWeight: FontWeight.w700),
+                          ),
+                          subtitle: Text(
+                            '${store.phoneWa}'
+                            '${store.note.isNotEmpty ? ' • ${store.note}' : ''}',
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: tt.bodySmall,
+                          ),
+                          trailing: Row(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              IconButton(
+                                tooltip: tr('Edit toko'),
+                                icon: Icon(
+                                  Icons.edit_outlined,
+                                  color: cs.primary,
+                                  size: 20,
+                                ),
+                                onPressed: () async {
+                                  await showEditStoreDialog(store);
+                                  setDialogState(() {});
+                                },
                               ),
-                              onPressed: () async {
-                                await c.removeSubscribedStore(store.id);
-                                setDialogState(() {});
-                              },
-                            ),
-                          ],
+                              IconButton(
+                                tooltip: tr('Hapus toko'),
+                                icon: Icon(
+                                  Icons.delete_outline_rounded,
+                                  color: cs.error,
+                                  size: 20,
+                                ),
+                                onPressed: () async {
+                                  await c.removeSubscribedStore(store.id);
+                                  setDialogState(() {});
+                                },
+                              ),
+                            ],
+                          ),
                         ),
-                      ),
-                    ),
-                    const Divider(),
-                    Text(
-                      'Tambah Toko Langganan',
-                      style: tt.titleSmall
-                          ?.copyWith(fontWeight: FontWeight.w700),
-                    ),
-                    const SizedBox(height: 8),
-                    TextField(
-                      controller: nameCtrl,
-                      decoration: InputDecoration(
-                        labelText: tr('Nama Toko'),
-                        hintText: tr('Contoh: Pak Joko'),
-                      ),
-                    ),
-                    const SizedBox(height: 8),
-                    TextField(
-                      controller: contactCtrl,
-                      keyboardType: TextInputType.text,
-                      decoration: InputDecoration(
-                        labelText: tr('Telegram Chat ID / Nomor Kontak'),
-                        hintText: tr('Contoh: 6281234560001'),
-                      ),
-                    ),
-                    const SizedBox(height: 8),
-                    TextField(
-                      controller: noteCtrl,
-                      decoration: InputDecoration(
-                        labelText: tr('Catatan (opsional)'),
-                        hintText: tr('Contoh: langganan ayam & beras'),
                       ),
                     ),
                     const SizedBox(height: 10),
+                    Divider(color: cs.outline.withValues(alpha: 0.45)),
+                    const SizedBox(height: 10),
+                    Text(
+                      'Tambah Toko Langganan',
+                      style: tt.titleSmall
+                          ?.copyWith(fontWeight: FontWeight.w800),
+                    ),
+                    const SizedBox(height: 10),
+                    TextField(
+                      controller: nameCtrl,
+                      decoration: _sheetInputDecoration(
+                        ctx,
+                        label: 'Nama Toko',
+                        hint: 'Contoh: Pak Joko',
+                        icon: Icons.storefront_rounded,
+                      ),
+                    ),
+                    const SizedBox(height: 10),
+                    TextField(
+                      controller: contactCtrl,
+                      keyboardType: TextInputType.text,
+                      decoration: _sheetInputDecoration(
+                        ctx,
+                        label: 'Telegram Chat ID / Nomor Kontak',
+                        hint: 'Contoh: 6281234560001',
+                        icon: Icons.alternate_email_rounded,
+                      ),
+                    ),
+                    const SizedBox(height: 10),
+                    TextField(
+                      controller: noteCtrl,
+                      decoration: _sheetInputDecoration(
+                        ctx,
+                        label: 'Catatan (opsional)',
+                        hint: 'Contoh: langganan ayam & beras',
+                        icon: Icons.notes_rounded,
+                      ),
+                    ),
+                    const SizedBox(height: 14),
                     SizedBox(
                       width: double.infinity,
+                      height: 48,
                       child: FilledButton.icon(
+                        style: FilledButton.styleFrom(
+                          shape: const StadiumBorder(),
+                        ),
                         onPressed: () async {
                           final ok = await c.addSubscribedStore(
                             name: nameCtrl.text,
@@ -681,37 +1202,44 @@ class SettingsScreen extends StatelessWidget {
                           }
                           setDialogState(() {});
                         },
-                        icon: const Icon(Icons.add_rounded, size: 18),
+                        icon: const Icon(Icons.add_rounded, size: 19),
                         label: const Text('Tambah Toko'),
                       ),
                     ),
-                    const SizedBox(height: 6),
-                    SizedBox(
-                      width: double.infinity,
-                      child: OutlinedButton.icon(
-                        onPressed: () async {
-                          final ok = await confirmResetStores();
-                          if (!ok) return;
-                          nameCtrl.clear();
-                          contactCtrl.clear();
-                          noteCtrl.clear();
-                          await c.resetSubscribedStoresToDefault();
-                          setDialogState(() {});
-                        },
-                        icon: const Icon(Icons.restart_alt_rounded, size: 18),
-                        label: const Text('Reset ke 2 Toko Simulasi'),
-                      ),
+                    const SizedBox(height: 8),
+                    Row(
+                      children: [
+                        Expanded(
+                          child: OutlinedButton.icon(
+                            style: OutlinedButton.styleFrom(
+                              minimumSize: const Size(0, 44),
+                              shape: const StadiumBorder(),
+                            ),
+                            onPressed: () async {
+                              final ok = await confirmResetStores();
+                              if (!ok) return;
+                              nameCtrl.clear();
+                              contactCtrl.clear();
+                              noteCtrl.clear();
+                              await c.resetSubscribedStoresToDefault();
+                              setDialogState(() {});
+                            },
+                            icon: const Icon(Icons.restart_alt_rounded,
+                                size: 18),
+                            label: const Text('Reset ke 2 Toko Simulasi'),
+                          ),
+                        ),
+                        const SizedBox(width: 8),
+                        TextButton(
+                          onPressed: () => Navigator.pop(ctx),
+                          child: const Text('Tutup'),
+                        ),
+                      ],
                     ),
                   ],
                 ),
               ),
             ),
-            actions: [
-              TextButton(
-                onPressed: () => Navigator.pop(ctx),
-                child: const Text('Tutup'),
-              ),
-            ],
           );
         },
       ),
@@ -723,68 +1251,110 @@ class SettingsScreen extends StatelessWidget {
     final districtCtrl = TextEditingController(text: c.profile.district);
     final cityCtrl = TextEditingController(text: c.profile.city);
 
-    showDialog<void>(
+    showModalBottomSheet<void>(
       context: context,
-      builder: (ctx) => AlertDialog(
-        title: const Text('Profil Akun'),
-        content: SingleChildScrollView(
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              TextField(
-                controller: ownerCtrl,
-                decoration: const InputDecoration(labelText: 'Nama Pemilik'),
-              ),
-              const SizedBox(height: 8),
-              TextField(
-                controller: districtCtrl,
-                decoration: const InputDecoration(labelText: 'Kecamatan'),
-              ),
-              const SizedBox(height: 8),
-              TextField(
-                controller: cityCtrl,
-                decoration: const InputDecoration(labelText: 'Kota/Kabupaten'),
-              ),
-              const SizedBox(height: 12),
-              Text(
-                'Peran: ${c.profile.roleLabel}',
-                style: Theme.of(ctx).textTheme.bodySmall,
-              ),
-              Text(
-                'Usaha: ${c.profile.businessName}',
-                style: Theme.of(ctx).textTheme.bodySmall,
-              ),
-            ],
-          ),
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(ctx),
-            child: const Text('Batal'),
-          ),
-          TextButton(
-            onPressed: () {
-              final owner = ownerCtrl.text.trim();
-              final district = districtCtrl.text.trim();
-              final city = cityCtrl.text.trim();
-              if (owner.isEmpty || district.isEmpty || city.isEmpty) return;
-              c.updateBusinessSettings(
-                ownerName: owner,
-                district: district,
-                city: city,
-                businessName: c.profile.businessName,
-                sellPrice: c.profile.sellPricePerPortion,
-                maxCostRatio: c.profile.maxCostRatio,
-                dailySpendCap: c.profile.dailySpendCap,
-                whatsappMode: c.profile.whatsappMode,
-              );
-              Navigator.pop(ctx);
-            },
-            child: const Text('Simpan'),
-          ),
-        ],
+      useRootNavigator: true,
+      isScrollControlled: true,
+      useSafeArea: true,
+      backgroundColor: Theme.of(context).colorScheme.surface,
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(top: Radius.circular(28)),
       ),
+      builder: (ctx) {
+        final kb = MediaQuery.of(ctx).viewInsets.bottom;
+        return Padding(
+          padding: EdgeInsets.fromLTRB(20, 12, 20, kb + 20),
+          child: SingleChildScrollView(
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                _sheetHeader(
+                  ctx,
+                  icon: Icons.person_rounded,
+                  title: 'Profil Akun',
+                  subtitle: 'Atur nama pemilik & lokasi pengiriman',
+                  onClose: () => Navigator.pop(ctx),
+                ),
+                const SizedBox(height: 16),
+                TextField(
+                  controller: ownerCtrl,
+                  decoration: _sheetInputDecoration(
+                    ctx,
+                    label: 'Nama Pemilik',
+                    icon: Icons.person_outline_rounded,
+                  ),
+                ),
+                const SizedBox(height: 10),
+                TextField(
+                  controller: districtCtrl,
+                  decoration: _sheetInputDecoration(
+                    ctx,
+                    label: 'Kecamatan',
+                    icon: Icons.location_on_outlined,
+                  ),
+                ),
+                const SizedBox(height: 10),
+                TextField(
+                  controller: cityCtrl,
+                  decoration: _sheetInputDecoration(
+                    ctx,
+                    label: 'Kota/Kabupaten',
+                    icon: Icons.location_city_rounded,
+                  ),
+                ),
+                const SizedBox(height: 18),
+                Row(
+                  children: [
+                    Expanded(
+                      child: OutlinedButton(
+                        style: OutlinedButton.styleFrom(
+                          minimumSize: const Size(0, 48),
+                          shape: const StadiumBorder(),
+                        ),
+                        onPressed: () => Navigator.pop(ctx),
+                        child: const Text('Batal'),
+                      ),
+                    ),
+                    const SizedBox(width: 10),
+                    Expanded(
+                      flex: 2,
+                      child: FilledButton(
+                        style: FilledButton.styleFrom(
+                          minimumSize: const Size(0, 48),
+                          shape: const StadiumBorder(),
+                        ),
+                        onPressed: () {
+                          final owner = ownerCtrl.text.trim();
+                          final district = districtCtrl.text.trim();
+                          final city = cityCtrl.text.trim();
+                          if (owner.isEmpty ||
+                              district.isEmpty ||
+                              city.isEmpty) {
+                            return;
+                          }
+                          c.updateBusinessSettings(
+                            ownerName: owner,
+                            district: district,
+                            city: city,
+                            businessName: c.profile.businessName,
+                            sellPrice: c.profile.sellPricePerPortion,
+                            maxCostRatio: c.profile.maxCostRatio,
+                            dailySpendCap: c.profile.dailySpendCap,
+                            whatsappMode: c.profile.whatsappMode,
+                          );
+                          Navigator.pop(ctx);
+                        },
+                        child: const Text('Simpan'),
+                      ),
+                    ),
+                  ],
+                ),
+              ],
+            ),
+          ),
+        );
+      },
     );
   }
 
@@ -797,99 +1367,225 @@ class SettingsScreen extends StatelessWidget {
     var maxRatio = c.profile.maxCostRatio;
     var waMode = c.profile.whatsappMode;
 
-    showDialog<void>(
+    showModalBottomSheet<void>(
       context: context,
+      useRootNavigator: true,
+      isScrollControlled: true,
+      useSafeArea: true,
+      backgroundColor: Theme.of(context).colorScheme.surface,
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(top: Radius.circular(28)),
+      ),
       builder: (ctx) => StatefulBuilder(
-        builder: (ctx, setState) => AlertDialog(
-          title: const Text('Data Usaha & Kebijakan Agen'),
-          content: SingleChildScrollView(
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                TextField(
-                  controller: bizCtrl,
-                  decoration: InputDecoration(labelText: tr('Nama Warung')),
-                ),
-                const SizedBox(height: 8),
-                TextField(
-                  controller: sellCtrl,
-                  keyboardType: TextInputType.number,
-                  decoration: InputDecoration(
-                    labelText: tr('Harga Jual / Porsi (Rp)'),
+        builder: (ctx, setState) {
+          final cs = Theme.of(ctx).colorScheme;
+          final tt = Theme.of(ctx).textTheme;
+          final kb = MediaQuery.of(ctx).viewInsets.bottom;
+          return Padding(
+            padding: EdgeInsets.fromLTRB(20, 12, 20, kb + 20),
+            child: SingleChildScrollView(
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  _sheetHeader(
+                    ctx,
+                    icon: Icons.storefront_rounded,
+                    title: 'Data Usaha & Kebijakan Agen',
+                    subtitle: 'Atur plafon belanja & batas aman margin',
+                    onClose: () => Navigator.pop(ctx),
                   ),
-                ),
-                const SizedBox(height: 8),
-                TextField(
-                  controller: capCtrl,
-                  keyboardType: TextInputType.number,
-                  decoration: InputDecoration(
-                    labelText: tr('Plafon Belanja Harian (Rp)'),
-                  ),
-                ),
-                const SizedBox(height: 12),
-                Text('Batas Rasio Modal: ${(maxRatio * 100).round()}%'),
-                Slider(
-                  value: maxRatio.clamp(0.25, 0.65),
-                  min: 0.25,
-                  max: 0.65,
-                  onChanged: (v) => setState(() => maxRatio = v),
-                ),
-                const Text('Kanal Pesan Toko:'),
-                ...WhatsAppMode.values.map(
-                  (mode) => InkWell(
-                    onTap: () => setState(() => waMode = mode),
-                    child: Padding(
-                      padding: const EdgeInsets.symmetric(vertical: 4),
-                      child: Row(
-                        children: [
-                          Icon(
-                            waMode == mode
-                                ? Icons.radio_button_checked_rounded
-                                : Icons.radio_button_off_rounded,
-                            color: waMode == mode
-                                ? Theme.of(ctx).colorScheme.primary
-                                : Theme.of(ctx).colorScheme.onSurfaceVariant,
-                            size: 20,
-                          ),
-                          const SizedBox(width: 8),
-                          Expanded(
-                            child: Text(
-                              mode.label,
-                              style: const TextStyle(fontSize: 12.5),
-                            ),
-                          ),
-                        ],
-                      ),
+                  const SizedBox(height: 16),
+                  TextField(
+                    controller: bizCtrl,
+                    decoration: _sheetInputDecoration(
+                      ctx,
+                      label: 'Nama Warung',
+                      icon: Icons.store_mall_directory_outlined,
                     ),
                   ),
-                ),
-              ],
+                  const SizedBox(height: 10),
+                  Row(
+                    children: [
+                      Expanded(
+                        child: TextField(
+                          controller: sellCtrl,
+                          keyboardType: TextInputType.number,
+                          decoration: _sheetInputDecoration(
+                            ctx,
+                            label: 'Harga Jual / Porsi (Rp)',
+                          ),
+                        ),
+                      ),
+                      const SizedBox(width: 10),
+                      Expanded(
+                        child: TextField(
+                          controller: capCtrl,
+                          keyboardType: TextInputType.number,
+                          decoration: _sheetInputDecoration(
+                            ctx,
+                            label: 'Plafon Belanja Harian (Rp)',
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
+                  const SizedBox(height: 14),
+                  Container(
+                    padding: const EdgeInsets.fromLTRB(14, 12, 14, 6),
+                    decoration: BoxDecoration(
+                      color: cs.surfaceContainerHighest.withValues(alpha: 0.35),
+                      borderRadius: BorderRadius.circular(16),
+                      border: Border.all(
+                        color: cs.outline.withValues(alpha: 0.45),
+                      ),
+                    ),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Row(
+                          mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                          children: [
+                            Text(
+                              'Batas Rasio Modal',
+                              style: tt.labelLarge?.copyWith(
+                                fontWeight: FontWeight.w700,
+                              ),
+                            ),
+                            Container(
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: 10,
+                                vertical: 3,
+                              ),
+                              decoration: BoxDecoration(
+                                color: cs.primaryContainer,
+                                borderRadius: BorderRadius.circular(50),
+                              ),
+                              child: Text(
+                                '${(maxRatio * 100).round()}%',
+                                style: tt.labelMedium?.copyWith(
+                                  fontWeight: FontWeight.w800,
+                                  color: cs.primary,
+                                ),
+                              ),
+                            ),
+                          ],
+                        ),
+                        Slider(
+                          value: maxRatio.clamp(0.25, 0.65),
+                          min: 0.25,
+                          max: 0.65,
+                          onChanged: (v) => setState(() => maxRatio = v),
+                        ),
+                      ],
+                    ),
+                  ),
+                  const SizedBox(height: 14),
+                  Text(
+                    'Kanal Pesan Toko:',
+                    style: tt.labelLarge?.copyWith(fontWeight: FontWeight.w700),
+                  ),
+                  const SizedBox(height: 8),
+                  ...WhatsAppMode.values.map(
+                    (mode) {
+                      final selected = waMode == mode;
+                      return Padding(
+                        padding: const EdgeInsets.only(bottom: 6),
+                        child: InkWell(
+                          onTap: () => setState(() => waMode = mode),
+                          borderRadius: BorderRadius.circular(14),
+                          child: Container(
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: 12,
+                              vertical: 10,
+                            ),
+                            decoration: BoxDecoration(
+                              color: selected
+                                  ? cs.primaryContainer.withValues(alpha: 0.55)
+                                  : cs.surfaceContainerHighest
+                                      .withValues(alpha: 0.3),
+                              borderRadius: BorderRadius.circular(14),
+                              border: Border.all(
+                                color: selected
+                                    ? cs.primary
+                                    : cs.outline.withValues(alpha: 0.4),
+                              ),
+                            ),
+                            child: Row(
+                              children: [
+                                Icon(
+                                  selected
+                                      ? Icons.radio_button_checked_rounded
+                                      : Icons.radio_button_off_rounded,
+                                  color: selected
+                                      ? cs.primary
+                                      : cs.onSurfaceVariant,
+                                  size: 20,
+                                ),
+                                const SizedBox(width: 10),
+                                Expanded(
+                                  child: Text(
+                                    mode.label,
+                                    style: tt.bodySmall?.copyWith(
+                                      fontWeight: selected
+                                          ? FontWeight.w700
+                                          : FontWeight.w500,
+                                      color: cs.onSurface,
+                                    ),
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ),
+                        ),
+                      );
+                    },
+                  ),
+                  const SizedBox(height: 16),
+                  Row(
+                    children: [
+                      Expanded(
+                        child: OutlinedButton(
+                          style: OutlinedButton.styleFrom(
+                            minimumSize: const Size(0, 48),
+                            shape: const StadiumBorder(),
+                          ),
+                          onPressed: () => Navigator.pop(ctx),
+                          child: const Text('Batal'),
+                        ),
+                      ),
+                      const SizedBox(width: 10),
+                      Expanded(
+                        flex: 2,
+                        child: FilledButton(
+                          style: FilledButton.styleFrom(
+                            minimumSize: const Size(0, 48),
+                            shape: const StadiumBorder(),
+                          ),
+                          onPressed: () {
+                            final newBiz = bizCtrl.text.trim();
+                            if (newBiz.isEmpty) return;
+                            c.updateBusinessSettings(
+                              ownerName: c.profile.ownerName,
+                              businessName: newBiz,
+                              sellPrice: int.tryParse(sellCtrl.text) ?? 18000,
+                              maxCostRatio: maxRatio,
+                              dailySpendCap:
+                                  int.tryParse(capCtrl.text) ?? 2000000,
+                              whatsappMode: waMode,
+                            );
+                            Navigator.pop(ctx);
+                          },
+                          child: const Text('Simpan'),
+                        ),
+                      ),
+                    ],
+                  ),
+                ],
+              ),
             ),
-          ),
-          actions: [
-            TextButton(
-              onPressed: () => Navigator.pop(ctx),
-              child: const Text('Batal'),
-            ),
-            TextButton(
-              onPressed: () {
-                final newBiz = bizCtrl.text.trim();
-                if (newBiz.isEmpty) return;
-                c.updateBusinessSettings(
-                  ownerName: c.profile.ownerName,
-                  businessName: newBiz,
-                  sellPrice: int.tryParse(sellCtrl.text) ?? 18000,
-                  maxCostRatio: maxRatio,
-                  dailySpendCap: int.tryParse(capCtrl.text) ?? 2000000,
-                  whatsappMode: waMode,
-                );
-                Navigator.pop(ctx);
-              },
-              child: const Text('Simpan'),
-            ),
-          ],
-        ),
+          );
+        },
       ),
     );
   }
@@ -990,6 +1686,91 @@ class _SettingsRow extends StatelessWidget {
               ),
             ),
             Icon(Icons.chevron_right_rounded, color: cs.primary),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+class _SectionLabel extends StatelessWidget {
+  final String title;
+
+  const _SectionLabel({required this.title});
+
+  @override
+  Widget build(BuildContext context) {
+    final cs = Theme.of(context).colorScheme;
+    final tt = Theme.of(context).textTheme;
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(24, 0, 24, 6),
+      child: Text(
+        title.toUpperCase(),
+        style: tt.labelSmall?.copyWith(
+          fontWeight: FontWeight.w800,
+          letterSpacing: 0.7,
+          color: cs.primary,
+        ),
+      ),
+    );
+  }
+}
+
+class _ModeSelectChip extends StatelessWidget {
+  final IconData icon;
+  final String label;
+  final bool active;
+  final Color color;
+  final VoidCallback onTap;
+
+  const _ModeSelectChip({
+    required this.icon,
+    required this.label,
+    required this.active,
+    required this.color,
+    required this.onTap,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final cs = Theme.of(context).colorScheme;
+    final tt = Theme.of(context).textTheme;
+    return InkWell(
+      onTap: onTap,
+      borderRadius: BorderRadius.circular(14),
+      child: AnimatedContainer(
+        duration: const Duration(milliseconds: 180),
+        padding: const EdgeInsets.symmetric(vertical: 9, horizontal: 6),
+        decoration: BoxDecoration(
+          color: active
+              ? color.withValues(alpha: 0.14)
+              : cs.surfaceContainerHighest.withValues(alpha: 0.45),
+          borderRadius: BorderRadius.circular(14),
+          border: Border.all(
+            color: active ? color : Colors.transparent,
+            width: 1.4,
+          ),
+        ),
+        child: Row(
+          mainAxisAlignment: MainAxisAlignment.center,
+          children: [
+            Icon(
+              icon,
+              size: 16,
+              color: active ? color : cs.onSurfaceVariant,
+            ),
+            const SizedBox(width: 5),
+            Flexible(
+              child: Text(
+                label,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: tt.labelSmall?.copyWith(
+                  fontWeight: FontWeight.w800,
+                  color: active ? color : cs.onSurfaceVariant,
+                ),
+              ),
+            ),
           ],
         ),
       ),

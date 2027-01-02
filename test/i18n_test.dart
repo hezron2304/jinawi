@@ -33,7 +33,11 @@ void main() {
     await tester.pumpAndSettle();
 
     final selector = find.byKey(const Key('language_selector'));
-    await tester.ensureVisible(selector);
+    await tester.scrollUntilVisible(
+      selector,
+      250,
+      scrollable: find.byType(Scrollable).first,
+    );
     await tester.pumpAndSettle();
 
     // Switch to English.
@@ -139,6 +143,15 @@ void main() {
 
       Future<void> tapIcon(IconData icon, String label) async {
         currentStep = label;
+        if (find.byIcon(icon).evaluate().isEmpty &&
+            find.byType(Scrollable).evaluate().isNotEmpty) {
+          await tester.scrollUntilVisible(
+            find.byIcon(icon),
+            260,
+            scrollable: find.byType(Scrollable).last,
+          );
+          await settle();
+        }
         final target = find.byIcon(icon).last;
         await tester.ensureVisible(target);
         await settle();

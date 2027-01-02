@@ -3,6 +3,7 @@ import '../../domain/models.dart';
 import '../components/jinawi_header.dart';
 import '../jinawi_controller.dart';
 import '../components/localized_text.dart';
+import '../theme/jinawi_theme.dart';
 
 class NotificationsScreen extends StatelessWidget {
   final JinawiController controller;
@@ -20,150 +21,185 @@ class NotificationsScreen extends StatelessWidget {
   Widget build(BuildContext context) {
     final cs = Theme.of(context).colorScheme;
     final tt = Theme.of(context).textTheme;
+    final unread = controller.unreadCount;
 
     return Scaffold(
+      backgroundColor: cs.surface,
       body: Column(
         children: [
           SizedBox(height: MediaQuery.of(context).padding.top),
           SubScreenTopBar(
             title: 'Notifikasi',
-            subtitle: controller.unreadCount > 0
-                ? '${controller.unreadCount} belum dibaca • ketuk untuk halaman penuh'
-                : 'Semua sudah dibaca • ketuk untuk detail',
             onBack: onBack,
-            trailing: controller.unreadCount > 0
-                ? TextButton(
-                    onPressed: controller.markAllNotificationsRead,
-                    child: const Text('Tandai Dibaca'),
-                  )
-                : null,
           ),
-          Expanded(
-            child: ListView.separated(
-              padding: const EdgeInsets.fromLTRB(20, 8, 20, 28),
-              itemCount: controller.notifications.length,
-              separatorBuilder: (_, _) => const SizedBox(height: 8),
-              itemBuilder: (context, index) {
-                final notif = controller.notifications[index];
-                final isMarginAlert = notif.category == 'Margin';
-                final icon = switch (notif.category) {
-                  'Harga' => Icons.storefront_rounded,
-                  'Margin' => Icons.warning_amber_rounded,
-                  'Pesanan' => Icons.receipt_long_rounded,
-                  _ => Icons.notifications_active_rounded,
-                };
-                final iconBg =
-                    isMarginAlert ? cs.errorContainer : cs.primaryContainer;
-                final iconTint = isMarginAlert ? cs.error : cs.primary;
-                final borderTint = notif.isUnread
-                    ? (isMarginAlert
-                        ? cs.error.withValues(alpha: 0.30)
-                        : cs.primary.withValues(alpha: 0.28))
-                    : cs.onSurfaceVariant.withValues(alpha: 0.22);
 
-                return Material(
-                  color: notif.isUnread
-                      ? cs.surface
-                      : cs.surface.withValues(alpha: 0.94),
-                  shape: RoundedRectangleBorder(
-                    borderRadius: BorderRadius.circular(18),
-                    side: BorderSide(color: borderTint),
+          // ShopeePay-style section subheader: Info Jinawi | Baca Semua(X)
+          Container(
+            width: double.infinity,
+            padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 10),
+            decoration: BoxDecoration(
+              color: cs.surfaceContainerHighest.withValues(alpha: 0.42),
+              border: Border(
+                top: BorderSide(color: cs.outline.withValues(alpha: 0.25)),
+                bottom: BorderSide(color: cs.outline.withValues(alpha: 0.25)),
+              ),
+            ),
+            child: Row(
+              mainAxisAlignment: MainAxisAlignment.spaceBetween,
+              children: [
+                Text(
+                  'Info Jinawi',
+                  style: tt.labelLarge?.copyWith(
+                    fontWeight: FontWeight.w700,
+                    color: cs.onSurfaceVariant,
                   ),
-                  child: InkWell(
-                    borderRadius: BorderRadius.circular(18),
-                    onTap: () {
-                      controller.markNotificationRead(notif.id);
-                      onOpenNotificationDetail(notif.copyWith(isUnread: false));
-                    },
+                ),
+                if (unread > 0)
+                  InkWell(
+                    onTap: controller.markAllNotificationsRead,
+                    borderRadius: BorderRadius.circular(8),
                     child: Padding(
                       padding: const EdgeInsets.symmetric(
-                        horizontal: 14,
-                        vertical: 12,
+                        horizontal: 4,
+                        vertical: 2,
                       ),
-                      child: Row(
-                        children: [
-                          Container(
-                            width: 38,
-                            height: 38,
-                            decoration: BoxDecoration(
-                              color: iconBg,
-                              shape: BoxShape.circle,
+                      child: Text(
+                        'Baca Semua ($unread)',
+                        style: tt.labelLarge?.copyWith(
+                          fontWeight: FontWeight.w700,
+                          color: cs.primary,
+                        ),
+                      ),
+                    ),
+                  )
+                else
+                  Text(
+                    'Semua terbaca',
+                    style: tt.labelMedium?.copyWith(
+                      color: cs.onSurfaceVariant,
+                    ),
+                  ),
+              ],
+            ),
+          ),
+
+          // Clean edge-to-edge ShopeePay-style flat rows with hairline dividers
+          Expanded(
+            child: controller.notifications.isEmpty
+                ? Center(
+                    child: Text(
+                      'Belum ada notifikasi.',
+                      style: tt.bodyMedium?.copyWith(
+                        color: cs.onSurfaceVariant,
+                      ),
+                    ),
+                  )
+                : ListView.separated(
+                    padding: const EdgeInsets.only(bottom: 28),
+                    itemCount: controller.notifications.length,
+                    separatorBuilder: (_, _) => Divider(
+                      height: 1,
+                      thickness: 0.8,
+                      indent: 74,
+                      endIndent: 20,
+                      color: cs.outline.withValues(alpha: 0.25),
+                    ),
+                    itemBuilder: (context, index) {
+                      final notif = controller.notifications[index];
+                      final isMarginAlert = notif.category == 'Margin';
+                      final icon = switch (notif.category) {
+                        'Harga' => Icons.storefront_rounded,
+                        'Margin' => Icons.warning_amber_rounded,
+                        'Pesanan' => Icons.receipt_long_rounded,
+                        _ => Icons.notifications_active_rounded,
+                      };
+                      final circleColor = isMarginAlert
+                          ? const Color(0xFFEA580C)
+                          : (notif.category == 'Harga'
+                              ? const Color(0xFFD97706)
+                              : JinawiColors.emeraldPrimary);
+
+                      return Material(
+                        color: notif.isUnread
+                            ? cs.primaryContainer.withValues(alpha: 0.22)
+                            : cs.surface,
+                        child: InkWell(
+                          onTap: () {
+                            controller.markNotificationRead(notif.id);
+                            onOpenNotificationDetail(
+                              notif.copyWith(isUnread: false),
+                            );
+                          },
+                          child: Padding(
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: 20,
+                              vertical: 14,
                             ),
-                            child: Icon(icon, color: iconTint, size: 19),
-                          ),
-                          const SizedBox(width: 12),
-                          Expanded(
-                            child: Column(
+                            child: Row(
                               crossAxisAlignment: CrossAxisAlignment.start,
                               children: [
-                                Text(
-                                  notif.title,
-                                  style: tt.titleSmall?.copyWith(
-                                    fontWeight: notif.isUnread
-                                        ? FontWeight.w700
-                                        : FontWeight.w600,
+                                // Crisp colored circle badge like ShopeePay
+                                Container(
+                                  width: 42,
+                                  height: 42,
+                                  decoration: BoxDecoration(
+                                    color: circleColor,
+                                    shape: BoxShape.circle,
                                   ),
-                                  maxLines: 1,
-                                  overflow: TextOverflow.ellipsis,
+                                  child: Icon(
+                                    icon,
+                                    color: Colors.white,
+                                    size: 21,
+                                  ),
                                 ),
-                                const SizedBox(height: 4),
-                                Row(
-                                  children: [
-                                    Container(
-                                      padding: const EdgeInsets.symmetric(
-                                        horizontal: 7,
-                                        vertical: 2,
-                                      ),
-                                      decoration: BoxDecoration(
-                                        color: iconBg,
-                                        borderRadius: BorderRadius.circular(50),
-                                      ),
-                                      child: Text(
-                                        notif.category,
-                                        style: tt.labelSmall?.copyWith(
-                                          fontSize: 9.5,
-                                          fontWeight: FontWeight.w700,
-                                          color: iconTint,
+                                const SizedBox(width: 14),
+                                Expanded(
+                                  child: Column(
+                                    crossAxisAlignment:
+                                        CrossAxisAlignment.start,
+                                    children: [
+                                      Text(
+                                        notif.title,
+                                        maxLines: 2,
+                                        overflow: TextOverflow.ellipsis,
+                                        style: tt.titleSmall?.copyWith(
+                                          fontWeight: notif.isUnread
+                                              ? FontWeight.w800
+                                              : FontWeight.w700,
+                                          fontSize: 14.5,
+                                          color: cs.onSurface,
                                         ),
                                       ),
-                                    ),
-                                    const SizedBox(width: 6),
-                                    Flexible(
-                                      child: Text(
-                                        notif.timeAgo,
-                                        style: tt.labelSmall,
-                                        maxLines: 1,
+                                      const SizedBox(height: 4),
+                                      Text(
+                                        notif.subtitle,
+                                        maxLines: 3,
                                         overflow: TextOverflow.ellipsis,
+                                        style: tt.bodySmall?.copyWith(
+                                          color: cs.onSurfaceVariant,
+                                          height: 1.4,
+                                          fontSize: 12.5,
+                                        ),
                                       ),
-                                    ),
-                                  ],
+                                      const SizedBox(height: 6),
+                                      Text(
+                                        notif.timeAgo,
+                                        style: tt.labelSmall?.copyWith(
+                                          color: cs.onSurfaceVariant
+                                              .withValues(alpha: 0.78),
+                                          fontSize: 11.5,
+                                        ),
+                                      ),
+                                    ],
+                                  ),
                                 ),
                               ],
                             ),
                           ),
-                          const SizedBox(width: 8),
-                          if (notif.isUnread)
-                            Container(
-                              width: 8,
-                              height: 8,
-                              decoration: BoxDecoration(
-                                color: iconTint,
-                                shape: BoxShape.circle,
-                              ),
-                            )
-                          else
-                            Icon(
-                              Icons.chevron_right_rounded,
-                              size: 18,
-                              color: cs.onSurfaceVariant.withValues(alpha: 0.65),
-                            ),
-                        ],
-                      ),
-                    ),
+                        ),
+                      );
+                    },
                   ),
-                );
-              },
-            ),
           ),
         ],
       ),

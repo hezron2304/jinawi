@@ -1,10 +1,12 @@
 import 'package:flutter/material.dart' hide Text;
+import 'package:provider/provider.dart';
 import 'package:url_launcher/url_launcher.dart';
 import '../../data/mock_store_simulator.dart';
 import '../../data/telegram_channel_adapter.dart';
 import '../../domain/models.dart';
 import '../components/formatters.dart';
 import '../components/image_mappers.dart';
+import '../jinawi_controller.dart';
 import '../theme/jinawi_theme.dart';
 import '../components/localized_text.dart';
 import '../localization.dart';
@@ -63,7 +65,6 @@ class _IngredientStoresScreenState extends State<IngredientStoresScreen> {
     final rawOffers = MockStoreSimulator.storeOffersFor(widget.item);
     final cheapestInStockPrice =
         rawOffers.where((o) => o.inStock).firstOrNull?.price;
-    final availableCount = rawOffers.where((o) => o.inStock).length;
 
     final filtered = rawOffers.where((offer) {
       if (_onlyInStock && !offer.inStock) return false;
@@ -198,10 +199,8 @@ class _IngredientStoresScreenState extends State<IngredientStoresScreen> {
                     Expanded(
                       flex: 12,
                       child: _SummaryStat(
-                        label: 'Termurah',
-                        value: formatRupiah(
-                          cheapestInStockPrice ?? widget.item.todayAvgPrice,
-                        ),
+                        label: 'Acuan Bapanas',
+                        value: formatRupiah(widget.item.todayAvgPrice),
                         valueColor: cs.primary,
                       ),
                     ),
@@ -209,8 +208,9 @@ class _IngredientStoresScreenState extends State<IngredientStoresScreen> {
                     Expanded(
                       flex: 9,
                       child: _SummaryStat(
-                        label: 'Toko Ready',
-                        value: '$availableCount toko',
+                        label: 'Toko Langganan',
+                        value:
+                            '${context.watch<JinawiController>().subscribedStores.length} toko',
                         valueColor: cs.onSurface,
                       ),
                     ),
@@ -237,7 +237,7 @@ class _IngredientStoresScreenState extends State<IngredientStoresScreen> {
                       children: [
                         Expanded(
                           child: Text(
-                            'Daftar Toko Penyedia',
+                            'Toko Langganan & Estimasi',
                             style: tt.titleMedium
                                 ?.copyWith(fontWeight: FontWeight.w800),
                           ),
@@ -245,7 +245,7 @@ class _IngredientStoresScreenState extends State<IngredientStoresScreen> {
                         const SizedBox(width: 8),
                         Flexible(
                           child: Text(
-                            'vs harga kemarin',
+                            'Acuan Bapanas',
                             textAlign: TextAlign.end,
                             maxLines: 2,
                             overflow: TextOverflow.ellipsis,

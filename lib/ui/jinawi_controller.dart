@@ -4,6 +4,7 @@ import 'package:flutter/foundation.dart';
 import 'package:intl/intl.dart';
 import '../data/ai_procurement_service.dart';
 import '../data/jinawi_storage.dart';
+import '../data/local_notification_service.dart';
 import '../data/mock_store_simulator.dart';
 import '../data/public_market_price_service.dart';
 import '../data/telegram_channel_adapter.dart';
@@ -224,6 +225,9 @@ class JinawiController extends ChangeNotifier {
   int liveNegotiationRound = 0;
   bool liveNegotiationFinished = false;
   bool pendingNegotiationFinishAlert = false;
+  bool awaitingStorePostConfirm = false;
+  bool isOrderReceived = false;
+  String? postOrderStatusNote;
   String? liveAgentEventBanner;
   bool liveAgentEventIsAlert = false;
   final Map<String, StoreQuote> _liveQuotesByKey = {};
@@ -254,6 +258,13 @@ class JinawiController extends ChangeNotifier {
       liveNegotiationFinished = true;
       pendingNegotiationFinishAlert = true;
       stopTelegramPolling();
+      if (notificationsEnabled) {
+        LocalNotificationService.showAgentAlert(
+          title: 'Keputusan Anda Diperlukan • Jinawi',
+          body:
+              'Penawaran harga dari toko sudah final. Buka aplikasi untuk meninjau rekomendasi toko & Margin.',
+        );
+      }
     }
     return allDone;
   }
@@ -272,6 +283,84 @@ class JinawiController extends ChangeNotifier {
   double? _activeOverrideDeadline;
   List<EditableNeedItem> editableNeeds = [];
   bool needsConfirmedByUser = false;
+  Map<String, double> kitchenStockKg = {};
+
+  double stockForIngredient(String key, String name) {
+    final direct = kitchenStockKg[key];
+    if (direct != null && direct > 0) return direct;
+    final normName = name
+        .toLowerCase()
+        .replaceAll(RegExp(r'[^a-z0-9]+'), '_')
+        .replaceAll(RegExp(r'^_|_$'), '');
+    final byNorm = kitchenStockKg[normName];
+    if (byNorm != null && byNorm > 0) return byNorm;
+    final nameLower = name.toLowerCase();
+    for (final entry in kitchenStockKg.entries) {
+      if (entry.value <= 0) continue;
+      final kWords = entry.key.replaceAll('_', ' ');
+      if (nameLower.contains(kWords) || kWords.contains(nameLower)) {
+        return entry.value;
+      }
+    }
+    return 0.0;
+  }
+
+  List<EditableNeedItem> _buildStockAwareEditableNeeds(
+    List<IngredientNeed> needs,
+  ) {
+    return needs.map((n) {
+      final avail = stockForIngredient(n.key, n.name);
+      if (avail >= n.quantityKg && avail > 0) {
+        return EditableNeedItem(
+          key: n.key,
+          name: n.name,
+          category: n.category,
+          quantityKg: double.parse(n.quantityKg.toStringAsFixed(2)),
+          selected: false,
+        );
+      }
+      final netQty = math.max(0.1, n.quantityKg - avail);
+      return EditableNeedItem(
+        key: n.key,
+        name: n.name,
+        category: n.category,
+        quantityKg: double.parse(netQty.toStringAsFixed(2)),
+        selected: true,
+      );
+    }).toList();
+  }
+
+  Future<void> setKitchenStock(String key, double kg) async {
+    final next = Map<String, double>.from(kitchenStockKg);
+    if (kg <= 0.001) {
+      next.remove(key);
+    } else {
+      next[key] = double.parse(kg.toStringAsFixed(2));
+    }
+    kitchenStockKg = next;
+    await _storage.saveKitchenStock(kitchenStockKg);
+    notifyListeners();
+  }
+
+  Future<void> clearKitchenStock() async {
+    kitchenStockKg = {};
+    await _storage.saveKitchenStock(kitchenStockKg);
+    snackbarMessage = 'Stok dapur direset.';
+    notifyListeners();
+  }
+
+  Future<void> updateRecipeSellPrice(String recipeId, int sellPrice) async {
+    final cleanPrice = sellPrice.clamp(1000, 5000000);
+    recipes = recipes
+        .map((r) => r.id == recipeId
+            ? r.copyWith(sellPricePerPortion: cleanPrice)
+            : r)
+        .toList();
+    await _storage.saveRecipes(recipes);
+    snackbarMessage =
+        'Harga jual menu diperbarui ke ${formatRupiah(cleanPrice)}/porsi.';
+    notifyListeners();
+  }
 
   // Real-time public food price alerts (Badan Pangan Nasional / Bapanas)
   List<PublicMarketAlert> marketAlerts = const [];
@@ -300,6 +389,7 @@ class JinawiController extends ChangeNotifier {
       final savedOrders = await _storage.loadOrders();
       final savedRecipes = await _storage.loadRecipes();
       final savedStores = await _storage.loadSubscribedStores();
+      final savedStock = await _storage.loadKitchenStock();
 
       darkTheme = stored.darkTheme;
       language = AppI18n.normalizeLanguage(stored.language);
@@ -320,6 +410,7 @@ class JinawiController extends ChangeNotifier {
         recipes = savedRecipes;
       }
       subscribedStores = savedStores;
+      kitchenStockKg = savedStock;
       _syncPolicyWhitelist();
       _refreshActiveRunAfterStoreChange();
       notifyListeners();
@@ -400,6 +491,39 @@ class JinawiController extends ChangeNotifier {
   }
 
   int get unreadCount => notifications.where((e) => e.isUnread).length;
+
+  Future<void> refreshProfileFromStorage() async {
+    final prefs = await _storage.loadPrefs();
+    profile = profile.copyWith(
+      ownerName: prefs.ownerName,
+      businessName: prefs.businessName,
+      district: prefs.district,
+      city: prefs.city,
+    );
+    notifyListeners();
+  }
+
+  Future<void> setChannelMode(WhatsAppMode mode) async {
+    if (profile.whatsappMode == mode) return;
+    profile = profile.copyWith(whatsappMode: mode);
+    await _storage.updateBusinessSettings(
+      ownerName: profile.ownerName,
+      businessName: profile.businessName,
+      district: profile.district,
+      city: profile.city,
+      sellPrice: profile.sellPricePerPortion,
+      maxCostRatio: profile.maxCostRatio,
+      dailySpendCap: profile.dailySpendCap,
+      whatsappMode: mode,
+    );
+    final label = switch (mode) {
+      WhatsAppMode.telegram => 'Telegram Live',
+      WhatsAppMode.link => 'WhatsApp',
+      WhatsAppMode.sim => 'Simulasi',
+    };
+    snackbarMessage = 'Mode chat toko diubah ke $label.';
+    notifyListeners();
+  }
 
   void _addNotification(NotificationItem item) {
     if (!notificationsEnabled) return;
@@ -1253,18 +1377,10 @@ class JinawiController extends ChangeNotifier {
       aiParserNote: aiNote,
     );
 
-    // Populate user-editable ingredient checklist so user decides what to buy
+    // Populate user-editable ingredient checklist (auto-deducting kitchen stock!)
     final run = activeRun;
     if (run != null) {
-      editableNeeds = run.needs
-          .map((n) => EditableNeedItem(
-                key: n.key,
-                name: n.name,
-                category: n.category,
-                quantityKg: double.parse(n.quantityKg.toStringAsFixed(2)),
-                selected: true,
-              ))
-          .toList();
+      editableNeeds = _buildStockAwareEditableNeeds(run.needs);
     }
 
     hasUserRunAgent = true;
@@ -1727,10 +1843,12 @@ class JinawiController extends ChangeNotifier {
               : 'Di bawah plafon belanja harian.'),
     );
 
-    // 8. compute_portion_cost & propose_rescue_options
+    // 8. compute_portion_cost & propose_rescue_options (using per-menu sell price!)
+    final menuSellPrice =
+        recipe.sellPricePerPortion ?? profile.sellPricePerPortion;
     final effectiveSellPrice = appliedRescueIds.contains('opt_price_up')
-        ? profile.sellPricePerPortion + 1000
-        : profile.sellPricePerPortion;
+        ? menuSellPrice + 1000
+        : menuSellPrice;
 
     final baseNeeds = recipe.ingredients
         .map((ing) => IngredientNeed(
@@ -1750,7 +1868,7 @@ class JinawiController extends ChangeNotifier {
       items: baseBasket,
       portions: portions,
       fixedCostPerPortion: recipe.fixedCostPerPortion,
-      sellPricePerPortion: profile.sellPricePerPortion,
+      sellPricePerPortion: menuSellPrice,
       maxCostRatio: profile.maxCostRatio,
     );
     final (rescueOptions, rescueCombos) =
@@ -2047,7 +2165,7 @@ class JinawiController extends ChangeNotifier {
         final inquiryText =
             'Halo ${builtIn ? 'kak' : store.name}, saya dari $businessName. Mau tanya stok dan harga untuk besok (antar sebelum ${formatHour(run.deadlineHour)}):\n'
             '$itemizedLines\n'
-            'Boleh info harga per kg dan ongkirnya ya kak. Terima kasih.';
+            'Boleh info harga per 1 kg masing-masing bahan (bukan total semuanya) dan ongkirnya ya kak? Contoh: Apel 30rb/kg. Terima kasih.';
         final result = await TelegramChannelAdapter.sendMessage(
           chatId: targetChat,
           text: inquiryText,
@@ -2382,7 +2500,10 @@ class JinawiController extends ChangeNotifier {
     notifyListeners();
 
     if (profile.whatsappMode == WhatsAppMode.telegram) {
-      stopTelegramPolling();
+      awaitingStorePostConfirm = true;
+      isOrderReceived = false;
+      postOrderStatusNote =
+          'Menunggu konfirmasi kesiapan dari toko di Telegram...';
       final liveStoreIds = _liveTelegramChatByStoreId.keys.toSet();
 
       if (liveStoreIds.isNotEmpty) {
@@ -2425,6 +2546,7 @@ class JinawiController extends ChangeNotifier {
           activeRun = activeRun!.copyWith(channelFallbackNotice: lastNote);
           notifyListeners();
         }
+        _startTelegramPolling();
       } else {
         final itemsLines = run.items
             .map((it) =>
@@ -2446,9 +2568,520 @@ class JinawiController extends ChangeNotifier {
           activeRun = activeRun!.copyWith(channelFallbackNotice: notice);
           notifyListeners();
         }
+        _startTelegramPolling();
       }
     }
     return PolicyDecision.allow('Pesanan terkonfirmasi & tercatat.');
+  }
+
+  /// Called by the user after goods physically arrive: sends a polite thank-you
+  /// closing message to each live Telegram store involved, then stops monitoring.
+  Future<void> markOrderReceivedByUser() async {
+    final run = activeRun;
+    final code = (run != null && run.cartHash.length >= 8)
+        ? run.cartHash.substring(0, 8)
+        : 'order';
+    final thankYouMsg =
+        'Halo kak, pesanan kami (kode #$code) sudah diterima dengan baik. Terima kasih banyak ya kak, sukses selalu.';
+
+    if (run != null && profile.whatsappMode == WhatsAppMode.telegram) {
+      final sentChats = <String>{};
+      final addedBubbles = <StoreChatMessage>[];
+      final targetStoreIds = run.items.map((e) => e.storeId).toSet();
+
+      for (final sid in targetStoreIds) {
+        final chatId = _liveTelegramChatByStoreId[sid] ??
+            telegramChatIdForStore(sid);
+        if (chatId == null || chatId.isEmpty || sentChats.contains(chatId)) {
+          continue;
+        }
+        sentChats.add(chatId);
+        await TelegramChannelAdapter.sendMessage(
+          chatId: chatId,
+          text: thankYouMsg,
+        );
+        final storeName = run.items
+                .where((it) => it.storeId == sid)
+                .firstOrNull
+                ?.storeName ??
+            'Toko';
+        addedBubbles.add(
+          StoreChatMessage(
+            id: _nextId('msg'),
+            storeId: sid,
+            storeName: storeName,
+            fromAgent: true,
+            isBindingOrder: false,
+            text: thankYouMsg,
+            channelCode: 'telegram',
+            timestampLabel: _nowTimeString(),
+          ),
+        );
+      }
+
+      if (sentChats.isEmpty &&
+          _activeTelegramChatId != null &&
+          _activeTelegramChatId!.isNotEmpty) {
+        await TelegramChannelAdapter.sendMessage(
+          chatId: _activeTelegramChatId,
+          text: thankYouMsg,
+        );
+        addedBubbles.add(
+          StoreChatMessage(
+            id: _nextId('msg'),
+            storeId: run.items.firstOrNull?.storeId ?? 'telegram_live',
+            storeName: run.items.firstOrNull?.storeName ?? 'Toko Telegram',
+            fromAgent: true,
+            isBindingOrder: false,
+            text: thankYouMsg,
+            channelCode: 'telegram',
+            timestampLabel: _nowTimeString(),
+          ),
+        );
+      }
+
+      if (addedBubbles.isNotEmpty && activeRun != null) {
+        activeRun = activeRun!.copyWith(
+          chatTranscript: [...activeRun!.chatTranscript, ...addedBubbles],
+        );
+      }
+    }
+
+    isOrderReceived = true;
+    awaitingStorePostConfirm = false;
+    postOrderStatusNote =
+        'Pesanan diterima & ucapan terima kasih terkirim ke toko. Diskusi selesai.';
+    liveAgentEventBanner = postOrderStatusNote;
+    liveAgentEventIsAlert = false;
+    stopTelegramPolling();
+    snackbarMessage =
+        'Pesanan diterima! Pesan terima kasih terkirim ke toko & chat ditutup.';
+    notifyListeners();
+  }
+
+  /// Handles post-order delivery issues from the owner.
+  /// If the owner mentions or picks a replacement store (e.g. "pindah ke Toko
+  /// Jaya aja"), the agent ACTUALLY updates `activeRun.items` (recomputing
+  /// totals & margin), notifies the original store to drop that item, AND
+  /// automatically sends the new order to the replacement store on Telegram!
+  Future<void> reportDeliveryIssueToStore({
+    required String issueText,
+    String? storeId,
+    String? replacementStoreId,
+  }) async {
+    final trimmed = issueText.trim();
+    final run = activeRun;
+    if (trimmed.isEmpty || run == null) return;
+
+    final targetItem = (storeId != null)
+        ? run.items.where((it) => it.storeId == storeId).firstOrNull
+        : run.items.firstOrNull;
+    final origStoreId = targetItem?.storeId ?? storeId ?? 'telegram_live';
+    final origStoreName = targetItem?.storeName ?? 'Toko';
+    final orderCode = run.cartHash.length >= 8
+        ? run.cartHash.substring(0, 8)
+        : 'order';
+
+    // 1) Detect replacement store from explicit chip OR text mention
+    StoreProfile? replacementStore;
+    if (replacementStoreId != null) {
+      replacementStore = subscribedStores
+          .where((s) => s.id == replacementStoreId && s.id != origStoreId)
+          .firstOrNull;
+    }
+    if (replacementStore == null) {
+      final lowerIssue = trimmed.toLowerCase();
+      for (final s in subscribedStores) {
+        if (s.id == origStoreId) continue;
+        final sLower = s.name.toLowerCase();
+        final shortTokens = sLower
+            .split(RegExp(r'\s+'))
+            .where((w) => w.length >= 3 && w != 'toko' && w != 'kak');
+        if (lowerIssue.contains(sLower) ||
+            shortTokens.any((tok) => lowerIssue.contains(tok))) {
+          replacementStore = s;
+          break;
+        }
+      }
+    }
+
+    isOrderReceived = false;
+    awaitingStorePostConfirm = true;
+    isSendingTelegram = true;
+    notifyListeners();
+
+    // 2) REAL REROUTING FLOW: move affected item(s) to replacementStore,
+    //    notify original store, and send new order to replacementStore!
+    if (replacementStore != null) {
+      final searchCorpus =
+          '${trimmed.toLowerCase()} ${(postOrderStatusNote ?? '').toLowerCase()}';
+      final origItems =
+          run.items.where((it) => it.storeId == origStoreId).toList();
+
+      // Match specific ingredient(s) mentioned in complaint or store's alert
+      var affectedItems = origItems.where((it) {
+        final nameLower = it.ingredientName.toLowerCase();
+        final words =
+            nameLower.split(RegExp(r'\s+')).where((w) => w.length >= 3);
+        return searchCorpus.contains(nameLower) ||
+            words.any((w) => searchCorpus.contains(w));
+      }).toList();
+      if (affectedItems.isEmpty && origItems.isNotEmpty) {
+        affectedItems = [origItems.first];
+      }
+
+      final affectedKeys = affectedItems.map((e) => e.ingredientKey).toSet();
+      final repStore = replacementStore;
+      final newItems = <BasketItem>[];
+
+      for (final it in run.items) {
+        if (it.storeId == origStoreId &&
+            affectedKeys.contains(it.ingredientKey)) {
+          // Prefer replacement store's live quote price if already negotiated
+          final liveRepQuote =
+              _liveQuotesByKey[_liveQuoteKey(repStore.id, it.ingredientKey)];
+          final newUnitPrice = liveRepQuote?.unitPrice ?? it.unitPrice;
+          final newShipping = liveRepQuote?.shippingFee ?? 0;
+          final newDelivery =
+              liveRepQuote?.deliveryHour ?? repStore.defaultDeliveryHour;
+          final newSubtotal = (it.quantityKg * newUnitPrice).round();
+          newItems.add(
+            BasketItem(
+              ingredientKey: it.ingredientKey,
+              ingredientName: it.ingredientName,
+              storeId: repStore.id,
+              storeName: repStore.name,
+              storePhoneWa: repStore.phoneWa,
+              quantityKg: it.quantityKg,
+              unitPrice: newUnitPrice,
+              shippingFee: newShipping,
+              deliveryHour: newDelivery,
+              lineSubtotal: newSubtotal,
+              priceBandStatus: it.priceBandStatus,
+              unitLabel: it.unitLabel,
+              purchaseOptionId: it.purchaseOptionId,
+              purchaseOptions: it.purchaseOptions,
+            ),
+          );
+        } else {
+          newItems.add(it);
+        }
+      }
+
+      final newTotalSpend = newItems.fold<int>(
+        0,
+        (sum, e) => sum + e.lineTotalWithShipping,
+      );
+      final newBreakdown = DeterministicEngine.computePortionCost(
+        items: newItems,
+        portions: run.portions,
+        fixedCostPerPortion: run.breakdown.fixedCostPerPortion,
+        sellPricePerPortion: run.breakdown.sellPricePerPortion,
+        maxCostRatio: profile.maxCostRatio,
+      );
+      final newHash = DeterministicEngine.computeCartHash(
+        items: newItems,
+        portions: run.portions,
+        sellPrice: run.breakdown.sellPricePerPortion,
+        appliedRescueIds: run.appliedRescueIds,
+      );
+
+      final movedItems = newItems
+          .where((it) =>
+              it.storeId == repStore.id &&
+              affectedKeys.contains(it.ingredientKey))
+          .toList();
+      final remainingOrigItems =
+          newItems.where((it) => it.storeId == origStoreId).toList();
+
+      final movedSummary = movedItems
+          .map((it) =>
+              '• ${it.ingredientName}: ${DeterministicEngine.formatQtyPlain(it.quantityKg, it.unitLabel)} (${formatRupiah(it.lineSubtotal)})')
+          .join('\n');
+      final movedNames = movedItems.map((e) => e.ingredientName).join(', ');
+      final movedTotal = movedItems.fold<int>(
+        0,
+        (sum, e) => sum + e.lineTotalWithShipping,
+      );
+
+      final msgToOrig = remainingOrigItems.isNotEmpty
+          ? 'Halo kak, terkait kendala stok $movedNames, untuk item $movedNames kami alihkan ke toko lain ya kak. Pesanan bahan lainnya (${remainingOrigItems.map((e) => e.ingredientName).join(', ')}) tetap lanjut. Terima kasih kak.'
+          : 'Halo kak, terkait kendala stok $movedNames, pesanan $movedNames kami alihkan ke toko lain ya kak. Terima kasih banyak infonya.';
+
+      final msgToRep =
+          'Halo ${repStore.name}, kami dari ${profile.businessName} ingin memesan tambahan (kode #${newHash.substring(0, 8)}) untuk kirim besok sebelum ${formatHour(run.deadlineHour)}:\n'
+          '$movedSummary\n'
+          'Total: ${formatRupiah(movedTotal)}. Mohon konfirmasi ketersediaan & kesiapannya ya kak. Terima kasih.';
+
+      final addedBubbles = <StoreChatMessage>[];
+      final isTg = profile.whatsappMode == WhatsAppMode.telegram;
+
+      if (isTg) {
+        final origChat = _liveTelegramChatByStoreId[origStoreId] ??
+            telegramChatIdForStore(origStoreId);
+        if (origChat != null && origChat.isNotEmpty) {
+          await TelegramChannelAdapter.sendMessage(
+            chatId: origChat,
+            text: msgToOrig,
+          );
+        }
+        final repChat = _liveTelegramChatByStoreId[repStore.id] ??
+            telegramChatIdForStore(repStore.id);
+        if (repChat != null && repChat.isNotEmpty) {
+          _liveTelegramChatByStoreId[repStore.id] = repChat;
+          _liveTelegramStoreIdByChat[repChat] = repStore.id;
+          await TelegramChannelAdapter.sendMessage(
+            chatId: repChat,
+            text: msgToRep,
+          );
+        }
+        _startTelegramPolling();
+      }
+
+      addedBubbles.add(
+        StoreChatMessage(
+          id: _nextId('msg'),
+          storeId: origStoreId,
+          storeName: origStoreName,
+          fromAgent: true,
+          isBindingOrder: false,
+          text: msgToOrig,
+          channelCode: isTg ? 'telegram' : 'sim',
+          timestampLabel: _nowTimeString(),
+        ),
+      );
+      addedBubbles.add(
+        StoreChatMessage(
+          id: _nextId('msg'),
+          storeId: repStore.id,
+          storeName: repStore.name,
+          fromAgent: true,
+          isBindingOrder: true,
+          text: msgToRep,
+          channelCode: isTg ? 'telegram' : 'sim',
+          timestampLabel: _nowTimeString(),
+        ),
+      );
+
+      // Update activeRun, shoppingListText & orderHistory with the new store split
+      final updatedRun = ProcurementRun(
+        runId: run.runId,
+        idempotencyKey: run.idempotencyKey,
+        rawOrderText: run.rawOrderText,
+        menuName: run.menuName,
+        portions: run.portions,
+        deadlineHour: run.deadlineHour,
+        scenario: run.scenario,
+        priceBands: run.priceBands,
+        needs: run.needs,
+        quotes: run.quotes,
+        negotiations: run.negotiations,
+        items: newItems,
+        totalSpend: newTotalSpend,
+        baselineSpend: run.baselineSpend,
+        exceedsDailyCap: newTotalSpend > profile.dailySpendCap,
+        breakdown: newBreakdown,
+        rescueOptions: run.rescueOptions,
+        rescueCombos: run.rescueCombos,
+        appliedRescueIds: run.appliedRescueIds,
+        cartHash: newHash,
+        approvalStatus: run.approvalStatus,
+        mismatch: run.mismatch,
+        includesRecipeChangeL2: run.includesRecipeChangeL2,
+        aiExplanation: run.aiExplanation,
+        recommendedStoreIds: newItems.map((e) => e.storeId).toSet(),
+        selectedStoreIds: {...run.selectedStoreIds, repStore.id},
+        gate1Approved: run.gate1Approved,
+        chatTranscript: [...run.chatTranscript, ...addedBubbles],
+        activeChannelCode: run.activeChannelCode,
+        channelFallbackNotice: run.channelFallbackNotice,
+        purchaseFormatOverrides: run.purchaseFormatOverrides,
+      );
+      activeRun = updatedRun;
+      shoppingListText = _generateShoppingListFor(updatedRun);
+      await _persistOrderRecord(updatedRun, ApprovalStatus.confirmed);
+
+      isSendingTelegram = false;
+      postOrderStatusNote =
+          '$movedNames dialihkan dari $origStoreName → ${repStore.name}! Pesanan otomatis dikirim ke ${repStore.name}.';
+      liveAgentEventBanner = postOrderStatusNote;
+      liveAgentEventIsAlert = false;
+      snackbarMessage =
+          '$movedNames berhasil dialihkan & dipesan ke ${repStore.name}!';
+      notifyListeners();
+      return;
+    }
+
+    // 3) CANCEL-ITEM INTENT (e.g., "susu kentalnya gak usah / batal aja")
+    final lowerTrimmed = trimmed.toLowerCase();
+    const cancelKeywords = [
+      'gak usah',
+      'ga usah',
+      'nggak usah',
+      'tidak usah',
+      'batalkan',
+      'batal aja',
+      'cancel',
+      'skip aja',
+      'hapus aja',
+    ];
+    if (cancelKeywords.any(lowerTrimmed.contains) && run.items.length > 1) {
+      final searchCorpus =
+          '$lowerTrimmed ${(postOrderStatusNote ?? '').toLowerCase()}';
+      final origItems =
+          run.items.where((it) => it.storeId == origStoreId).toList();
+      final toCancel = origItems.where((it) {
+        final nameLower = it.ingredientName.toLowerCase();
+        final words =
+            nameLower.split(RegExp(r'\s+')).where((w) => w.length >= 3);
+        return searchCorpus.contains(nameLower) ||
+            words.any((w) => searchCorpus.contains(w));
+      }).toList();
+
+      if (toCancel.isNotEmpty && toCancel.length < run.items.length) {
+        final cancelKeys = toCancel.map((e) => e.ingredientKey).toSet();
+        final remaining = run.items
+            .where((it) =>
+                !(it.storeId == origStoreId &&
+                    cancelKeys.contains(it.ingredientKey)))
+            .toList();
+        final newTotalSpend = remaining.fold<int>(
+          0,
+          (sum, e) => sum + e.lineTotalWithShipping,
+        );
+        final newBreakdown = DeterministicEngine.computePortionCost(
+          items: remaining,
+          portions: run.portions,
+          fixedCostPerPortion: run.breakdown.fixedCostPerPortion,
+          sellPricePerPortion: run.breakdown.sellPricePerPortion,
+          maxCostRatio: profile.maxCostRatio,
+        );
+        final newHash = DeterministicEngine.computeCartHash(
+          items: remaining,
+          portions: run.portions,
+          sellPrice: run.breakdown.sellPricePerPortion,
+          appliedRescueIds: run.appliedRescueIds,
+        );
+        final cancelledNames = toCancel.map((e) => e.ingredientName).join(', ');
+        final msgText =
+            'Baik kak, untuk $cancelledNames tidak jadi dulu ya kak. Pesanan bahan lainnya tetap lanjut. Terima kasih kak.';
+        final isTg = profile.whatsappMode == WhatsAppMode.telegram;
+        final origChat = _liveTelegramChatByStoreId[origStoreId] ??
+            telegramChatIdForStore(origStoreId) ??
+            _activeTelegramChatId;
+        if (isTg && origChat != null && origChat.isNotEmpty) {
+          await TelegramChannelAdapter.sendMessage(
+            chatId: origChat,
+            text: msgText,
+          );
+          _startTelegramPolling();
+        }
+        final bubble = StoreChatMessage(
+          id: _nextId('msg'),
+          storeId: origStoreId,
+          storeName: origStoreName,
+          fromAgent: true,
+          isBindingOrder: false,
+          text: msgText,
+          channelCode: isTg ? 'telegram' : 'sim',
+          timestampLabel: _nowTimeString(),
+        );
+        final updatedRun = ProcurementRun(
+          runId: run.runId,
+          idempotencyKey: run.idempotencyKey,
+          rawOrderText: run.rawOrderText,
+          menuName: run.menuName,
+          portions: run.portions,
+          deadlineHour: run.deadlineHour,
+          scenario: run.scenario,
+          priceBands: run.priceBands,
+          needs: run.needs,
+          quotes: run.quotes,
+          negotiations: run.negotiations,
+          items: remaining,
+          totalSpend: newTotalSpend,
+          baselineSpend: run.baselineSpend,
+          exceedsDailyCap: newTotalSpend > profile.dailySpendCap,
+          breakdown: newBreakdown,
+          rescueOptions: run.rescueOptions,
+          rescueCombos: run.rescueCombos,
+          appliedRescueIds: run.appliedRescueIds,
+          cartHash: newHash,
+          approvalStatus: run.approvalStatus,
+          mismatch: run.mismatch,
+          includesRecipeChangeL2: run.includesRecipeChangeL2,
+          aiExplanation: run.aiExplanation,
+          recommendedStoreIds: remaining.map((e) => e.storeId).toSet(),
+          selectedStoreIds: run.selectedStoreIds,
+          gate1Approved: run.gate1Approved,
+          chatTranscript: [...run.chatTranscript, bubble],
+          activeChannelCode: run.activeChannelCode,
+          channelFallbackNotice: run.channelFallbackNotice,
+          purchaseFormatOverrides: run.purchaseFormatOverrides,
+        );
+        activeRun = updatedRun;
+        shoppingListText = _generateShoppingListFor(updatedRun);
+        await _persistOrderRecord(updatedRun, ApprovalStatus.confirmed);
+        isSendingTelegram = false;
+        postOrderStatusNote =
+            '$cancelledNames dibatalkan sesuai instruksi Anda. Pesanan lainnya tetap lanjut.';
+        liveAgentEventBanner = postOrderStatusNote;
+        liveAgentEventIsAlert = false;
+        snackbarMessage = '$cancelledNames dihapus dari pesanan & dikabari ke $origStoreName.';
+        notifyListeners();
+        return;
+      }
+    }
+
+    // 4) NATURAL REPLY / FOLLOW-UP FLOW (e.g. "gak papa telat dikit", "hati-hati di jalan", "apel kurang 0.5 kg")
+    final aiRes = await _aiService.composeOwnerComplaintToStore(
+      storeName: origStoreName,
+      ownerComplaint: trimmed,
+      orderCode: orderCode,
+      orderSummary: '${run.portions} ${run.menuName}',
+      latestStoreMessage: postOrderStatusNote ?? '',
+    );
+    final politeText = switch (aiRes) {
+      AiSuccess<String>(:final data) when data.trim().isNotEmpty => data.trim(),
+      _ =>
+        'Halo kak, terkait pesanan #$orderCode dari pemilik warung: $trimmed. Terima kasih kak.',
+    };
+
+    final chatId = _liveTelegramChatByStoreId[origStoreId] ??
+        telegramChatIdForStore(origStoreId) ??
+        _activeTelegramChatId;
+    if (profile.whatsappMode == WhatsAppMode.telegram &&
+        chatId != null &&
+        chatId.isNotEmpty) {
+      await TelegramChannelAdapter.sendMessage(
+        chatId: chatId,
+        text: politeText,
+      );
+      _startTelegramPolling();
+    }
+
+    final bubble = StoreChatMessage(
+      id: _nextId('msg'),
+      storeId: origStoreId,
+      storeName: origStoreName,
+      fromAgent: true,
+      isBindingOrder: false,
+      text: politeText,
+      channelCode:
+          profile.whatsappMode == WhatsAppMode.telegram ? 'telegram' : 'sim',
+      timestampLabel: _nowTimeString(),
+    );
+
+    isSendingTelegram = false;
+    postOrderStatusNote =
+        'Pesan diteruskan ke $origStoreName. Agen terus memantau balasan toko.';
+    liveAgentEventBanner = postOrderStatusNote;
+    liveAgentEventIsAlert = false;
+    activeRun = activeRun!.copyWith(
+      chatTranscript: [...activeRun!.chatTranscript, bubble],
+    );
+    snackbarMessage = 'Pesan diteruskan ke $origStoreName via agen.';
+    notifyListeners();
   }
 
   /// Applies an incoming Telegram message only when its chat belongs to a
@@ -2654,6 +3287,141 @@ class JinawiController extends ChangeNotifier {
       );
       snackbarMessage =
           'Keamanan aktif: balasan manipulatif di Telegram diblokir!';
+      return;
+    }
+
+    // Post-confirmation (after Gate 2) monitoring: stays active until user
+    // taps "Pesanan Diterima". Uses 0 Gemini tokens for routine confirmations,
+    // and only calls Gemini + alerts phone if seller reports an issue!
+    if (run.approvalStatus == ApprovalStatus.confirmed && !isOrderReceived) {
+      final incomingBubble = StoreChatMessage(
+        id: _nextId('msg'),
+        storeId: liveStoreId,
+        storeName: liveStoreName,
+        fromAgent: false,
+        isBindingOrder: false,
+        text: msg.text,
+        channelCode: 'telegram',
+        timestampLabel: timeLabel,
+      );
+      final lower = msg.text.toLowerCase();
+      const issueKeywords = [
+        'habis',
+        'kosong',
+        'kendala',
+        'maaf',
+        'telat',
+        'terlambat',
+        'tidak bisa',
+        'gak bisa',
+        'ga bisa',
+        'nggak bisa',
+        'batal',
+        'cancel',
+        'naik',
+        'kurang',
+        'rusak',
+        'masalah',
+      ];
+      const okKeywords = [
+        'siap',
+        'baik',
+        'oke',
+        'ok',
+        'diproses',
+        'disiapkan',
+        'meluncur',
+        'otw',
+        'dikirim',
+        'beres',
+        'lanjut',
+        'terima kasih',
+        'makasih',
+      ];
+      final hasIssue = issueKeywords.any(lower.contains);
+      final isRoutineOk = !hasIssue && okKeywords.any(lower.contains);
+
+      final updatedTranscript = [...run.chatTranscript, incomingBubble];
+
+      if (isRoutineOk) {
+        // 0 Gemini tokens used!
+        awaitingStorePostConfirm = false;
+        postOrderStatusNote =
+            '$liveStoreName mengonfirmasi pesanan siap diproses: "${msg.text}"';
+        liveAgentEventBanner = postOrderStatusNote;
+        liveAgentEventIsAlert = false;
+        activeRun = run.copyWith(chatTranscript: updatedTranscript);
+        _addNotification(
+          NotificationItem(
+            id: _nextId('notif'),
+            title: 'Pesanan Dikonfirmasi $liveStoreName',
+            subtitle: msg.text,
+            timeAgo: 'Baru saja',
+            isUnread: true,
+            category: 'Pesanan',
+          ),
+        );
+        if (notificationsEnabled) {
+          LocalNotificationService.showAgentAlert(
+            title: 'Pesanan Dikonfirmasi $liveStoreName',
+            body: msg.text,
+          );
+        }
+        notifyListeners();
+        return;
+      }
+
+      // Seller reported an issue or follow-up question post-G2: reply politely
+      // and immediately push a native phone notification to the owner.
+      final aiIssueRes = await _aiService.composePostOrderIssueReply(
+        storeName: liveStoreName,
+        sellerReply: msg.text,
+        orderSummary: '${run.portions} ${run.menuName}',
+      );
+      final replyText = switch (aiIssueRes) {
+        AiSuccess<String>(:final data) when data.trim().isNotEmpty =>
+          data.trim(),
+        _ =>
+          'Baik kak, terima kasih infonya. Kendala tersebut segera saya sampaikan ke pemilik warung ya, nanti kami kabari lagi.',
+      };
+      await TelegramChannelAdapter.sendMessage(
+        chatId: msg.chatId,
+        text: replyText,
+      );
+      final agentReplyBubble = StoreChatMessage(
+        id: _nextId('msg'),
+        storeId: liveStoreId,
+        storeName: liveStoreName,
+        fromAgent: true,
+        isBindingOrder: false,
+        text: replyText,
+        channelCode: 'telegram',
+        timestampLabel: _nowTimeString(),
+      );
+      postOrderStatusNote = 'Kendala dari $liveStoreName: "${msg.text}"';
+      liveAgentEventBanner = postOrderStatusNote;
+      liveAgentEventIsAlert = true;
+      activeRun = run.copyWith(
+        chatTranscript: [...updatedTranscript, agentReplyBubble],
+      );
+      _addNotification(
+        NotificationItem(
+          id: _nextId('notif'),
+          title: 'Kendala Pesanan dari $liveStoreName!',
+          subtitle: msg.text,
+          timeAgo: 'Baru saja',
+          isUnread: true,
+          category: 'Margin',
+        ),
+      );
+      if (notificationsEnabled) {
+        LocalNotificationService.showAgentAlert(
+          title: 'Kendala dari $liveStoreName!',
+          body: '${msg.text} — Buka Jinawi untuk menindaklanjuti.',
+        );
+      }
+      snackbarMessage = 'Kendala dari $liveStoreName! Cek Chat Toko.';
+      notifyListeners();
       return;
     }
 
@@ -3801,15 +4569,7 @@ class JinawiController extends ChangeNotifier {
     );
     final run = activeRun;
     if (run != null) {
-      editableNeeds = run.needs
-          .map((n) => EditableNeedItem(
-                key: n.key,
-                name: n.name,
-                category: n.category,
-                quantityKg: double.parse(n.quantityKg.toStringAsFixed(2)),
-                selected: true,
-              ))
-          .toList();
+      editableNeeds = _buildStockAwareEditableNeeds(run.needs);
     }
     notifyListeners();
   }

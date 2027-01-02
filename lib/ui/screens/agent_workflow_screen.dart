@@ -1,14 +1,11 @@
 import 'dart:math' as math;
 import 'package:flutter/material.dart' hide Text;
-import 'package:flutter/services.dart';
-import 'package:share_plus/share_plus.dart';
 import '../../domain/deterministic_engine.dart';
 import '../../domain/models.dart';
 import '../components/formatters.dart';
 import '../components/jinawi_header.dart';
 import '../jinawi_controller.dart';
 import '../theme/jinawi_theme.dart';
-import 'store_chat_screen.dart';
 import '../components/localized_text.dart';
 import '../localization.dart';
 
@@ -31,13 +28,14 @@ class AgentWorkflowScreen extends StatefulWidget {
 class _AgentWorkflowScreenState extends State<AgentWorkflowScreen> {
   late final TextEditingController _promptCtrl;
   late final TextEditingController _waReplyCtrl;
+  final TextEditingController _postOrderReplyCtrl = TextEditingController();
 
   /// 0 = Pesanan & Bahan, 1 = Toko (G1), 2 = Margin, 3 = Pesan Final (G2)
   int _step = 0;
-  bool _ingredientsExpanded = false;
   bool _marginBreakdownExpanded = false;
   bool _storeChoiceConfirmed = false;
   bool _marginReviewed = false;
+  bool _editingPrompt = false;
   final Set<int> _checkedItemIndexes = {};
 
   @override
@@ -70,6 +68,7 @@ class _AgentWorkflowScreenState extends State<AgentWorkflowScreen> {
   void dispose() {
     _promptCtrl.dispose();
     _waReplyCtrl.dispose();
+    _postOrderReplyCtrl.dispose();
     super.dispose();
   }
 
@@ -97,55 +96,9 @@ class _AgentWorkflowScreenState extends State<AgentWorkflowScreen> {
         (_marginReviewed || run.approvalStatus == ApprovalStatus.confirmed);
   }
 
-  String _buildShareableChecklist(ProcurementRun run, JinawiController c) {
-    final buffer = StringBuffer();
-    buffer.writeln('Daftar Belanja ${c.profile.businessName}');
-    buffer.writeln('${run.portions} ${run.menuName}');
-    buffer.writeln('Total: ${formatRupiah(run.totalSpend)}');
-    buffer.writeln();
-
-    final grouped = <String, List<MapEntry<int, BasketItem>>>{};
-    for (var i = 0; i < run.items.length; i++) {
-      final item = run.items[i];
-      grouped.putIfAbsent(item.storeName, () => []).add(MapEntry(i, item));
-    }
-
-    for (final entry in grouped.entries) {
-      final delivery = formatHour(entry.value.first.value.deliveryHour);
-      buffer.writeln('${entry.key} (antar $delivery)');
-      for (final itemEntry in entry.value) {
-        final isChecked = _checkedItemIndexes.contains(itemEntry.key);
-        final mark = isChecked ? '✅' : '☐';
-        final item = itemEntry.value;
-        final qty = DeterministicEngine.formatQtyPlain(
-          item.quantityKg,
-          item.unitLabel,
-        );
-        final shipping = item.shippingFee > 0
-            ? ' (+ongkir ${formatRupiah(item.shippingFee)})'
-            : '';
-        buffer.writeln(
-          '$mark ${item.ingredientName} $qty: ${formatRupiah(item.lineSubtotal)}$shipping',
-        );
-      }
-      buffer.writeln();
-    }
-
-    buffer.writeln('Kode keranjang: #${run.cartHash.substring(0, 8)}');
-    return buffer.toString().trim();
-  }
-
   Future<void> _handleRunAnalysis(JinawiController c) async {
     FocusScope.of(context).unfocus();
     await c.runProcurementFromPrompt(_promptCtrl.text);
-  }
-
-  void _openStoreChatScreen(BuildContext context, [String? storeId]) {
-    Navigator.of(context).push(
-      MaterialPageRoute(
-        builder: (_) => StoreChatScreen(initialStoreId: storeId),
-      ),
-    );
   }
 
   void _showNegotiationFinishedDialog(
@@ -155,90 +108,245 @@ class _AgentWorkflowScreenState extends State<AgentWorkflowScreen> {
   ) {
     final cs = Theme.of(context).colorScheme;
     final tt = Theme.of(context).textTheme;
+    final storeTotals = <String, int>{};
+    for (final it in run.items) {
+      storeTotals[it.storeName] =
+          (storeTotals[it.storeName] ?? 0) + it.lineTotalWithShipping;
+    }
+    final storeNames = storeTotals.keys.toList();
+    final recNote = storeNames.length > 1
+        ? 'Kami merekomendasikan kombinasi pembelian dari ${storeNames.join(' dan ')} untuk harga terbaik.'
+        : (storeNames.isNotEmpty
+            ? 'Kami merekomendasikan pembelian dari ${storeNames.first} untuk harga terbaik.'
+            : 'Penawaran terbaik siap Anda tinjau.');
+
     showDialog(
       context: context,
       builder: (dialogCtx) => AlertDialog(
-        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(22)),
-        icon: CircleAvatar(
-          radius: 22,
-          backgroundColor: cs.primaryContainer,
-          child: Icon(Icons.check_circle_rounded, color: cs.primary, size: 26),
-        ),
-        title: const Text(
-          'Negosiasi Selesai',
-          textAlign: TextAlign.center,
-        ),
-        content: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            Text(
-              'Harga dari toko sudah final dan tidak bisa kurang lagi. Silakan tinjau Margin untuk mengambil keputusan.',
-              textAlign: TextAlign.center,
-              style: tt.bodySmall?.copyWith(height: 1.4),
-            ),
-            const SizedBox(height: 12),
-            Container(
-              width: double.infinity,
-              padding: const EdgeInsets.all(10),
-              decoration: BoxDecoration(
-                color: cs.surfaceContainerHighest.withValues(alpha: 0.45),
-                borderRadius: BorderRadius.circular(14),
+        backgroundColor: cs.surface,
+        surfaceTintColor: Colors.transparent,
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(28)),
+        contentPadding: const EdgeInsets.fromLTRB(22, 24, 22, 22),
+        content: SingleChildScrollView(
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Container(
+                width: 56,
+                height: 56,
+                decoration: const BoxDecoration(
+                  color: Color(0xFFE7F5EC),
+                  shape: BoxShape.circle,
+                ),
+                child: const Icon(
+                  Icons.check_circle_rounded,
+                  color: JinawiColors.emeraldPrimary,
+                  size: 32,
+                ),
               ),
-              child: Column(
-                children: [
-                  Row(
-                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                    children: [
-                      Text('Total Belanja', style: tt.labelSmall),
-                      Text(
-                        formatRupiah(run.totalSpend),
-                        style: tt.labelLarge
-                            ?.copyWith(fontWeight: FontWeight.w800),
+              const SizedBox(height: 14),
+              Text(
+                'Negosiasi Selesai!',
+                textAlign: TextAlign.center,
+                style: tt.headlineSmall?.copyWith(
+                  fontWeight: FontWeight.w800,
+                  color: cs.onSurface,
+                ),
+              ),
+              const SizedBox(height: 6),
+              Text(
+                'Berikut hasil penawaran dari beberapa toko untuk pesanan Anda:',
+                textAlign: TextAlign.center,
+                style: tt.bodySmall?.copyWith(
+                  color: cs.onSurfaceVariant,
+                  height: 1.4,
+                ),
+              ),
+              const SizedBox(height: 14),
+              Container(
+                width: double.infinity,
+                padding:
+                    const EdgeInsets.symmetric(horizontal: 14, vertical: 9),
+                decoration: BoxDecoration(
+                  color: const Color(0xFFE9F6EE),
+                  borderRadius: BorderRadius.circular(50),
+                ),
+                child: Row(
+                  mainAxisAlignment: MainAxisAlignment.center,
+                  children: [
+                    const Icon(
+                      Icons.star_rounded,
+                      size: 18,
+                      color: JinawiColors.emeraldPrimary,
+                    ),
+                    const SizedBox(width: 6),
+                    Text(
+                      'Rekomendasi Terbaik',
+                      style: tt.labelLarge?.copyWith(
+                        fontWeight: FontWeight.w800,
+                        color: JinawiColors.emeraldDark,
                       ),
-                    ],
-                  ),
-                  const SizedBox(height: 4),
-                  Row(
-                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                    ),
+                  ],
+                ),
+              ),
+              const SizedBox(height: 12),
+              ...storeTotals.entries.map(
+                (entry) => Padding(
+                  padding: const EdgeInsets.symmetric(vertical: 6),
+                  child: Row(
                     children: [
-                      Text('Modal / Porsi', style: tt.labelSmall),
+                      const Icon(
+                        Icons.storefront_rounded,
+                        size: 20,
+                        color: JinawiColors.emeraldPrimary,
+                      ),
+                      const SizedBox(width: 10),
+                      Expanded(
+                        child: Text(
+                          entry.key,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: tt.bodyMedium?.copyWith(
+                            fontWeight: FontWeight.w700,
+                          ),
+                        ),
+                      ),
                       Text(
-                        '${formatRupiah(run.breakdown.totalCostPerPortion)} (${formatPercent(run.breakdown.costRatio)})',
-                        style: tt.labelLarge?.copyWith(
+                        formatRupiah(entry.value),
+                        style: tt.bodyMedium?.copyWith(
                           fontWeight: FontWeight.w800,
-                          color: run.breakdown.isOverLimit
-                              ? cs.error
-                              : cs.primary,
                         ),
                       ),
                     ],
                   ),
-                ],
+                ),
               ),
-            ),
-          ],
+              const SizedBox(height: 12),
+              Container(
+                width: double.infinity,
+                padding:
+                    const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+                decoration: BoxDecoration(
+                  color: const Color(0xFFEFF8F2),
+                  borderRadius: BorderRadius.circular(16),
+                ),
+                child: IntrinsicHeight(
+                  child: Row(
+                    children: [
+                      Expanded(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Text(
+                              'Total Belanja',
+                              style: tt.labelSmall?.copyWith(
+                                color: cs.onSurfaceVariant,
+                              ),
+                            ),
+                            const SizedBox(height: 3),
+                            Text(
+                              formatRupiah(run.totalSpend),
+                              style: tt.titleMedium?.copyWith(
+                                fontWeight: FontWeight.w800,
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                      VerticalDivider(
+                        width: 20,
+                        color: cs.outline.withValues(alpha: 0.4),
+                      ),
+                      Expanded(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Text(
+                              'Modal / Porsi',
+                              style: tt.labelSmall?.copyWith(
+                                color: cs.onSurfaceVariant,
+                              ),
+                            ),
+                            const SizedBox(height: 2),
+                            Text(
+                              formatRupiah(run.breakdown.totalCostPerPortion),
+                              style: tt.titleSmall?.copyWith(
+                                fontWeight: FontWeight.w800,
+                                color: JinawiColors.emeraldPrimary,
+                              ),
+                            ),
+                            Text(
+                              '(${formatPercent(run.breakdown.costRatio)})',
+                              style: tt.labelSmall?.copyWith(
+                                fontWeight: FontWeight.w700,
+                                color: run.breakdown.isOverLimit
+                                    ? cs.error
+                                    : JinawiColors.emeraldPrimary,
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+              const SizedBox(height: 12),
+              Container(
+                width: double.infinity,
+                padding: const EdgeInsets.all(11),
+                decoration: BoxDecoration(
+                  color: const Color(0xFFF3F5F8),
+                  borderRadius: BorderRadius.circular(14),
+                ),
+                child: Row(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Icon(
+                      Icons.info_rounded,
+                      size: 18,
+                      color: cs.onSurfaceVariant.withValues(alpha: 0.75),
+                    ),
+                    const SizedBox(width: 8),
+                    Expanded(
+                      child: Text(
+                        recNote,
+                        style: tt.labelSmall?.copyWith(
+                          color: cs.onSurfaceVariant,
+                          height: 1.38,
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+              const SizedBox(height: 16),
+              SizedBox(
+                width: double.infinity,
+                height: 48,
+                child: FilledButton(
+                  style: FilledButton.styleFrom(
+                    backgroundColor: JinawiColors.emeraldPrimary,
+                    shape: const StadiumBorder(),
+                  ),
+                  onPressed: () => Navigator.of(dialogCtx).pop(),
+                  child: const Row(
+                    mainAxisAlignment: MainAxisAlignment.center,
+                    children: [
+                      Text(
+                        'Lihat Rincian Pesanan',
+                        style: TextStyle(fontWeight: FontWeight.w700),
+                      ),
+                      SizedBox(width: 8),
+                      Icon(Icons.arrow_forward_rounded, size: 18),
+                    ],
+                  ),
+                ),
+              ),
+            ],
+          ),
         ),
-        actions: [
-          TextButton(
-            onPressed: () {
-              Navigator.of(dialogCtx).pop();
-              _openStoreChatScreen(context);
-            },
-            child: const Text('Lihat Chat'),
-          ),
-          FilledButton(
-            onPressed: () {
-              Navigator.of(dialogCtx).pop();
-              if (mounted) {
-                setState(() {
-                  _storeChoiceConfirmed = true;
-                  _step = 2;
-                });
-              }
-            },
-            child: const Text('Lanjut ke Margin'),
-          ),
-        ],
       ),
     );
   }
@@ -262,13 +370,14 @@ class _AgentWorkflowScreenState extends State<AgentWorkflowScreen> {
     }
 
     final subtitle = switch (_step) {
-      0 => 'Langkah 1/4 • Tulis pesanan harianmu',
-      1 => 'Langkah 2/4 • Hubungi toko & negosiasi',
-      2 => 'Langkah 3/4 • Cek modal & jaga margin',
-      _ => 'Langkah 4/4 • Tinjau & pesan final (G2)',
+      0 => 'Kelola pesanan Anda',
+      1 => 'Pilih toko & negosiasi harga',
+      2 => 'Cek modal & solusi hemat',
+      _ => 'Konfirmasi Pesanan',
     };
 
     return Scaffold(
+      backgroundColor: cs.surface,
       body: Column(
         children: [
           SizedBox(height: MediaQuery.of(context).padding.top),
@@ -295,7 +404,6 @@ class _AgentWorkflowScreenState extends State<AgentWorkflowScreen> {
                     c.resetFlow();
                     setState(() {
                       _step = 0;
-                      _ingredientsExpanded = false;
                       _storeChoiceConfirmed = false;
                       _marginReviewed = false;
                       _checkedItemIndexes.clear();
@@ -343,93 +451,84 @@ class _AgentWorkflowScreenState extends State<AgentWorkflowScreen> {
     const labels = ['Pesanan', 'Toko', 'Margin', 'Pesan'];
 
     return Padding(
-      padding: const EdgeInsets.fromLTRB(16, 4, 16, 10),
-      child: Container(
-        padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 6),
-        decoration: BoxDecoration(
-          color: cs.surface,
-          borderRadius: BorderRadius.circular(18),
-          border: Border.all(color: cs.outline.withValues(alpha: 0.75)),
-        ),
-        child: Row(
-          children: List.generate(labels.length, (idx) {
-            final isCurrent = _step == idx;
-            final unlocked = _canAccessStep(idx, c);
-            final isDone = idx < _step && unlocked;
-
+      padding: const EdgeInsets.fromLTRB(20, 6, 20, 14),
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: List.generate(labels.length * 2 - 1, (rawIdx) {
+          if (rawIdx.isOdd) {
+            final leftStep = rawIdx ~/ 2;
+            final completed = leftStep < _step;
             return Expanded(
-              child: GestureDetector(
-                onTap: unlocked ? () => setState(() => _step = idx) : null,
-                child: AnimatedContainer(
-                  duration: const Duration(milliseconds: 180),
-                  padding: const EdgeInsets.symmetric(vertical: 7),
-                  decoration: BoxDecoration(
-                    color: isCurrent ? cs.primary : Colors.transparent,
-                    borderRadius: BorderRadius.circular(13),
-                  ),
-                  child: Row(
-                    mainAxisAlignment: MainAxisAlignment.center,
-                    children: [
-                      if (isDone)
-                        Icon(
-                          Icons.check_circle_rounded,
-                          size: 13,
-                          color: cs.primary,
-                        )
-                      else
-                        Container(
-                          width: 16,
-                          height: 16,
-                          alignment: Alignment.center,
-                          decoration: BoxDecoration(
-                            shape: BoxShape.circle,
-                            color: isCurrent
-                                ? cs.onPrimary.withValues(alpha: 0.22)
-                                : (unlocked
-                                    ? cs.primaryContainer
-                                    : cs.surfaceContainerHighest),
-                          ),
-                          child: Text(
-                            '${idx + 1}',
-                            style: tt.labelSmall?.copyWith(
-                              fontSize: 10,
-                              fontWeight: FontWeight.w800,
-                              color: isCurrent
-                                  ? cs.onPrimary
-                                  : (unlocked
-                                      ? cs.primary
-                                      : cs.onSurfaceVariant
-                                          .withValues(alpha: 0.55)),
-                            ),
-                          ),
-                        ),
-                      const SizedBox(width: 4),
-                      Flexible(
-                        child: Text(
-                          labels[idx],
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                          style: tt.labelSmall?.copyWith(
-                            fontSize: 11,
-                            fontWeight: isCurrent || isDone
-                                ? FontWeight.w800
-                                : FontWeight.w600,
-                            color: isCurrent
-                                ? cs.onPrimary
-                                : (unlocked
-                                    ? cs.onSurface
-                                    : cs.onSurfaceVariant
-                                        .withValues(alpha: 0.45)),
-                          ),
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
+              child: Container(
+                margin: const EdgeInsets.only(top: 14),
+                height: 1.6,
+                color: completed
+                    ? JinawiColors.emeraldPrimary
+                    : cs.outline.withValues(alpha: 0.35),
               ),
             );
-          }),
-        ),
+          }
+
+          final idx = rawIdx ~/ 2;
+          final isCurrent = _step == idx;
+          final unlocked = _canAccessStep(idx, c);
+          final isDone = idx < _step && unlocked;
+
+          return GestureDetector(
+            onTap: unlocked ? () => setState(() => _step = idx) : null,
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                AnimatedContainer(
+                  duration: const Duration(milliseconds: 180),
+                  width: 30,
+                  height: 30,
+                  alignment: Alignment.center,
+                  decoration: BoxDecoration(
+                    shape: BoxShape.circle,
+                    color: (isCurrent || isDone)
+                        ? JinawiColors.emeraldPrimary
+                        : cs.surface,
+                    border: Border.all(
+                      color: (isCurrent || isDone)
+                          ? JinawiColors.emeraldPrimary
+                          : cs.outline.withValues(alpha: 0.48),
+                      width: 1.4,
+                    ),
+                  ),
+                  child: isDone
+                      ? const Icon(
+                          Icons.check_rounded,
+                          size: 16,
+                          color: Colors.white,
+                        )
+                      : Text(
+                          '${idx + 1}',
+                          style: tt.labelMedium?.copyWith(
+                            fontWeight: FontWeight.w800,
+                            color: isCurrent
+                                ? Colors.white
+                                : cs.onSurfaceVariant,
+                          ),
+                        ),
+                ),
+                const SizedBox(height: 6),
+                Text(
+                  labels[idx],
+                  style: tt.labelSmall?.copyWith(
+                    fontSize: 11.5,
+                    fontWeight: (isCurrent || isDone)
+                        ? FontWeight.w700
+                        : FontWeight.w500,
+                    color: (isCurrent || isDone)
+                        ? JinawiColors.emeraldPrimary
+                        : cs.onSurfaceVariant,
+                  ),
+                ),
+              ],
+            ),
+          );
+        }),
       ),
     );
   }
@@ -442,91 +541,149 @@ class _AgentWorkflowScreenState extends State<AgentWorkflowScreen> {
     final cs = Theme.of(context).colorScheme;
     final bottomPad = MediaQuery.of(context).padding.bottom;
 
-    String? nextLabel;
-    VoidCallback? onNext;
+    // Step 1 (Toko): during active negotiation with 0 replies, keep clean like Image 3
+    if (_step == 1 &&
+        run.gate1Approved &&
+        run.activeChannelCode == 'telegram' &&
+        !c.liveNegotiationFinished &&
+        c.liveReplyCount == 0) {
+      return const SizedBox.shrink();
+    }
+
+    String? primaryLabel;
+    IconData primaryIcon = Icons.arrow_forward_rounded;
+    bool iconAtEnd = true;
+    VoidCallback? onPrimary;
+
+    String? secondaryLabel;
+    IconData? secondaryIcon;
+    VoidCallback? onSecondary;
 
     if (_step == 1) {
       if (!run.gate1Approved) {
-        nextLabel = 'Setujui G1 Dulu';
-        onNext = null;
-      } else if (run.activeChannelCode == 'telegram' &&
-          !c.liveNegotiationFinished) {
-        if (c.liveReplyCount == 0) {
-          nextLabel = 'Menunggu Balasan Toko...';
-          onNext = null;
-        } else {
-          nextLabel = 'Setujui Toko & ke Margin';
-          onNext = () {
-            c.stopTelegramPolling();
-            setState(() {
-              _storeChoiceConfirmed = true;
-              _step = 2;
-            });
-          };
-        }
+        primaryLabel = 'Hubungi Toko';
+        onPrimary = run.selectedStoreIds.isNotEmpty
+            ? c.approveGate1AndChatStores
+            : null;
       } else {
-        nextLabel = 'Setujui Toko & ke Margin';
-        onNext = () => setState(() {
-              _storeChoiceConfirmed = true;
-              _step = 2;
-            });
+        primaryLabel = 'Setujui & Lanjut ke Perhitungan Margin';
+        onPrimary = () {
+          if (run.activeChannelCode == 'telegram' &&
+              !c.liveNegotiationFinished) {
+            c.stopTelegramPolling();
+          }
+          setState(() {
+            _storeChoiceConfirmed = true;
+            _step = 2;
+          });
+        };
       }
     } else if (_step == 2) {
-      nextLabel = 'Lanjut ke Pesan Final';
-      onNext = () => setState(() {
+      primaryLabel = 'Setujui Solusi & Lanjut ke Pesan';
+      onPrimary = () => setState(() {
             _marginReviewed = true;
             _step = 3;
           });
-    } else if (_step == 3 && run.approvalStatus == ApprovalStatus.confirmed) {
-      nextLabel = 'Buat Pesanan Baru';
-      onNext = () {
-        c.resetFlow();
-        setState(() {
-          _step = 0;
-          _ingredientsExpanded = false;
-          _storeChoiceConfirmed = false;
-          _marginReviewed = false;
-          _checkedItemIndexes.clear();
-        });
-      };
+    } else if (_step == 3) {
+      if (run.approvalStatus == ApprovalStatus.confirmed) {
+        if (!c.isOrderReceived) {
+          primaryLabel = 'Konfirmasi Pesanan Selesai';
+          primaryIcon = Icons.check_circle_rounded;
+          iconAtEnd = false;
+          onPrimary = c.markOrderReceivedByUser;
+
+          secondaryLabel = 'Chat / Kendala Pesanan';
+          secondaryIcon = Icons.chat_bubble_outline_rounded;
+          onSecondary = () => _showPostOrderChatSheet(context, c);
+        } else {
+          primaryLabel = 'Buat Pesanan Baru';
+          primaryIcon = Icons.add_rounded;
+          iconAtEnd = false;
+          onPrimary = () {
+            c.resetFlow();
+            setState(() {
+              _step = 0;
+              _editingPrompt = false;
+              _storeChoiceConfirmed = false;
+              _marginReviewed = false;
+              _checkedItemIndexes.clear();
+            });
+          };
+        }
+      } else if (run.mismatch == null &&
+          run.approvalStatus != ApprovalStatus.cancelled) {
+        primaryLabel = 'Setujui & Konfirmasi Pesanan';
+        primaryIcon = Icons.check_circle_rounded;
+        iconAtEnd = false;
+        onPrimary = c.approveAndConfirmOrder;
+
+        secondaryLabel = 'Kembali';
+        secondaryIcon = Icons.arrow_back_rounded;
+        onSecondary = () => setState(() => _step -= 1);
+      }
+    }
+
+    if (primaryLabel == null && secondaryLabel == null) {
+      return const SizedBox.shrink();
     }
 
     return Container(
-      padding: EdgeInsets.fromLTRB(16, 10, 16, math.max(12, bottomPad + 6)),
+      padding: EdgeInsets.fromLTRB(20, 10, 20, math.max(16, bottomPad + 8)),
       decoration: BoxDecoration(
         color: cs.surface,
         border: Border(
-          top: BorderSide(color: cs.outline.withValues(alpha: 0.7)),
+          top: BorderSide(color: cs.outline.withValues(alpha: 0.25)),
         ),
       ),
-      child: Row(
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
         children: [
-          SizedBox(
-            height: 46,
-            child: OutlinedButton.icon(
-              onPressed: () => setState(() => _step -= 1),
-              icon: const Icon(Icons.arrow_back_rounded, size: 17),
-              label: const Text('Kembali'),
-            ),
-          ),
-          if (nextLabel != null) ...[
-            const SizedBox(width: 10),
-            Expanded(
-              child: SizedBox(
-                height: 46,
-                child: FilledButton.icon(
-                  onPressed: onNext,
-                  iconAlignment: IconAlignment.end,
-                  icon: Icon(
-                    _step == 3
-                        ? Icons.add_rounded
-                        : Icons.arrow_forward_rounded,
-                    size: 18,
+          if (primaryLabel != null)
+            SizedBox(
+              width: double.infinity,
+              height: 52,
+              child: FilledButton.icon(
+                style: FilledButton.styleFrom(
+                  backgroundColor: JinawiColors.emeraldPrimary,
+                  foregroundColor: Colors.white,
+                  shape: const StadiumBorder(),
+                ),
+                onPressed: onPrimary,
+                iconAlignment:
+                    iconAtEnd ? IconAlignment.end : IconAlignment.start,
+                icon: Icon(primaryIcon, size: 19),
+                label: Text(
+                  primaryLabel,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: const TextStyle(
+                    fontWeight: FontWeight.w700,
+                    fontSize: 14.5,
                   ),
-                  label: Text(
-                    nextLabel,
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
+                ),
+              ),
+            ),
+          if (secondaryLabel != null) ...[
+            const SizedBox(height: 10),
+            SizedBox(
+              width: double.infinity,
+              height: 48,
+              child: OutlinedButton.icon(
+                style: OutlinedButton.styleFrom(
+                  foregroundColor: JinawiColors.emeraldDark,
+                  side: const BorderSide(
+                    color: JinawiColors.emeraldPrimary,
+                    width: 1.3,
+                  ),
+                  shape: const StadiumBorder(),
+                ),
+                onPressed: onSecondary,
+                icon: Icon(secondaryIcon, size: 18),
+                label: Text(
+                  secondaryLabel,
+                  style: const TextStyle(
+                    fontWeight: FontWeight.w700,
+                    fontSize: 14.5,
                   ),
                 ),
               ),
@@ -540,146 +697,184 @@ class _AgentWorkflowScreenState extends State<AgentWorkflowScreen> {
   Widget _buildStep0OrderPage(BuildContext context, JinawiController c) {
     final cs = Theme.of(context).colorScheme;
     final tt = Theme.of(context).textTheme;
+    final hasDrafted = c.hasUserRunAgent && c.editableNeeds.isNotEmpty;
 
     return ListView(
-      padding: const EdgeInsets.fromLTRB(16, 4, 16, 28),
+      padding: const EdgeInsets.fromLTRB(20, 4, 20, 28),
       children: [
-        _SectionCard(
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Row(
-                children: [
-                  Expanded(
-                    child: Text(
-                      'Tulis Pesananmu',
-                      style:
-                          tt.titleMedium?.copyWith(fontWeight: FontWeight.w800),
+        if (!hasDrafted || _editingPrompt) ...[
+          Container(
+            padding: const EdgeInsets.all(16),
+            decoration: BoxDecoration(
+              color: const Color(0xFFF6F8FA),
+              borderRadius: BorderRadius.circular(18),
+              border: Border.all(color: cs.outline.withValues(alpha: 0.25)),
+            ),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Row(
+                  children: [
+                    Expanded(
+                      child: Text(
+                        'Tulis Pesananmu',
+                        style: tt.titleMedium
+                            ?.copyWith(fontWeight: FontWeight.w800),
+                      ),
                     ),
-                  ),
-                  PopupMenuButton<Recipe>(
-                    onSelected: (recipe) {
-                      final sample =
-                          'Besok 50 ${recipe.menuName}, sebelum jam 06.00';
-                      _promptCtrl.text = sample;
-                      c.updateOrderPrompt(sample);
-                    },
-                    shape: RoundedRectangleBorder(
-                      borderRadius: BorderRadius.circular(16),
-                    ),
-                    itemBuilder: (_) => c.recipes.map((r) {
-                      return PopupMenuItem<Recipe>(
-                        value: r,
+                    PopupMenuButton<Recipe>(
+                      onSelected: (recipe) {
+                        final sample =
+                            'Besok 50 ${recipe.menuName}, sebelum jam 06.00';
+                        _promptCtrl.text = sample;
+                        c.updateOrderPrompt(sample);
+                      },
+                      shape: RoundedRectangleBorder(
+                        borderRadius: BorderRadius.circular(16),
+                      ),
+                      itemBuilder: (_) => c.recipes.map((r) {
+                        return PopupMenuItem<Recipe>(
+                          value: r,
+                          child: Row(
+                            children: [
+                              Icon(Icons.restaurant_menu_rounded,
+                                  size: 16, color: cs.primary),
+                              const SizedBox(width: 8),
+                              Expanded(
+                                child: Text(
+                                  r.menuName,
+                                  overflow: TextOverflow.ellipsis,
+                                  style: tt.bodyMedium
+                                      ?.copyWith(fontWeight: FontWeight.w600),
+                                ),
+                              ),
+                              const SizedBox(width: 8),
+                              Text(
+                                '${r.ingredients.length} bahan',
+                                style: tt.labelSmall
+                                    ?.copyWith(color: cs.onSurfaceVariant),
+                              ),
+                            ],
+                          ),
+                        );
+                      }).toList(),
+                      child: Container(
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 10,
+                          vertical: 6,
+                        ),
+                        decoration: BoxDecoration(
+                          color: const Color(0xFFE7F5EC),
+                          borderRadius: BorderRadius.circular(50),
+                        ),
                         child: Row(
+                          mainAxisSize: MainAxisSize.min,
                           children: [
-                            Icon(Icons.restaurant_menu_rounded,
-                                size: 16, color: cs.primary),
-                            const SizedBox(width: 8),
-                            Expanded(
-                              child: Text(
-                                r.menuName,
-                                overflow: TextOverflow.ellipsis,
-                                style: tt.bodyMedium
-                                    ?.copyWith(fontWeight: FontWeight.w600),
+                            const Icon(
+                              Icons.menu_book_rounded,
+                              size: 14,
+                              color: JinawiColors.emeraldPrimary,
+                            ),
+                            const SizedBox(width: 5),
+                            Text(
+                              'Menu Tersimpan',
+                              style: tt.labelSmall?.copyWith(
+                                fontWeight: FontWeight.w700,
+                                color: JinawiColors.emeraldDark,
                               ),
                             ),
-                            const SizedBox(width: 8),
-                            Text(
-                              '${r.ingredients.length} bahan',
-                              style: tt.labelSmall
-                                  ?.copyWith(color: cs.onSurfaceVariant),
+                            const SizedBox(width: 2),
+                            const Icon(
+                              Icons.keyboard_arrow_down_rounded,
+                              size: 16,
+                              color: JinawiColors.emeraldDark,
                             ),
                           ],
                         ),
-                      );
-                    }).toList(),
-                    child: Container(
-                      padding: const EdgeInsets.symmetric(
-                        horizontal: 10,
-                        vertical: 6,
                       ),
-                      decoration: BoxDecoration(
-                        color: cs.primaryContainer.withValues(alpha: 0.75),
-                        borderRadius: BorderRadius.circular(50),
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 12),
+                TextField(
+                  controller: _promptCtrl,
+                  onChanged: c.updateOrderPrompt,
+                  maxLines: 3,
+                  minLines: 2,
+                  decoration: InputDecoration(
+                    hintText:
+                        tr('Contoh: Besok 50 pecel lele, sebelum jam 06.00'),
+                    filled: true,
+                    fillColor: cs.surface,
+                    border: OutlineInputBorder(
+                      borderRadius: BorderRadius.circular(14),
+                      borderSide: BorderSide(
+                        color: cs.outline.withValues(alpha: 0.35),
                       ),
-                      child: Row(
-                        mainAxisSize: MainAxisSize.min,
-                        children: [
-                          Icon(Icons.menu_book_rounded,
-                              size: 14, color: cs.primary),
-                          const SizedBox(width: 5),
-                          Text(
-                            'Menu Tersimpan',
-                            style: tt.labelSmall?.copyWith(
-                              fontWeight: FontWeight.w700,
-                              color: cs.primary,
-                            ),
-                          ),
-                          const SizedBox(width: 2),
-                          Icon(Icons.keyboard_arrow_down_rounded,
-                              size: 16, color: cs.primary),
-                        ],
+                    ),
+                    enabledBorder: OutlineInputBorder(
+                      borderRadius: BorderRadius.circular(14),
+                      borderSide: BorderSide(
+                        color: cs.outline.withValues(alpha: 0.35),
                       ),
                     ),
                   ),
-                ],
-              ),
-              const SizedBox(height: 12),
-              TextField(
-                controller: _promptCtrl,
-                onChanged: c.updateOrderPrompt,
-                maxLines: 3,
-                minLines: 2,
-                decoration: InputDecoration(
-                  hintText:
-                      tr('Contoh: Besok 50 pecel lele, sebelum jam 06.00'),
-                  border: OutlineInputBorder(
-                    borderRadius: BorderRadius.circular(16),
+                ),
+                const SizedBox(height: 14),
+                SizedBox(
+                  width: double.infinity,
+                  height: 48,
+                  child: FilledButton.icon(
+                    style: FilledButton.styleFrom(
+                      backgroundColor: JinawiColors.emeraldPrimary,
+                      shape: const StadiumBorder(),
+                    ),
+                    onPressed: c.isAgentRunning
+                        ? null
+                        : () {
+                            setState(() => _editingPrompt = false);
+                            _handleRunAnalysis(c);
+                          },
+                    icon: c.isAgentRunning
+                        ? const SizedBox(
+                            width: 18,
+                            height: 18,
+                            child: CircularProgressIndicator(
+                              strokeWidth: 2,
+                              color: Colors.white,
+                            ),
+                          )
+                        : const Icon(Icons.auto_awesome_rounded, size: 19),
+                    label: Text(
+                      c.isAgentRunning
+                          ? 'Jinawi AI sedang bekerja...'
+                          : 'Cari Harga & Hitung Margin',
+                      style: const TextStyle(fontWeight: FontWeight.w700),
+                    ),
                   ),
                 ),
-              ),
-              const SizedBox(height: 14),
-              SizedBox(
-                width: double.infinity,
-                height: 48,
-                child: FilledButton.icon(
-                  onPressed:
-                      c.isAgentRunning ? null : () => _handleRunAnalysis(c),
-                  icon: c.isAgentRunning
-                      ? SizedBox(
-                          width: 18,
-                          height: 18,
-                          child: CircularProgressIndicator(
-                            strokeWidth: 2,
-                            color: cs.onPrimary,
-                          ),
-                        )
-                      : const Icon(Icons.auto_awesome_rounded, size: 19),
-                  label: Text(
-                    c.isAgentRunning
-                        ? 'Jinawi AI sedang bekerja...'
-                        : 'Cari Harga & Hitung Margin',
+                const SizedBox(height: 8),
+                SizedBox(
+                  width: double.infinity,
+                  height: 44,
+                  child: OutlinedButton.icon(
+                    style: OutlinedButton.styleFrom(
+                      shape: const StadiumBorder(),
+                    ),
+                    onPressed: widget.onOpenCompare,
+                    icon: const Icon(Icons.storefront_rounded, size: 17),
+                    label: const Text('Bandingkan Paket Toko'),
                   ),
                 ),
-              ),
-              const SizedBox(height: 8),
-              SizedBox(
-                width: double.infinity,
-                height: 44,
-                child: OutlinedButton.icon(
-                  onPressed: widget.onOpenCompare,
-                  icon: const Icon(Icons.storefront_rounded, size: 17),
-                  label: const Text('Bandingkan Paket Toko'),
-                ),
-              ),
-            ],
+              ],
+            ),
           ),
-        ),
+        ],
         if (c.isAgentRunning) ...[
-          const SizedBox(height: 12),
+          const SizedBox(height: 16),
           _buildAiWorkingCard(context),
-        ] else if (c.hasUserRunAgent && c.editableNeeds.isNotEmpty) ...[
-          const SizedBox(height: 12),
+        ] else if (hasDrafted) ...[
+          if (_editingPrompt) const SizedBox(height: 16),
           _buildEditableNeedsCard(context, c),
         ],
       ],
@@ -692,139 +887,276 @@ class _AgentWorkflowScreenState extends State<AgentWorkflowScreen> {
     final run = c.activeRun;
     final selectedCount = c.editableNeeds.where((e) => e.selected).length;
 
-    return _SectionCard(
-      borderColor: cs.primary.withValues(alpha: 0.45),
-      borderWidth: 1.4,
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Row(
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        // Clean summary pill card matching Image 1
+        Container(
+          padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
+          decoration: BoxDecoration(
+            color: const Color(0xFFF3F5F8),
+            borderRadius: BorderRadius.circular(16),
+          ),
+          child: IntrinsicHeight(
+            child: Row(
+              children: [
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        run != null
+                            ? '${run.portions} porsi ${run.menuName}'
+                            : 'Daftar Bahan Dibutuhkan',
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: tt.titleMedium?.copyWith(
+                          fontWeight: FontWeight.w800,
+                          color: cs.onSurface,
+                        ),
+                      ),
+                      const SizedBox(height: 2),
+                      Text(
+                        run != null
+                            ? '${c.editableNeeds.length} bahan • sebelum ${formatHour(run.deadlineHour)}'
+                            : '${c.editableNeeds.length} bahan',
+                        style: tt.bodySmall?.copyWith(
+                          color: cs.onSurfaceVariant,
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+                VerticalDivider(
+                  width: 24,
+                  color: cs.outline.withValues(alpha: 0.35),
+                ),
+                InkWell(
+                  onTap: () => setState(() => _editingPrompt = !_editingPrompt),
+                  borderRadius: BorderRadius.circular(10),
+                  child: Padding(
+                    padding:
+                        const EdgeInsets.symmetric(horizontal: 6, vertical: 4),
+                    child: Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        Text(
+                          'Ubah',
+                          style: tt.labelLarge?.copyWith(
+                            fontWeight: FontWeight.w700,
+                            color: JinawiColors.emeraldPrimary,
+                          ),
+                        ),
+                        const SizedBox(width: 4),
+                        const Icon(
+                          Icons.edit_outlined,
+                          size: 16,
+                          color: JinawiColors.emeraldPrimary,
+                        ),
+                      ],
+                    ),
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ),
+        const SizedBox(height: 20),
+
+        // Detail Pesanan header + Tambah
+        Row(
+          mainAxisAlignment: MainAxisAlignment.spaceBetween,
+          children: [
+            Text(
+              'Detail Pesanan',
+              style: tt.titleMedium?.copyWith(
+                fontWeight: FontWeight.w800,
+                fontSize: 17,
+              ),
+            ),
+            TextButton.icon(
+              onPressed: () => _showAddIngredientDialog(context, c),
+              icon: const Icon(Icons.add_rounded, size: 17),
+              label: const Text('Tambah'),
+              style: TextButton.styleFrom(
+                foregroundColor: JinawiColors.emeraldPrimary,
+                padding: const EdgeInsets.symmetric(horizontal: 8),
+                visualDensity: VisualDensity.compact,
+              ),
+            ),
+          ],
+        ),
+        const SizedBox(height: 6),
+
+        // Clean hairline-divided ingredient list matching Image 1
+        ...List.generate(c.editableNeeds.length, (i) {
+          final item = c.editableNeeds[i];
+          final qtyLabel = item.quantityKg == item.quantityKg.roundToDouble()
+              ? item.quantityKg.round().toString()
+              : item.quantityKg.toStringAsFixed(1).replaceAll('.', ',');
+
+          return Column(
             children: [
+              Padding(
+                padding: const EdgeInsets.symmetric(vertical: 10),
+                child: Row(
+                  children: [
+                    SizedBox(
+                      width: 24,
+                      height: 24,
+                      child: Checkbox(
+                        value: item.selected,
+                        onChanged: (_) => c.toggleEditableNeed(item.key),
+                        activeColor: JinawiColors.emeraldPrimary,
+                        shape: RoundedRectangleBorder(
+                          borderRadius: BorderRadius.circular(5),
+                        ),
+                        visualDensity: VisualDensity.compact,
+                      ),
+                    ),
+                    const SizedBox(width: 10),
+                    Expanded(
+                      child: Text(
+                        item.name,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: tt.bodyMedium?.copyWith(
+                          fontWeight: FontWeight.w600,
+                          decoration:
+                              item.selected ? null : TextDecoration.lineThrough,
+                          color: item.selected
+                              ? cs.onSurface
+                              : cs.onSurfaceVariant.withValues(alpha: 0.5),
+                        ),
+                      ),
+                    ),
+                    if (item.selected) ...[
+                      _MiniQtyButton(
+                        icon: Icons.remove_rounded,
+                        onTap: () => c.updateEditableNeedQty(
+                          item.key,
+                          math.max(0.1, item.quantityKg - 0.5),
+                        ),
+                      ),
+                      SizedBox(
+                        width: 44,
+                        child: Text(
+                          qtyLabel,
+                          textAlign: TextAlign.center,
+                          style: tt.titleSmall?.copyWith(
+                            fontWeight: FontWeight.w800,
+                          ),
+                        ),
+                      ),
+                      _MiniQtyButton(
+                        icon: Icons.add_rounded,
+                        onTap: () => c.updateEditableNeedQty(
+                          item.key,
+                          item.quantityKg + 0.5,
+                        ),
+                      ),
+                      const SizedBox(width: 8),
+                      SizedBox(
+                        width: 22,
+                        child: Text(
+                          'kg',
+                          style: tt.bodySmall?.copyWith(
+                            color: cs.onSurfaceVariant,
+                            fontWeight: FontWeight.w600,
+                          ),
+                        ),
+                      ),
+                    ] else
+                      Text(
+                        'Sudah ada',
+                        style: tt.labelSmall?.copyWith(
+                          color: cs.onSurfaceVariant,
+                          fontStyle: FontStyle.italic,
+                        ),
+                      ),
+                  ],
+                ),
+              ),
+              Divider(
+                height: 1,
+                thickness: 0.7,
+                color: cs.outline.withValues(alpha: 0.22),
+              ),
+            ],
+          );
+        }),
+        const SizedBox(height: 18),
+
+        // Soft grey info card matching Image 1
+        Container(
+          width: double.infinity,
+          padding: const EdgeInsets.all(14),
+          decoration: BoxDecoration(
+            color: const Color(0xFFF3F5F8),
+            borderRadius: BorderRadius.circular(16),
+          ),
+          child: Row(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Icon(
+                Icons.info_rounded,
+                size: 20,
+                color: cs.onSurfaceVariant.withValues(alpha: 0.8),
+              ),
+              const SizedBox(width: 10),
               Expanded(
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
                     Text(
-                      run != null
-                          ? '${run.portions} porsi ${run.menuName}'
-                          : 'Daftar Bahan Dibutuhkan',
-                      style:
-                          tt.titleSmall?.copyWith(fontWeight: FontWeight.w800),
+                      'Perlu Diketahui',
+                      style: tt.labelLarge?.copyWith(
+                        fontWeight: FontWeight.w800,
+                        color: cs.onSurface,
+                      ),
                     ),
+                    const SizedBox(height: 2),
                     Text(
-                      'Centang & sesuaikan jumlah bahan yang perlu dibeli',
-                      style: tt.labelSmall?.copyWith(color: cs.onSurfaceVariant),
+                      'Jumlah bahan bisa diubah sebelum pesanan dikirim ke toko.',
+                      style: tt.bodySmall?.copyWith(
+                        color: cs.onSurfaceVariant,
+                        height: 1.38,
+                      ),
                     ),
                   ],
                 ),
               ),
-              TextButton.icon(
-                onPressed: () => _showAddIngredientDialog(context, c),
-                icon: const Icon(Icons.add_rounded, size: 16),
-                label: const Text('Tambah'),
-                style: TextButton.styleFrom(
-                  padding: const EdgeInsets.symmetric(horizontal: 8),
-                  visualDensity: VisualDensity.compact,
-                ),
-              ),
             ],
           ),
-          const SizedBox(height: 8),
-          ...c.editableNeeds.map((item) {
-            return Container(
-              margin: const EdgeInsets.only(bottom: 6),
-              padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 6),
-              decoration: BoxDecoration(
-                color: item.selected
-                    ? cs.surfaceContainerHighest.withValues(alpha: 0.35)
-                    : cs.surfaceContainerHighest.withValues(alpha: 0.14),
-                borderRadius: BorderRadius.circular(12),
-                border: Border.all(
-                  color: item.selected
-                      ? cs.outline.withValues(alpha: 0.6)
-                      : cs.outline.withValues(alpha: 0.25),
-                ),
-              ),
-              child: Row(
-                children: [
-                  SizedBox(
-                    width: 28,
-                    height: 28,
-                    child: Checkbox(
-                      value: item.selected,
-                      onChanged: (_) => c.toggleEditableNeed(item.key),
-                      visualDensity: VisualDensity.compact,
-                    ),
-                  ),
-                  const SizedBox(width: 6),
-                  Expanded(
-                    child: Text(
-                      item.name,
-                      style: tt.bodySmall?.copyWith(
-                        fontWeight: FontWeight.w700,
-                        decoration:
-                            item.selected ? null : TextDecoration.lineThrough,
-                        color: item.selected
-                            ? cs.onSurface
-                            : cs.onSurfaceVariant.withValues(alpha: 0.6),
-                      ),
-                      overflow: TextOverflow.ellipsis,
-                    ),
-                  ),
-                  if (item.selected) ...[
-                    _MiniQtyButton(
-                      icon: Icons.remove_rounded,
-                      onTap: () => c.updateEditableNeedQty(
-                        item.key,
-                        math.max(0.1, item.quantityKg - 0.5),
-                      ),
-                    ),
-                    Padding(
-                      padding: const EdgeInsets.symmetric(horizontal: 7),
-                      child: Text(
-                        formatKg(item.quantityKg),
-                        style: tt.labelMedium
-                            ?.copyWith(fontWeight: FontWeight.w800),
-                      ),
-                    ),
-                    _MiniQtyButton(
-                      icon: Icons.add_rounded,
-                      onTap: () => c.updateEditableNeedQty(
-                        item.key,
-                        item.quantityKg + 0.5,
-                      ),
-                    ),
-                  ] else
-                    Text(
-                      'Sudah ada',
-                      style: tt.labelSmall?.copyWith(
-                        color: cs.onSurfaceVariant,
-                        fontStyle: FontStyle.italic,
-                      ),
-                    ),
-                ],
-              ),
-            );
-          }),
-          const SizedBox(height: 10),
-          SizedBox(
-            width: double.infinity,
-            height: 48,
-            child: FilledButton.icon(
-              onPressed: selectedCount > 0
-                  ? () {
-                      if (c.confirmEditableNeeds()) {
-                        setState(() => _step = 1);
-                      }
+        ),
+        const SizedBox(height: 20),
+
+        // Primary pill CTA matching Image 1
+        SizedBox(
+          width: double.infinity,
+          height: 52,
+          child: FilledButton.icon(
+            style: FilledButton.styleFrom(
+              backgroundColor: JinawiColors.emeraldPrimary,
+              foregroundColor: Colors.white,
+              shape: const StadiumBorder(),
+            ),
+            onPressed: selectedCount > 0
+                ? () {
+                    if (c.confirmEditableNeeds()) {
+                      setState(() => _step = 1);
                     }
-                  : null,
-              iconAlignment: IconAlignment.end,
-              icon: const Icon(Icons.arrow_forward_rounded, size: 18),
-              label: Text('Konfirmasi $selectedCount Bahan & ke Toko'),
+                  }
+                : null,
+            iconAlignment: IconAlignment.end,
+            icon: const Icon(Icons.arrow_forward_rounded, size: 19),
+            label: const Text(
+              'Lanjut ke Pilih Toko',
+              style: TextStyle(fontWeight: FontWeight.w700, fontSize: 15),
             ),
           ),
-        ],
-      ),
+        ),
+      ],
     );
   }
 
@@ -919,457 +1251,434 @@ class _AgentWorkflowScreenState extends State<AgentWorkflowScreen> {
   ) {
     final cs = Theme.of(context).colorScheme;
     final tt = Theme.of(context).textTheme;
-
-    return ListView(
-      padding: const EdgeInsets.fromLTRB(16, 4, 16, 20),
-      children: [
-        _SectionCard(
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              InkWell(
-                onTap: () => setState(
-                  () => _ingredientsExpanded = !_ingredientsExpanded,
-                ),
-                child: Row(
-                  children: [
-                    Container(
-                      width: 32,
-                      height: 32,
-                      decoration: BoxDecoration(
-                        color: cs.primaryContainer,
-                        borderRadius: BorderRadius.circular(10),
-                      ),
-                      child: Icon(Icons.auto_awesome_rounded,
-                          color: cs.primary, size: 17),
-                    ),
-                    const SizedBox(width: 10),
-                    Expanded(
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Text(
-                            '${run.portions} porsi ${run.menuName}',
-                            style: tt.titleSmall
-                                ?.copyWith(fontWeight: FontWeight.w800),
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                          ),
-                          Text(
-                            '${run.needs.length} bahan • sebelum ${formatHour(run.deadlineHour)} • ketuk rincian',
-                            style: tt.labelSmall?.copyWith(color: cs.primary),
-                          ),
-                        ],
-                      ),
-                    ),
-                    Icon(
-                      _ingredientsExpanded
-                          ? Icons.expand_less_rounded
-                          : Icons.expand_more_rounded,
-                      color: cs.onSurfaceVariant,
-                    ),
-                  ],
-                ),
-              ),
-              if (_ingredientsExpanded) ...[
-                const SizedBox(height: 10),
-                if (c.lastAiOrderSummary != null &&
-                    c.lastAiOrderSummary!.trim().isNotEmpty) ...[
-                  Text(
-                    c.lastAiOrderSummary!,
-                    style: tt.bodySmall?.copyWith(color: cs.onSurfaceVariant),
-                  ),
-                  const SizedBox(height: 8),
-                ],
-                Wrap(
-                  spacing: 6,
-                  runSpacing: 6,
-                  children: run.needs.map((n) {
-                    return Container(
-                      padding: const EdgeInsets.symmetric(
-                        horizontal: 9,
-                        vertical: 4,
-                      ),
-                      decoration: BoxDecoration(
-                        color: cs.surfaceContainerHighest.withValues(alpha: 0.55),
-                        borderRadius: BorderRadius.circular(50),
-                      ),
-                      child: Text(
-                        '${n.name}: ${formatKg(n.quantityKg)}',
-                        style: tt.labelSmall
-                            ?.copyWith(fontWeight: FontWeight.w700),
-                      ),
-                    );
-                  }).toList(),
-                ),
-              ],
-            ],
-          ),
-        ),
-        const SizedBox(height: 12),
-
-        if (!run.gate1Approved)
-          _buildGate1Card(context, c, run)
-        else ...[
-          _buildLiveStatusBanner(context, c, run),
-          const SizedBox(height: 12),
-          _buildMultiStoreOverviewCard(context, c, run),
-        ],
-      ],
-    );
-  }
-
-  Widget _buildLiveStatusBanner(
-    BuildContext context,
-    JinawiController c,
-    ProcurementRun run,
-  ) {
-    final cs = Theme.of(context).colorScheme;
-    final tt = Theme.of(context).textTheme;
     final isTelegramLive = run.activeChannelCode == 'telegram';
-    final bannerText = c.liveAgentEventBanner ??
-        run.channelFallbackNotice ??
-        'Agen sudah menghubungi ${run.selectedStoreIds.length} toko.';
 
-    final bgColor = c.liveAgentEventIsAlert
-        ? cs.errorContainer.withValues(alpha: 0.78)
-        : (c.liveNegotiationFinished
-            ? cs.primaryContainer.withValues(alpha: 0.85)
-            : cs.secondaryContainer.withValues(alpha: 0.8));
-    final fgColor = c.liveAgentEventIsAlert
-        ? cs.onErrorContainer
-        : (c.liveNegotiationFinished
-            ? cs.primary
-            : cs.onSecondaryContainer);
-
-    return Container(
-      padding: const EdgeInsets.all(12),
-      decoration: BoxDecoration(
-        color: bgColor,
-        borderRadius: BorderRadius.circular(18),
-        border: Border.all(color: fgColor.withValues(alpha: 0.25)),
-      ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
+    // STATE A: Pilih Toko (Image 2)
+    if (!run.gate1Approved) {
+      final distinctStores = c.subscribedStores;
+      return ListView(
+        padding: const EdgeInsets.fromLTRB(20, 4, 20, 24),
         children: [
-          Row(
-            children: [
-              if (c.isPollingTelegram && !c.liveNegotiationFinished)
-                SizedBox(
-                  width: 15,
-                  height: 15,
-                  child: CircularProgressIndicator(
-                    strokeWidth: 2,
-                    color: fgColor,
-                  ),
-                )
-              else
-                Icon(
-                  c.liveNegotiationFinished
-                      ? Icons.check_circle_rounded
-                      : (c.liveAgentEventIsAlert
-                          ? Icons.swap_horiz_rounded
-                          : Icons.notifications_active_rounded),
-                  size: 17,
-                  color: fgColor,
-                ),
-              const SizedBox(width: 8),
-              Expanded(
-                child: Text(
-                  c.liveNegotiationFinished
-                      ? 'Negosiasi Selesai • Harga Final'
-                      : (c.liveNegotiationRound > 0
-                          ? 'Agen Sedang Negosiasi (Putaran ${c.liveNegotiationRound})'
-                          : 'Status Agen Real-Time'),
-                  style: tt.labelMedium?.copyWith(
-                    fontWeight: FontWeight.w800,
-                    color: fgColor,
-                  ),
-                ),
-              ),
-              if (isTelegramLive)
-                InkWell(
-                  onTap: c.isCheckingTelegram
-                      ? null
-                      : () => c.pollTelegramRepliesNow(silent: false),
-                  borderRadius: BorderRadius.circular(50),
-                  child: Container(
-                    padding:
-                        const EdgeInsets.symmetric(horizontal: 9, vertical: 4),
+          Container(
+            padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+            decoration: BoxDecoration(
+              color: const Color(0xFFF3F5F8),
+              borderRadius: BorderRadius.circular(16),
+            ),
+            child: IntrinsicHeight(
+              child: Row(
+                children: [
+                  Container(
+                    width: 36,
+                    height: 36,
                     decoration: BoxDecoration(
-                      color: cs.surface.withValues(alpha: 0.85),
-                      borderRadius: BorderRadius.circular(50),
+                      color: const Color(0xFFE7F5EC),
+                      borderRadius: BorderRadius.circular(10),
                     ),
-                    child: Row(
-                      mainAxisSize: MainAxisSize.min,
+                    child: const Icon(
+                      Icons.shopping_bag_rounded,
+                      color: JinawiColors.emeraldPrimary,
+                      size: 19,
+                    ),
+                  ),
+                  const SizedBox(width: 12),
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
-                        Icon(Icons.sync_rounded, size: 13, color: cs.primary),
-                        const SizedBox(width: 4),
                         Text(
-                          c.isCheckingTelegram ? 'Cek...' : 'Cek Balasan',
-                          style: tt.labelSmall?.copyWith(
-                            fontWeight: FontWeight.w700,
-                            color: cs.primary,
-                          ),
+                          '${run.portions} porsi ${run.menuName}',
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: tt.titleSmall
+                              ?.copyWith(fontWeight: FontWeight.w800),
+                        ),
+                        Text(
+                          '${run.needs.length} bahan • sebelum ${formatHour(run.deadlineHour)}',
+                          style: tt.labelSmall
+                              ?.copyWith(color: cs.onSurfaceVariant),
                         ),
                       ],
                     ),
                   ),
-                ),
-            ],
-          ),
-          const SizedBox(height: 6),
-          Text(
-            bannerText,
-            style: tt.bodySmall?.copyWith(
-              color: fgColor,
-              fontWeight: FontWeight.w600,
-              height: 1.35,
-            ),
-          ),
-        ],
-      ),
-    );
-  }
-
-  Widget _buildMultiStoreOverviewCard(
-    BuildContext context,
-    JinawiController c,
-    ProcurementRun run,
-  ) {
-    final cs = Theme.of(context).colorScheme;
-    final tt = Theme.of(context).textTheme;
-
-    final selectedIds = run.selectedStoreIds.isNotEmpty
-        ? run.selectedStoreIds
-        : run.chatTranscript.map((m) => m.storeId).toSet();
-
-    // Group quotes per selected store so we show REAL comparison (price, shipping, delivery time)
-    final quotesByStore = <String, List<StoreQuote>>{};
-    for (final q in run.quotes) {
-      if (selectedIds.contains(q.store.id)) {
-        quotesByStore.putIfAbsent(q.store.id, () => []).add(q);
-      }
-    }
-
-    // Group recommended basket items per store
-    final basketByStore = <String, List<BasketItem>>{};
-    for (final it in run.items) {
-      if (selectedIds.contains(it.storeId)) {
-        basketByStore.putIfAbsent(it.storeId, () => []).add(it);
-      }
-    }
-
-    final storeNames = <String, String>{};
-    for (final s in c.subscribedStores) {
-      if (selectedIds.contains(s.id)) storeNames[s.id] = s.name;
-    }
-    for (final m in run.chatTranscript) {
-      if (selectedIds.contains(m.storeId)) storeNames[m.storeId] = m.storeName;
-    }
-
-    final storeIds = storeNames.keys.toList();
-    final recommendedStoreCount = basketByStore.keys.length;
-
-    return Column(
-      children: [
-        // 1. Comparison per Store (Harga, Ongkir, Jam Antar) — NO Chat buttons here!
-        _SectionCard(
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Text(
-                'Ringkasan Penawaran Toko (${storeIds.length})',
-                style: tt.titleSmall?.copyWith(fontWeight: FontWeight.w800),
-              ),
-              Text(
-                'Perbandingan harga, ongkir & jam antar dari percakapan agen',
-                style: tt.labelSmall?.copyWith(color: cs.onSurfaceVariant),
-              ),
-              const SizedBox(height: 10),
-              ...storeIds.map((sid) {
-                final name = storeNames[sid] ?? sid;
-                final sQuotes = quotesByStore[sid] ?? const <StoreQuote>[];
-                final sBasket = basketByStore[sid] ?? const <BasketItem>[];
-                final hasLiveReply = run.chatTranscript
-                    .any((m) => m.storeId == sid && !m.fromAgent);
-                final isTelegramStore = run.activeChannelCode == 'telegram';
-                final waitingReply = isTelegramStore && !hasLiveReply;
-
-                final sampleQuote = sQuotes.firstOrNull;
-                final isLate = sampleQuote?.isLate ?? false;
-                final deliveryStr = sampleQuote != null
-                    ? formatHour(sampleQuote.deliveryHour)
-                    : '-';
-                final shippingStr = sampleQuote != null
-                    ? (sampleQuote.shippingFee == 0
-                        ? 'Gratis ongkir'
-                        : 'Ongkir ${formatRupiah(sampleQuote.shippingFee)}')
-                    : '';
-
-                final isPicked = sBasket.isNotEmpty;
-                final pickedSubtotal = sBasket.fold<int>(
-                  0,
-                  (sum, e) => sum + e.lineTotalWithShipping,
-                );
-
-                return Container(
-                  margin: const EdgeInsets.only(bottom: 8),
-                  padding: const EdgeInsets.all(11),
-                  decoration: BoxDecoration(
-                    color: isPicked
-                        ? cs.primaryContainer.withValues(alpha: 0.35)
-                        : cs.surfaceContainerHighest.withValues(alpha: 0.32),
-                    borderRadius: BorderRadius.circular(14),
-                    border: Border.all(
-                      color: isPicked
-                          ? cs.primary.withValues(alpha: 0.55)
-                          : cs.outline.withValues(alpha: 0.55),
+                  VerticalDivider(
+                    width: 20,
+                    color: cs.outline.withValues(alpha: 0.35),
+                  ),
+                  InkWell(
+                    onTap: () => setState(() => _step = 0),
+                    child: Padding(
+                      padding: const EdgeInsets.symmetric(horizontal: 4),
+                      child: Row(
+                        children: [
+                          Text(
+                            'Ubah',
+                            style: tt.labelLarge?.copyWith(
+                              fontWeight: FontWeight.w700,
+                              color: JinawiColors.emeraldPrimary,
+                            ),
+                          ),
+                          const SizedBox(width: 3),
+                          const Icon(
+                            Icons.edit_outlined,
+                            size: 15,
+                            color: JinawiColors.emeraldPrimary,
+                          ),
+                        ],
+                      ),
                     ),
                   ),
+                ],
+              ),
+            ),
+          ),
+          const SizedBox(height: 20),
+          Row(
+            children: [
+              Expanded(
+                child: Text(
+                  'Pilih Toko',
+                  style: tt.titleLarge?.copyWith(fontWeight: FontWeight.w800),
+                ),
+              ),
+              TextButton.icon(
+                onPressed: () => _showQuickAddStoreSheet(context, c),
+                icon: const Icon(Icons.add_rounded, size: 17),
+                label: const Text('Tambah Toko'),
+                style: TextButton.styleFrom(
+                  foregroundColor: JinawiColors.emeraldPrimary,
+                  visualDensity: VisualDensity.compact,
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 4),
+          Text(
+            'Pilih toko yang akan dihubungi agen untuk mengecek harga dan stok.',
+            style: tt.bodySmall?.copyWith(color: cs.onSurfaceVariant),
+          ),
+          const SizedBox(height: 14),
+          ...distinctStores.map((store) {
+            final selected = run.selectedStoreIds.contains(store.id);
+            final hasRealHistory = c.orderHistory.any(
+              (o) =>
+                  o.status == ApprovalStatus.confirmed &&
+                  o.storesSummary
+                      .toLowerCase()
+                      .contains(store.name.toLowerCase()),
+            );
+            final isLiveChatId =
+                RegExp(r'^-?\d{6,}$').hasMatch(store.phoneWa.trim());
+            final badgeText = hasRealHistory
+                ? '⚡ Rekomendasi'
+                : (isLiveChatId ? '⚡ Telegram Live' : 'Toko Langganan');
+            final highlightBadge = hasRealHistory || isLiveChatId;
+            return Padding(
+              padding: const EdgeInsets.only(bottom: 10),
+              child: InkWell(
+                onTap: () => c.toggleStoreForGate1(store.id),
+                borderRadius: BorderRadius.circular(18),
+                child: AnimatedContainer(
+                  duration: const Duration(milliseconds: 160),
+                  padding: const EdgeInsets.all(14),
+                  decoration: BoxDecoration(
+                    color: selected ? const Color(0xFFF0FAF3) : cs.surface,
+                    borderRadius: BorderRadius.circular(18),
+                    border: Border.all(
+                      color: selected
+                          ? JinawiColors.emeraldPrimary
+                          : cs.outline.withValues(alpha: 0.35),
+                      width: selected ? 1.5 : 1,
+                    ),
+                  ),
+                  child: Row(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Padding(
+                        padding: const EdgeInsets.only(top: 2),
+                        child: Icon(
+                          selected
+                              ? Icons.check_circle_rounded
+                              : Icons.radio_button_unchecked_rounded,
+                          color: selected
+                              ? JinawiColors.emeraldPrimary
+                              : cs.onSurfaceVariant.withValues(alpha: 0.55),
+                          size: 22,
+                        ),
+                      ),
+                      const SizedBox(width: 12),
+                      Expanded(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Text(
+                              store.name,
+                              style: tt.titleSmall?.copyWith(
+                                fontWeight: FontWeight.w800,
+                              ),
+                            ),
+                            const SizedBox(height: 3),
+                            Row(
+                              children: [
+                                Icon(
+                                  Icons.schedule_rounded,
+                                  size: 13,
+                                  color: cs.onSurfaceVariant,
+                                ),
+                                const SizedBox(width: 4),
+                                Expanded(
+                                  child: Text(
+                                    'Est. sebelum ${formatHour(run.deadlineHour)}${store.note.isNotEmpty ? ' • ${store.note}' : ''}',
+                                    maxLines: 1,
+                                    overflow: TextOverflow.ellipsis,
+                                    style: tt.labelSmall?.copyWith(
+                                      color: cs.onSurfaceVariant,
+                                    ),
+                                  ),
+                                ),
+                              ],
+                            ),
+                            const SizedBox(height: 8),
+                            Container(
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: 9,
+                                vertical: 3,
+                              ),
+                              decoration: BoxDecoration(
+                                color: highlightBadge
+                                    ? const Color(0xFFE1F3E7)
+                                    : const Color(0xFFF1F3F6),
+                                borderRadius: BorderRadius.circular(50),
+                              ),
+                              child: Text(
+                                badgeText,
+                                style: tt.labelSmall?.copyWith(
+                                  fontWeight: FontWeight.w700,
+                                  color: highlightBadge
+                                      ? JinawiColors.emeraldDark
+                                      : cs.onSurfaceVariant,
+                                ),
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+            );
+          }),
+          const SizedBox(height: 6),
+          Container(
+            width: double.infinity,
+            padding: const EdgeInsets.all(14),
+            decoration: BoxDecoration(
+              color: const Color(0xFFF3F5F8),
+              borderRadius: BorderRadius.circular(16),
+            ),
+            child: Row(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Icon(
+                  Icons.info_rounded,
+                  size: 19,
+                  color: cs.onSurfaceVariant.withValues(alpha: 0.8),
+                ),
+                const SizedBox(width: 10),
+                Expanded(
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
-                      Row(
-                        children: [
-                          Expanded(
-                            child: Text(
-                              name,
-                              style: tt.bodyMedium
-                                  ?.copyWith(fontWeight: FontWeight.w800),
-                              maxLines: 1,
-                              overflow: TextOverflow.ellipsis,
-                            ),
-                          ),
-                          _PillBadge(
-                            text: waitingReply
-                                ? 'Menunggu'
-                                : (isLate
-                                    ? 'Tiba $deliveryStr (Lewat)'
-                                    : (isPicked ? 'Direkomendasikan' : 'Cadangan')),
-                            bg: waitingReply
-                                ? cs.surfaceContainerHighest
-                                : (isLate
-                                    ? cs.errorContainer
-                                    : (isPicked
-                                        ? cs.primaryContainer
-                                        : cs.secondaryContainer)),
-                            fg: waitingReply
-                                ? cs.onSurfaceVariant
-                                : (isLate ? cs.error : cs.primary),
-                          ),
-                        ],
+                      Text(
+                        'Informasi',
+                        style: tt.labelLarge
+                            ?.copyWith(fontWeight: FontWeight.w800),
                       ),
-                      const SizedBox(height: 4),
-                      if (waitingReply)
-                        Text(
-                          'Menunggu balasan harga & jam antar dari toko...',
-                          style: tt.labelSmall
-                              ?.copyWith(color: cs.onSurfaceVariant),
-                        )
-                      else ...[
-                        Text(
-                          'Antar $deliveryStr • $shippingStr',
-                          style: tt.labelSmall?.copyWith(
-                            color: isLate ? cs.error : cs.onSurfaceVariant,
-                            fontWeight: FontWeight.w600,
-                          ),
+                      const SizedBox(height: 2),
+                      Text(
+                        'Agen akan menghubungi toko yang dipilih untuk menanyakan harga dan stok (belum memesan).',
+                        style: tt.bodySmall?.copyWith(
+                          color: cs.onSurfaceVariant,
+                          height: 1.38,
                         ),
-                        if (isPicked) ...[
-                          const SizedBox(height: 3),
-                          Text(
-                            'Dipilih untuk ${sBasket.length} bahan • ${formatRupiah(pickedSubtotal)}',
-                            style: tt.labelSmall?.copyWith(
-                              color: cs.primary,
-                              fontWeight: FontWeight.w800,
-                            ),
-                          ),
-                        ],
-                      ],
+                      ),
                     ],
                   ),
-                );
-              }),
-            ],
+                ),
+              ],
+            ),
           ),
-        ),
-        const SizedBox(height: 10),
+        ],
+      );
+    }
 
-        // 2. Concrete Agent Recommendation Summary (1 Store vs Split Stores)
-        if (run.items.isNotEmpty &&
-            (run.activeChannelCode != 'telegram' || c.liveReplyCount > 0))
-          _SectionCard(
-            borderColor: JinawiColors.emeraldPrimary.withValues(alpha: 0.55),
-            borderWidth: 1.5,
+    // STATE B: Sedang Negosiasi Harga (Image 3)
+    if (isTelegramLive && !c.liveNegotiationFinished) {
+      final selectedIds = run.selectedStoreIds.toList();
+      return ListView(
+        padding: const EdgeInsets.fromLTRB(20, 4, 20, 24),
+        children: [
+          Container(
+            padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+            decoration: BoxDecoration(
+              color: const Color(0xFFEFF8F2),
+              borderRadius: BorderRadius.circular(16),
+            ),
+            child: Row(
+              children: [
+                const Icon(
+                  Icons.storefront_rounded,
+                  color: JinawiColors.emeraldPrimary,
+                  size: 20,
+                ),
+                const SizedBox(width: 10),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        '${run.portions} porsi ${run.menuName}',
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: tt.titleSmall
+                            ?.copyWith(fontWeight: FontWeight.w800),
+                      ),
+                      Text(
+                        '${run.needs.length} bahan • sebelum ${formatHour(run.deadlineHour)}',
+                        style: tt.labelSmall
+                            ?.copyWith(color: cs.onSurfaceVariant),
+                      ),
+                    ],
+                  ),
+                ),
+                TextButton.icon(
+                  onPressed: c.isCheckingTelegram
+                      ? null
+                      : () => c.pollTelegramRepliesNow(silent: false),
+                  icon: const Icon(Icons.sync_rounded, size: 16),
+                  label: const Text('Cek'),
+                  style: TextButton.styleFrom(
+                    foregroundColor: JinawiColors.emeraldPrimary,
+                    visualDensity: VisualDensity.compact,
+                  ),
+                ),
+              ],
+            ),
+          ),
+          const SizedBox(height: 28),
+          Center(
+            child: SizedBox(
+              width: 72,
+              height: 72,
+              child: CircularProgressIndicator(
+                strokeWidth: 5.5,
+                color: JinawiColors.emeraldPrimary,
+                backgroundColor: const Color(0xFFDCEEE2),
+              ),
+            ),
+          ),
+          const SizedBox(height: 20),
+          Text(
+            'Sedang Negosiasi Harga',
+            textAlign: TextAlign.center,
+            style: tt.titleLarge?.copyWith(fontWeight: FontWeight.w800),
+          ),
+          const SizedBox(height: 6),
+          Text(
+            'Agen sedang menghubungi beberapa toko untuk mendapatkan harga terbaik.',
+            textAlign: TextAlign.center,
+            style: tt.bodySmall?.copyWith(
+              color: cs.onSurfaceVariant,
+              height: 1.4,
+            ),
+          ),
+          const SizedBox(height: 22),
+          Container(
+            padding: const EdgeInsets.all(16),
+            decoration: BoxDecoration(
+              color: cs.surface,
+              borderRadius: BorderRadius.circular(18),
+              border: Border.all(color: cs.outline.withValues(alpha: 0.25)),
+            ),
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                Row(
-                  children: [
-                    Icon(Icons.auto_awesome_rounded,
-                        size: 18, color: cs.primary),
-                    const SizedBox(width: 7),
-                    Expanded(
-                      child: Text(
-                        recommendedStoreCount > 1
-                            ? 'Rekomendasi Agen: Pecah ke $recommendedStoreCount Toko'
-                            : 'Rekomendasi Agen: Beli di ${run.items.first.storeName}',
-                        style: tt.titleSmall?.copyWith(
-                          fontWeight: FontWeight.w800,
-                          color: cs.primary,
-                        ),
-                      ),
-                    ),
-                  ],
-                ),
-                const SizedBox(height: 4),
                 Text(
-                  'Dipilih paling efisien berdasarkan harga bahan, ongkir & ketepatan jam antar (< ${formatHour(run.deadlineHour)}):',
-                  style: tt.labelSmall?.copyWith(color: cs.onSurfaceVariant),
+                  'Toko yang sedang dihubungi',
+                  style: tt.labelLarge?.copyWith(fontWeight: FontWeight.w700),
                 ),
-                const SizedBox(height: 8),
-                ...run.items.map((it) {
-                  final qty = DeterministicEngine.formatQtyPlain(
-                    it.quantityKg,
-                    it.unitLabel,
-                  );
+                const SizedBox(height: 12),
+                ...selectedIds.map((sid) {
+                  final storeName = c.subscribedStores
+                          .where((s) => s.id == sid)
+                          .firstOrNull
+                          ?.name ??
+                      sid;
+                  final hasReply = run.chatTranscript
+                      .any((m) => m.storeId == sid && !m.fromAgent);
                   return Padding(
-                    padding: const EdgeInsets.only(bottom: 4),
+                    padding: const EdgeInsets.only(bottom: 12),
                     child: Row(
                       children: [
+                        const Icon(
+                          Icons.storefront_rounded,
+                          size: 20,
+                          color: JinawiColors.emeraldPrimary,
+                        ),
+                        const SizedBox(width: 10),
                         Expanded(
                           child: Text(
-                            '${it.ingredientName} ($qty) → ${it.storeName}',
-                            style: tt.labelMedium
-                                ?.copyWith(fontWeight: FontWeight.w700),
+                            storeName,
+                            maxLines: 1,
                             overflow: TextOverflow.ellipsis,
+                            style: tt.bodyMedium
+                                ?.copyWith(fontWeight: FontWeight.w700),
                           ),
                         ),
-                        Text(
-                          formatRupiah(it.lineTotalWithShipping),
-                          style: tt.labelMedium?.copyWith(
-                            fontWeight: FontWeight.w800,
-                            color: cs.primary,
+                        Container(
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 10,
+                            vertical: 4,
+                          ),
+                          decoration: BoxDecoration(
+                            color: hasReply
+                                ? const Color(0xFFE5F6EB)
+                                : const Color(0xFFF1F4F8),
+                            borderRadius: BorderRadius.circular(50),
+                          ),
+                          child: Text(
+                            hasReply ? '• Sedang Diskusi' : 'Menunggu',
+                            style: tt.labelSmall?.copyWith(
+                              fontWeight: FontWeight.w700,
+                              color: hasReply
+                                  ? JinawiColors.emeraldPrimary
+                                  : cs.onSurfaceVariant,
+                            ),
                           ),
                         ),
                       ],
                     ),
                   );
                 }),
-                const Divider(height: 14),
+                Divider(color: cs.outline.withValues(alpha: 0.22)),
+                const SizedBox(height: 6),
                 Row(
-                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                  crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    Text(
-                      'Total Estimasi Belanja',
-                      style: tt.labelMedium
-                          ?.copyWith(fontWeight: FontWeight.w700),
+                    Icon(
+                      Icons.info_outline_rounded,
+                      size: 16,
+                      color: cs.onSurfaceVariant,
                     ),
-                    Text(
-                      formatRupiah(run.totalSpend),
-                      style: tt.titleSmall?.copyWith(
-                        fontWeight: FontWeight.w800,
-                        color: cs.primary,
+                    const SizedBox(width: 8),
+                    Expanded(
+                      child: Text(
+                        'Kami akan merekomendasikan pilihan terbaik setelah semua toko memberikan penawaran.',
+                        style: tt.labelSmall?.copyWith(
+                          color: cs.onSurfaceVariant,
+                          height: 1.38,
+                        ),
                       ),
                     ),
                   ],
@@ -1377,91 +1686,386 @@ class _AgentWorkflowScreenState extends State<AgentWorkflowScreen> {
               ],
             ),
           ),
-      ],
-    );
-  }
-
-  Widget _buildGate1Card(
-    BuildContext context,
-    JinawiController c,
-    ProcurementRun run,
-  ) {
-    final cs = Theme.of(context).colorScheme;
-    final tt = Theme.of(context).textTheme;
-    final seen = <String>{};
-    final distinctStores = <StoreProfile>[];
-    for (final q in run.quotes) {
-      if (!c.isSubscribedStore(q.store)) continue;
-      if (seen.add(q.store.id)) distinctStores.add(q.store);
-    }
-
-    return _SectionCard(
-      borderColor: cs.primary.withValues(alpha: 0.55),
-      borderWidth: 1.8,
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          _StepHeader(
-            number: 2,
-            title: 'Gerbang 1: Hubungi Toko',
-            subtitle: 'Pilih toko yang boleh ditanyai harga oleh agen',
-            trailing: _PillBadge(
-              text: c.profile.whatsappMode == WhatsAppMode.telegram
-                  ? 'Telegram Live'
-                  : 'Mode: ${c.profile.whatsappMode.code}',
-              bg: cs.secondaryContainer,
-              fg: cs.primary,
-            ),
-          ),
-          const SizedBox(height: 10),
-          Text(
-            'Ketuk toko untuk memilih atau membatalkan:',
-            style: tt.bodySmall,
-          ),
-          const SizedBox(height: 8),
-          Wrap(
-            spacing: 8,
-            runSpacing: 6,
-            children: distinctStores.map((store) {
-              final selected = run.selectedStoreIds.contains(store.id);
-              final suffix =
-                  run.recommendedStoreIds.contains(store.id) ? ' ★' : '';
-              return FilterChip(
-                label: Text('${store.name}$suffix'),
-                selected: selected,
-                onSelected: (_) => c.toggleStoreForGate1(store.id),
-              );
-            }).toList(),
-          ),
           const SizedBox(height: 14),
-          SizedBox(
-            width: double.infinity,
-            height: 50,
-            child: FilledButton.icon(
-              onPressed: run.selectedStoreIds.isNotEmpty
-                  ? c.approveGate1AndChatStores
-                  : null,
-              icon: const Icon(Icons.send_rounded, size: 18),
-              label: Text(
-                'Setujui & Hubungi ${run.selectedStoreIds.length} Toko (G1)',
-              ),
-            ),
-          ),
-          const SizedBox(height: 10),
           Container(
-            width: double.infinity,
-            padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
+            padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
             decoration: BoxDecoration(
-              color: cs.surfaceContainerHighest.withValues(alpha: 0.45),
-              borderRadius: BorderRadius.circular(12),
+              color: const Color(0xFFEFF8F2),
+              borderRadius: BorderRadius.circular(16),
             ),
-            child: Text(
-              'Agen hanya bertanya harga & stok (belum memesan). Pemesanan final baru dikirim di Langkah 4 setelah kamu setujui.',
-              style: tt.labelSmall,
+            child: Row(
+              mainAxisAlignment: MainAxisAlignment.center,
+              children: [
+                const Icon(
+                  Icons.schedule_rounded,
+                  color: JinawiColors.emeraldDark,
+                  size: 22,
+                ),
+                const SizedBox(width: 10),
+                Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      'Estimasi waktu proses',
+                      style: tt.labelSmall?.copyWith(
+                        color: JinawiColors.emeraldDark,
+                      ),
+                    ),
+                    Text(
+                      '1 – 3 menit',
+                      style: tt.titleSmall?.copyWith(
+                        fontWeight: FontWeight.w800,
+                        color: JinawiColors.emeraldDark,
+                      ),
+                    ),
+                  ],
+                ),
+              ],
             ),
           ),
         ],
-      ),
+      );
+    }
+
+    // STATE C: Negosiasi Selesai & Rekomendasi Agen (Image 5)
+    final groupedByStore = <String, List<BasketItem>>{};
+    for (final it in run.items) {
+      groupedByStore.putIfAbsent(it.storeId, () => []).add(it);
+    }
+    final selectedIds = run.selectedStoreIds.isNotEmpty
+        ? run.selectedStoreIds.toList()
+        : groupedByStore.keys.toList();
+    final recStoreNames = run.items.map((e) => e.storeName).toSet().toList();
+
+    return ListView(
+      padding: const EdgeInsets.fromLTRB(20, 4, 20, 24),
+      children: [
+        // Top soft-mint Negosiasi Selesai banner + Rekomendasi Agen card (Image 5)
+        Container(
+          decoration: BoxDecoration(
+            color: cs.surface,
+            borderRadius: BorderRadius.circular(20),
+            border: Border.all(color: cs.outline.withValues(alpha: 0.25)),
+          ),
+          clipBehavior: Clip.antiAlias,
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Container(
+                width: double.infinity,
+                padding: const EdgeInsets.all(16),
+                color: const Color(0xFFEFF8F2),
+                child: Row(
+                  children: [
+                    Container(
+                      width: 38,
+                      height: 38,
+                      decoration: const BoxDecoration(
+                        color: JinawiColors.emeraldPrimary,
+                        shape: BoxShape.circle,
+                      ),
+                      child: const Icon(
+                        Icons.check_rounded,
+                        color: Colors.white,
+                        size: 22,
+                      ),
+                    ),
+                    const SizedBox(width: 12),
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(
+                            'Negosiasi Selesai!',
+                            style: tt.titleMedium?.copyWith(
+                              fontWeight: FontWeight.w800,
+                            ),
+                          ),
+                          Text(
+                            'Berikut detail hasil penawaran dari toko-toko untuk pesanan Anda:',
+                            style: tt.labelSmall?.copyWith(
+                              color: cs.onSurfaceVariant,
+                              height: 1.3,
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+              Padding(
+                padding: const EdgeInsets.all(16),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Row(
+                      children: [
+                        const Icon(
+                          Icons.auto_awesome_rounded,
+                          size: 18,
+                          color: JinawiColors.emeraldPrimary,
+                        ),
+                        const SizedBox(width: 6),
+                        Text(
+                          'Rekomendasi Agen',
+                          style: tt.titleSmall?.copyWith(
+                            fontWeight: FontWeight.w800,
+                          ),
+                        ),
+                      ],
+                    ),
+                    const SizedBox(height: 2),
+                    Text(
+                      recStoreNames.length > 1
+                          ? 'Kombinasi terbaik dari ${recStoreNames.length} toko untuk harga paling hemat.'
+                          : 'Pilihan terbaik untuk harga paling hemat & tepat waktu.',
+                      style: tt.labelSmall?.copyWith(
+                        color: cs.onSurfaceVariant,
+                      ),
+                    ),
+                    const SizedBox(height: 12),
+                    ...groupedByStore.entries.map((entry) {
+                      final items = entry.value;
+                      final storeName = items.first.storeName;
+                      final sub = items.fold<int>(
+                        0,
+                        (sum, e) => sum + e.lineTotalWithShipping,
+                      );
+                      final itemNames =
+                          items.map((e) => e.ingredientName).join(', ');
+                      return Container(
+                        margin: const EdgeInsets.only(bottom: 8),
+                        padding: const EdgeInsets.all(12),
+                        decoration: BoxDecoration(
+                          color: cs.surface,
+                          borderRadius: BorderRadius.circular(14),
+                          border: Border.all(
+                            color: cs.outline.withValues(alpha: 0.25),
+                          ),
+                        ),
+                        child: Row(
+                          children: [
+                            const Icon(
+                              Icons.storefront_rounded,
+                              size: 22,
+                              color: JinawiColors.emeraldPrimary,
+                            ),
+                            const SizedBox(width: 10),
+                            Expanded(
+                              child: Column(
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                children: [
+                                  Text(
+                                    storeName,
+                                    style: tt.titleSmall?.copyWith(
+                                      fontWeight: FontWeight.w800,
+                                    ),
+                                  ),
+                                  Text(
+                                    itemNames,
+                                    maxLines: 1,
+                                    overflow: TextOverflow.ellipsis,
+                                    style: tt.labelSmall?.copyWith(
+                                      color: cs.onSurfaceVariant,
+                                    ),
+                                  ),
+                                ],
+                              ),
+                            ),
+                            const SizedBox(width: 8),
+                            Text(
+                              formatRupiah(sub),
+                              style: tt.titleSmall?.copyWith(
+                                fontWeight: FontWeight.w800,
+                                color: JinawiColors.emeraldPrimary,
+                              ),
+                            ),
+                          ],
+                        ),
+                      );
+                    }),
+                    Container(
+                      width: double.infinity,
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 14,
+                        vertical: 12,
+                      ),
+                      decoration: BoxDecoration(
+                        color: const Color(0xFFEFF8F2),
+                        borderRadius: BorderRadius.circular(14),
+                      ),
+                      child: Row(
+                        mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                        children: [
+                          Text(
+                            'Total Estimasi Belanja',
+                            style: tt.labelLarge?.copyWith(
+                              fontWeight: FontWeight.w700,
+                            ),
+                          ),
+                          Text(
+                            formatRupiah(run.totalSpend),
+                            style: tt.titleMedium?.copyWith(
+                              fontWeight: FontWeight.w800,
+                              color: JinawiColors.emeraldPrimary,
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ],
+          ),
+        ),
+        const SizedBox(height: 18),
+
+        Text(
+          'Detail Penawaran per Toko',
+          style: tt.titleSmall?.copyWith(fontWeight: FontWeight.w800),
+        ),
+        const SizedBox(height: 10),
+        ...selectedIds.map((sid) {
+          final items = groupedByStore[sid] ?? const <BasketItem>[];
+          final storeName = items.isNotEmpty
+              ? items.first.storeName
+              : (c.subscribedStores
+                      .where((s) => s.id == sid)
+                      .firstOrNull
+                      ?.name ??
+                  sid);
+          final picked = items.isNotEmpty;
+          final sub = items.fold<int>(
+            0,
+            (sum, e) => sum + e.lineTotalWithShipping,
+          );
+          return Container(
+            margin: const EdgeInsets.only(bottom: 10),
+            padding: const EdgeInsets.all(14),
+            decoration: BoxDecoration(
+              color: cs.surface,
+              borderRadius: BorderRadius.circular(16),
+              border: Border.all(color: cs.outline.withValues(alpha: 0.25)),
+            ),
+            child: Row(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                const Icon(
+                  Icons.storefront_rounded,
+                  size: 22,
+                  color: JinawiColors.emeraldPrimary,
+                ),
+                const SizedBox(width: 10),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        storeName,
+                        style: tt.titleSmall
+                            ?.copyWith(fontWeight: FontWeight.w800),
+                      ),
+                      const SizedBox(height: 4),
+                      if (picked)
+                        ...items.map((it) {
+                          final qty = DeterministicEngine.formatQtyPlain(
+                            it.quantityKg,
+                            it.unitLabel,
+                          );
+                          return Text(
+                            '${it.ingredientName} • $qty (${formatRupiah(it.unitPrice)}/${it.unitLabel})',
+                            style: tt.labelSmall?.copyWith(
+                              color: cs.onSurfaceVariant,
+                              height: 1.35,
+                            ),
+                          );
+                        })
+                      else
+                        Text(
+                          'Cadangan / tidak dipilih',
+                          style: tt.labelSmall?.copyWith(
+                            color: cs.onSurfaceVariant,
+                          ),
+                        ),
+                    ],
+                  ),
+                ),
+                const SizedBox(width: 8),
+                Column(
+                  crossAxisAlignment: CrossAxisAlignment.end,
+                  children: [
+                    Container(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 8,
+                        vertical: 3,
+                      ),
+                      decoration: BoxDecoration(
+                        color: picked
+                            ? const Color(0xFFE5F6EB)
+                            : const Color(0xFFF1F4F8),
+                        borderRadius: BorderRadius.circular(50),
+                      ),
+                      child: Text(
+                        picked ? '✓ Direkomendasikan' : 'Cadangan',
+                        style: tt.labelSmall?.copyWith(
+                          fontSize: 10.5,
+                          fontWeight: FontWeight.w700,
+                          color: picked
+                              ? JinawiColors.emeraldPrimary
+                              : cs.onSurfaceVariant,
+                        ),
+                      ),
+                    ),
+                    if (picked) ...[
+                      const SizedBox(height: 6),
+                      Text(
+                        formatRupiah(sub),
+                        style: tt.titleSmall?.copyWith(
+                          fontWeight: FontWeight.w800,
+                          color: JinawiColors.emeraldPrimary,
+                        ),
+                      ),
+                    ],
+                  ],
+                ),
+              ],
+            ),
+          );
+        }),
+        const SizedBox(height: 6),
+        Container(
+          width: double.infinity,
+          padding: const EdgeInsets.all(14),
+          decoration: BoxDecoration(
+            color: const Color(0xFFF3F5F8),
+            borderRadius: BorderRadius.circular(16),
+          ),
+          child: Row(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Icon(
+                Icons.info_rounded,
+                size: 19,
+                color: cs.onSurfaceVariant.withValues(alpha: 0.8),
+              ),
+              const SizedBox(width: 10),
+              Expanded(
+                child: Text(
+                  recStoreNames.length > 1
+                      ? 'Kami merekomendasikan kombinasi ${recStoreNames.join(' dan ')} untuk harga terbaik dan pengiriman optimal.'
+                      : 'Kami merekomendasikan ${recStoreNames.isNotEmpty ? recStoreNames.first : 'toko terpilih'} untuk harga terbaik dan pengiriman optimal.',
+                  style: tt.bodySmall?.copyWith(
+                    color: cs.onSurfaceVariant,
+                    height: 1.38,
+                  ),
+                ),
+              ),
+            ],
+          ),
+        ),
+      ],
     );
   }
 
@@ -1847,614 +2451,557 @@ class _AgentWorkflowScreenState extends State<AgentWorkflowScreen> {
     JinawiController c,
     ProcurementRun run,
   ) {
-    return ListView(
-      padding: const EdgeInsets.fromLTRB(16, 4, 16, 20),
-      children: [
-        _buildGate2Card(context, c, run),
-      ],
-    );
-  }
-
-  Widget _buildGate2Card(
-    BuildContext context,
-    JinawiController c,
-    ProcurementRun run,
-  ) {
     final cs = Theme.of(context).colorScheme;
     final tt = Theme.of(context).textTheme;
-    final shareText = _buildShareableChecklist(run, c);
-
-    // Group items by store for clean interactive checklist
     final grouped = <String, List<MapEntry<int, BasketItem>>>{};
     for (var i = 0; i < run.items.length; i++) {
       final item = run.items[i];
       grouped.putIfAbsent(item.storeName, () => []).add(MapEntry(i, item));
     }
+    final isConfirmed = run.approvalStatus == ApprovalStatus.confirmed;
 
-    return _SectionCard(
-      borderWidth: 1.8,
-      borderColor: switch (run.approvalStatus) {
-        ApprovalStatus.confirmed => JinawiColors.emeraldPrimary,
-        ApprovalStatus.mismatchHeld => cs.error,
-        _ => cs.primary.withValues(alpha: 0.5),
-      },
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          _StepHeader(
-            number: 4,
-            title: 'Gerbang 2: Pesan Final',
-            subtitle: 'Periksa keranjang & total sebelum kirim pesanan final',
-            isError: run.approvalStatus == ApprovalStatus.mismatchHeld,
-            trailing: _PillBadge(
-              text: run.approvalStatus.label,
-              bg: run.approvalStatus == ApprovalStatus.mismatchHeld
-                  ? cs.errorContainer
-                  : cs.primaryContainer,
-              fg: run.approvalStatus == ApprovalStatus.mismatchHeld
-                  ? cs.error
-                  : cs.primary,
+    return ListView(
+      padding: const EdgeInsets.fromLTRB(20, 4, 20, 24),
+      children: [
+        if (run.mismatch != null) ...[
+          Container(
+            margin: const EdgeInsets.only(bottom: 14),
+            padding: const EdgeInsets.all(14),
+            decoration: BoxDecoration(
+              color: cs.errorContainer,
+              borderRadius: BorderRadius.circular(18),
+            ),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Row(
+                  children: [
+                    Icon(Icons.gpp_maybe_rounded, color: cs.error),
+                    const SizedBox(width: 6),
+                    Text(
+                      'Konfirmasi Toko Berbeda — Ditahan!',
+                      style: tt.titleSmall?.copyWith(
+                        fontWeight: FontWeight.w800,
+                        color: cs.error,
+                      ),
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 6),
+                Text(
+                  '${run.mismatch!.storeName} mengonfirmasi ${run.mismatch!.ingredientName} ${formatRupiah(run.mismatch!.confirmedUnitPrice)}/kg (sebelumnya ${formatRupiah(run.mismatch!.expectedUnitPrice)}/kg).',
+                  style: tt.bodySmall?.copyWith(color: cs.onErrorContainer),
+                ),
+                const SizedBox(height: 10),
+                Row(
+                  children: [
+                    Expanded(
+                      child: FilledButton(
+                        onPressed: () => c.resolveMismatch(true),
+                        child: const Text('Terima Selisih'),
+                      ),
+                    ),
+                    const SizedBox(width: 8),
+                    Expanded(
+                      child: OutlinedButton(
+                        onPressed: () => c.resolveMismatch(false),
+                        child: const Text('Batalkan'),
+                      ),
+                    ),
+                  ],
+                ),
+              ],
             ),
           ),
-          const SizedBox(height: 12),
+        ],
 
-          ...run.items.map((item) {
-            final qtyDisplay = DeterministicEngine.formatQtyPlain(
-              item.quantityKg,
-              item.unitLabel,
-            );
-            final chosenOpt = item.purchaseOptions
-                .where((o) => o.id == item.purchaseOptionId)
-                .firstOrNull;
-
-            return Container(
-              margin: const EdgeInsets.only(bottom: 7),
-              padding: const EdgeInsets.fromLTRB(11, 7, 6, 8),
-              decoration: BoxDecoration(
-                color: cs.surfaceContainerHighest.withValues(alpha: 0.35),
-                borderRadius: BorderRadius.circular(13),
-                border: Border.all(
-                  color: item.purchaseOptions.length > 1
-                      ? cs.primary.withValues(alpha: 0.24)
-                      : cs.onSurfaceVariant.withValues(alpha: 0.14),
-                ),
-              ),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
+        // Clean Ringkasan Pesanan + Detail Pesanan per Toko card (Image 7)
+        Container(
+          padding: const EdgeInsets.all(16),
+          decoration: BoxDecoration(
+            color: cs.surface,
+            borderRadius: BorderRadius.circular(20),
+            border: Border.all(color: cs.outline.withValues(alpha: 0.25)),
+          ),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Row(
                 children: [
-                  Row(
+                  Container(
+                    width: 28,
+                    height: 28,
+                    decoration: const BoxDecoration(
+                      color: JinawiColors.emeraldPrimary,
+                      shape: BoxShape.circle,
+                    ),
+                    child: const Icon(
+                      Icons.check_rounded,
+                      color: Colors.white,
+                      size: 17,
+                    ),
+                  ),
+                  const SizedBox(width: 10),
+                  Text(
+                    'Ringkasan Pesanan',
+                    style: tt.titleMedium?.copyWith(
+                      fontWeight: FontWeight.w800,
+                    ),
+                  ),
+                ],
+              ),
+              const SizedBox(height: 12),
+              Row(
+                mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                children: [
+                  Text(
+                    'Total Estimasi Belanja',
+                    style: tt.bodyMedium?.copyWith(
+                      color: cs.onSurfaceVariant,
+                    ),
+                  ),
+                  Text(
+                    formatRupiah(run.totalSpend),
+                    style: tt.titleLarge?.copyWith(
+                      fontWeight: FontWeight.w800,
+                      color: JinawiColors.emeraldPrimary,
+                    ),
+                  ),
+                ],
+              ),
+              const SizedBox(height: 12),
+              Divider(color: cs.outline.withValues(alpha: 0.22)),
+              const SizedBox(height: 10),
+              Row(
+                children: [
+                  const Icon(
+                    Icons.storefront_rounded,
+                    size: 20,
+                    color: JinawiColors.emeraldPrimary,
+                  ),
+                  const SizedBox(width: 8),
+                  Text(
+                    'Detail Pesanan per Toko',
+                    style: tt.titleSmall?.copyWith(fontWeight: FontWeight.w800),
+                  ),
+                ],
+              ),
+              const SizedBox(height: 12),
+              ...grouped.entries.map((entry) {
+                final storeName = entry.key;
+                final storeItems = entry.value;
+                final allChecked = storeItems
+                    .every((e) => _checkedItemIndexes.contains(e.key));
+                final statusDone = isConfirmed &&
+                    (!c.awaitingStorePostConfirm || allChecked);
+                return Container(
+                  margin: const EdgeInsets.only(bottom: 12),
+                  decoration: BoxDecoration(
+                    color: cs.surface,
+                    borderRadius: BorderRadius.circular(16),
+                    border: Border.all(
+                      color: cs.outline.withValues(alpha: 0.25),
+                    ),
+                  ),
+                  clipBehavior: Clip.antiAlias,
+                  child: Column(
                     children: [
-                      Expanded(
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
+                      Container(
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 12,
+                          vertical: 10,
+                        ),
+                        color: const Color(0xFFEFF8F2),
+                        child: Row(
                           children: [
-                            Text(
-                              '${item.ingredientName} ($qtyDisplay)',
-                              style: tt.bodyMedium
-                                  ?.copyWith(fontWeight: FontWeight.w700),
+                            const Icon(
+                              Icons.storefront_rounded,
+                              size: 19,
+                              color: JinawiColors.emeraldPrimary,
                             ),
-                            Text(
-                              '${item.storeName} • ${formatHour(item.deliveryHour)} • Ongkir ${formatRupiah(item.shippingFee)}',
-                              style: tt.labelSmall,
+                            const SizedBox(width: 8),
+                            Expanded(
+                              child: Text(
+                                storeName,
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: tt.titleSmall?.copyWith(
+                                  fontWeight: FontWeight.w800,
+                                ),
+                              ),
+                            ),
+                            Container(
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: 9,
+                                vertical: 3,
+                              ),
+                              decoration: BoxDecoration(
+                                color: statusDone
+                                    ? const Color(0xFFDDF3E4)
+                                    : const Color(0xFFEBF0F7),
+                                borderRadius: BorderRadius.circular(50),
+                              ),
+                              child: Text(
+                                statusDone ? '✓ Sudah Dikonfirmasi' : 'Menunggu',
+                                style: tt.labelSmall?.copyWith(
+                                  fontSize: 10.5,
+                                  fontWeight: FontWeight.w700,
+                                  color: statusDone
+                                      ? JinawiColors.emeraldPrimary
+                                      : cs.onSurfaceVariant,
+                                ),
+                              ),
                             ),
                           ],
                         ),
                       ),
-                      const SizedBox(width: 6),
-                      Text(
-                        formatRupiah(item.lineTotalWithShipping),
-                        style:
-                            tt.titleSmall?.copyWith(fontWeight: FontWeight.w800),
-                      ),
-                    ],
-                  ),
-                  if (item.purchaseOptions.length > 1) ...[
-                    const SizedBox(height: 5),
-                    SingleChildScrollView(
-                      scrollDirection: Axis.horizontal,
-                      child: Row(
-                        children: item.purchaseOptions.map((opt) {
-                          final isSelected = opt.id == item.purchaseOptionId;
-                          final star = opt.isAiRecommended ? ' ★' : '';
-                          return Padding(
-                            padding: const EdgeInsets.only(right: 6),
-                            child: ChoiceChip(
-                              label: Text('${opt.shortLabel}$star'),
-                              selected: isSelected,
-                              onSelected: (_) {
-                                if (!isSelected) {
-                                  c.selectPurchaseFormat(
-                                    item.ingredientKey,
-                                    opt.id,
-                                  );
-                                }
-                              },
-                            ),
-                          );
-                        }).toList(),
-                      ),
-                    ),
-                    if (chosenOpt != null) ...[
-                      const SizedBox(height: 3),
-                      Text(
-                        chosenOpt.note,
-                        style: tt.labelSmall?.copyWith(
-                          color: chosenOpt.isAiRecommended
-                              ? cs.primary
-                              : cs.onSurfaceVariant,
-                        ),
-                      ),
-                    ],
-                  ],
-                ],
-              ),
-            );
-          }),
-
-          const Divider(),
-          Row(
-            mainAxisAlignment: MainAxisAlignment.spaceBetween,
-            children: [
-              Text('Total Belanja',
-                  style: tt.titleMedium?.copyWith(fontWeight: FontWeight.w700)),
-              Text(
-                formatRupiah(run.totalSpend),
-                style: tt.titleLarge?.copyWith(
-                  fontWeight: FontWeight.w800,
-                  color: run.exceedsDailyCap ? cs.error : cs.primary,
-                ),
-              ),
-            ],
-          ),
-          const SizedBox(height: 4),
-          Row(
-            children: [
-              Icon(Icons.lock_rounded, size: 13, color: cs.onSurfaceVariant),
-              const SizedBox(width: 5),
-              Expanded(
-                child: Text(
-                  'Terkunci SHA-256 (${run.cartHash.substring(0, 10)}…) • tidak pernah bayar otomatis',
-                  style: tt.labelSmall?.copyWith(fontFamily: 'monospace'),
-                ),
-              ),
-            ],
-          ),
-          const SizedBox(height: 12),
-
-          if (run.mismatch != null)
-            Container(
-              padding: const EdgeInsets.all(12),
-              decoration: BoxDecoration(
-                color: cs.errorContainer,
-                borderRadius: BorderRadius.circular(16),
-              ),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Row(
-                    children: [
-                      Icon(Icons.gpp_maybe_rounded, color: cs.error),
-                      const SizedBox(width: 6),
-                      Text(
-                        'Konfirmasi Toko Berbeda — Ditahan!',
-                        style: tt.titleSmall?.copyWith(
-                          fontWeight: FontWeight.w700,
-                          color: cs.error,
-                        ),
-                      ),
-                    ],
-                  ),
-                  const SizedBox(height: 6),
-                  Text(
-                    '${run.mismatch!.storeName} mengonfirmasi ${run.mismatch!.ingredientName} ${formatRupiah(run.mismatch!.confirmedUnitPrice)}/kg (sebelumnya ${formatRupiah(run.mismatch!.expectedUnitPrice)}/kg). Selisih ${formatRupiah(run.mismatch!.deltaRupiah)}.',
-                    style: tt.bodySmall?.copyWith(color: cs.onErrorContainer),
-                  ),
-                  const SizedBox(height: 10),
-                  Row(
-                    children: [
-                      Expanded(
-                        child: FilledButton(
-                          onPressed: () => c.resolveMismatch(true),
-                          child: const Text('Terima Selisih'),
-                        ),
-                      ),
-                      const SizedBox(width: 8),
-                      Expanded(
-                        child: OutlinedButton(
-                          onPressed: () => c.resolveMismatch(false),
-                          child: const Text('Batalkan'),
-                        ),
-                      ),
-                    ],
-                  ),
-                ],
-              ),
-            )
-          else ...[
-            SizedBox(
-              width: double.infinity,
-              height: 50,
-              child: FilledButton.icon(
-                onPressed: (run.approvalStatus != ApprovalStatus.confirmed &&
-                        run.approvalStatus != ApprovalStatus.cancelled)
-                    ? c.approveAndConfirmOrder
-                    : null,
-                icon: const Icon(Icons.verified_user_rounded),
-                label: Text(
-                  switch (run.approvalStatus) {
-                    ApprovalStatus.confirmed => 'Terkonfirmasi & Tercatat (G2)',
-                    ApprovalStatus.cancelled => 'Pesanan Dibatalkan',
-                    _ => 'Setujui G2 & Pesan Final',
-                  },
-                ),
-              ),
-            ),
-            if (run.approvalStatus == ApprovalStatus.draft) ...[
-              const SizedBox(height: 8),
-              SizedBox(
-                width: double.infinity,
-                height: 44,
-                child: OutlinedButton.icon(
-                  onPressed: c.rejectOrder,
-                  style: OutlinedButton.styleFrom(
-                    foregroundColor: cs.error,
-                    side: BorderSide(color: cs.error.withValues(alpha: 0.45)),
-                  ),
-                  icon: const Icon(Icons.close_rounded, size: 17),
-                  label: const Text('Tolak / Batalkan Pesanan'),
-                ),
-              ),
-            ],
-          ],
-
-          // KARTU NOTA FISIK DAFTAR BELANJA SIAP KIRIM (3 ZONA)
-          if (run.approvalStatus == ApprovalStatus.confirmed) ...[
-            const SizedBox(height: 14),
-            Center(
-              child: ConstrainedBox(
-                constraints: const BoxConstraints(maxWidth: 520),
-                child: Container(
-                  padding: const EdgeInsets.all(16),
-                  decoration: BoxDecoration(
-                    color: const Color(0xFFEEF5EA),
-                    borderRadius: BorderRadius.circular(18),
-                    border: Border.all(
-                      color: JinawiColors.emeraldPrimary.withValues(alpha: 0.28),
-                    ),
-                  ),
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      // 1. HEADER: Judul + Badge Pill
-                      Row(
-                        mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                        crossAxisAlignment: CrossAxisAlignment.center,
-                        children: [
-                          Expanded(
-                            child: Text(
-                              'Daftar Belanja Siap Kirim',
-                              style: tt.titleSmall?.copyWith(
-                                fontWeight: FontWeight.w800,
-                                color: JinawiColors.emeraldDark,
-                              ),
-                            ),
-                          ),
-                          const SizedBox(width: 8),
-                          Container(
+                      ...storeItems.map((pair) {
+                        final idx = pair.key;
+                        final item = pair.value;
+                        final checked = _checkedItemIndexes.contains(idx);
+                        final qty = DeterministicEngine.formatQtyPlain(
+                          item.quantityKg,
+                          item.unitLabel,
+                        );
+                        return InkWell(
+                          onTap: () {
+                            setState(() {
+                              if (checked) {
+                                _checkedItemIndexes.remove(idx);
+                              } else {
+                                _checkedItemIndexes.add(idx);
+                              }
+                            });
+                          },
+                          child: Padding(
                             padding: const EdgeInsets.symmetric(
-                              horizontal: 10,
-                              vertical: 4,
+                              horizontal: 12,
+                              vertical: 10,
                             ),
-                            decoration: BoxDecoration(
-                              color: Colors.white,
-                              borderRadius: BorderRadius.circular(50),
-                              border: Border.all(
-                                color: JinawiColors.emeraldPrimary
-                                    .withValues(alpha: 0.35),
-                              ),
-                            ),
-                            child: Text(
-                              '${_checkedItemIndexes.length}/${run.items.length} selesai',
-                              style: tt.labelSmall?.copyWith(
-                                fontWeight: FontWeight.w800,
-                                color: JinawiColors.emeraldPrimary,
-                              ),
-                            ),
-                          ),
-                        ],
-                      ),
-
-                      const SizedBox(height: 10),
-
-                      // Info Usaha & Pesanan
-                      Text(
-                        c.profile.businessName,
-                        style: tt.bodyMedium?.copyWith(
-                          fontWeight: FontWeight.w700,
-                          color: cs.onSurface,
-                        ),
-                      ),
-                      const SizedBox(height: 2),
-                      Text(
-                        '${run.portions} ${run.menuName}',
-                        style: tt.bodySmall?.copyWith(
-                          color: cs.onSurfaceVariant,
-                        ),
-                      ),
-
-                      const Padding(
-                        padding: EdgeInsets.symmetric(vertical: 12),
-                        child: _DashedDivider(),
-                      ),
-
-                      // 2. BODY: Daftar Toko & Item (Kotak Putih Kontras)
-                      ...grouped.entries.map((group) {
-                        final delivery =
-                            formatHour(group.value.first.value.deliveryHour);
-                        return Padding(
-                          padding: const EdgeInsets.only(bottom: 10),
-                          child: Column(
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            children: [
-                              Row(
-                                children: [
-                                  Icon(
-                                    Icons.delivery_dining_rounded,
-                                    size: 16,
-                                    color: JinawiColors.emeraldPrimary,
-                                  ),
-                                  const SizedBox(width: 6),
-                                  Text(
-                                    group.key,
-                                    style: tt.bodySmall?.copyWith(
-                                      fontWeight: FontWeight.w800,
-                                      color: JinawiColors.emeraldDark,
+                            child: Row(
+                              children: [
+                                SizedBox(
+                                  width: 22,
+                                  height: 22,
+                                  child: Checkbox(
+                                    value: checked,
+                                    activeColor: JinawiColors.emeraldPrimary,
+                                    shape: RoundedRectangleBorder(
+                                      borderRadius: BorderRadius.circular(5),
                                     ),
-                                  ),
-                                  const SizedBox(width: 8),
-                                  Icon(
-                                    Icons.schedule_rounded,
-                                    size: 13,
-                                    color: cs.onSurfaceVariant,
-                                  ),
-                                  const SizedBox(width: 3),
-                                  Text(
-                                    'antar $delivery',
-                                    style: tt.labelSmall?.copyWith(
-                                      color: cs.onSurfaceVariant,
-                                      fontWeight: FontWeight.w600,
-                                    ),
-                                  ),
-                                ],
-                              ),
-                              const SizedBox(height: 6),
-                              ...group.value.map((itemEntry) {
-                                final idx = itemEntry.key;
-                                final item = itemEntry.value;
-                                final isChecked =
-                                    _checkedItemIndexes.contains(idx);
-                                final qty = DeterministicEngine.formatQtyPlain(
-                                  item.quantityKg,
-                                  item.unitLabel,
-                                );
-                                final shippingNote = item.shippingFee > 0
-                                    ? ' • +ongkir ${formatRupiah(item.shippingFee)}'
-                                    : '';
-
-                                return Container(
-                                  margin: const EdgeInsets.only(bottom: 6),
-                                  decoration: BoxDecoration(
-                                    color: Colors.white,
-                                    borderRadius: BorderRadius.circular(12),
-                                    border: Border.all(
-                                      color: isChecked
-                                          ? JinawiColors.emeraldPrimary
-                                              .withValues(alpha: 0.45)
-                                          : Colors.black
-                                              .withValues(alpha: 0.06),
-                                    ),
-                                    boxShadow: [
-                                      BoxShadow(
-                                        color: Colors.black
-                                            .withValues(alpha: 0.03),
-                                        blurRadius: 4,
-                                        offset: const Offset(0, 1),
-                                      ),
-                                    ],
-                                  ),
-                                  child: InkWell(
-                                    borderRadius: BorderRadius.circular(12),
-                                    onTap: () {
+                                    onChanged: (v) {
                                       setState(() {
-                                        if (isChecked) {
-                                          _checkedItemIndexes.remove(idx);
-                                        } else {
+                                        if (v == true) {
                                           _checkedItemIndexes.add(idx);
+                                        } else {
+                                          _checkedItemIndexes.remove(idx);
                                         }
                                       });
                                     },
-                                    child: Padding(
-                                      padding: const EdgeInsets.symmetric(
-                                        horizontal: 8,
-                                        vertical: 8,
-                                      ),
-                                      child: Row(
-                                        children: [
-                                          Checkbox(
-                                            value: isChecked,
-                                            onChanged: (val) {
-                                              setState(() {
-                                                if (val == true) {
-                                                  _checkedItemIndexes.add(idx);
-                                                } else {
-                                                  _checkedItemIndexes
-                                                      .remove(idx);
-                                                }
-                                              });
-                                            },
-                                            visualDensity:
-                                                VisualDensity.compact,
-                                            materialTapTargetSize:
-                                                MaterialTapTargetSize
-                                                    .shrinkWrap,
-                                          ),
-                                          const SizedBox(width: 6),
-                                          Expanded(
-                                            child: Column(
-                                              crossAxisAlignment:
-                                                  CrossAxisAlignment.start,
-                                              children: [
-                                                Text(
-                                                  item.ingredientName,
-                                                  style:
-                                                      tt.bodyMedium?.copyWith(
-                                                    fontWeight: FontWeight.w700,
-                                                    color: isChecked
-                                                        ? cs.onSurfaceVariant
-                                                        : cs.onSurface,
-                                                    decoration: isChecked
-                                                        ? TextDecoration
-                                                            .lineThrough
-                                                        : null,
-                                                  ),
-                                                ),
-                                                Text(
-                                                  '$qty$shippingNote',
-                                                  style: tt.labelSmall?.copyWith(
-                                                    color: cs.onSurfaceVariant,
-                                                  ),
-                                                ),
-                                              ],
-                                            ),
-                                          ),
-                                          const SizedBox(width: 10),
-                                          Text(
-                                            formatRupiah(
-                                                item.lineTotalWithShipping),
-                                            style: tt.bodyMedium?.copyWith(
-                                              fontWeight: FontWeight.w800,
-                                              color: isChecked
-                                                  ? cs.onSurfaceVariant
-                                                  : JinawiColors.emeraldDark,
-                                              decoration: isChecked
-                                                  ? TextDecoration.lineThrough
-                                                  : null,
-                                            ),
-                                          ),
-                                        ],
-                                      ),
-                                    ),
                                   ),
-                                );
-                              }),
-                            ],
+                                ),
+                                const SizedBox(width: 10),
+                                Expanded(
+                                  child: Column(
+                                    crossAxisAlignment:
+                                        CrossAxisAlignment.start,
+                                    children: [
+                                      Text(
+                                        '${item.ingredientName} ($qty)',
+                                        style: tt.bodyMedium?.copyWith(
+                                          fontWeight: FontWeight.w600,
+                                        ),
+                                      ),
+                                      Text(
+                                        '$qty × ${formatRupiah(item.unitPrice)}/${item.unitLabel}',
+                                        style: tt.labelSmall?.copyWith(
+                                          color: cs.onSurfaceVariant,
+                                        ),
+                                      ),
+                                    ],
+                                  ),
+                                ),
+                                Text(
+                                  formatRupiah(item.lineTotalWithShipping),
+                                  style: tt.bodyMedium?.copyWith(
+                                    fontWeight: FontWeight.w800,
+                                  ),
+                                ),
+                              ],
+                            ),
                           ),
                         );
                       }),
-
-                      const Padding(
-                        padding: EdgeInsets.symmetric(vertical: 8),
-                        child: _DashedDivider(),
-                      ),
-
-                      // 3. FOOTER: Total Kanan-Kiri
-                      Row(
-                        mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                        crossAxisAlignment: CrossAxisAlignment.baseline,
-                        textBaseline: TextBaseline.alphabetic,
-                        children: [
-                          Text(
-                            'Total',
-                            style: tt.titleSmall?.copyWith(
-                              fontWeight: FontWeight.w700,
-                              color: cs.onSurfaceVariant,
-                            ),
-                          ),
-                          Text(
-                            formatRupiah(run.totalSpend),
-                            style: tt.titleLarge?.copyWith(
-                              fontWeight: FontWeight.w900,
-                              color: JinawiColors.emeraldDark,
-                            ),
-                          ),
-                        ],
-                      ),
-                      const SizedBox(height: 10),
-
-                      // Kode Keranjang (Monospace) + Tombol Aksi Proporsional
-                      Wrap(
-                        alignment: WrapAlignment.spaceBetween,
-                        crossAxisAlignment: WrapCrossAlignment.center,
-                        spacing: 12,
-                        runSpacing: 10,
-                        children: [
-                          Container(
-                            padding: const EdgeInsets.symmetric(
-                              horizontal: 8,
-                              vertical: 4,
-                            ),
-                            decoration: BoxDecoration(
-                              color: Colors.white.withValues(alpha: 0.75),
-                              borderRadius: BorderRadius.circular(8),
-                            ),
-                            child: Text(
-                              'Kode keranjang: #${run.cartHash.substring(0, 8)}',
-                              style: tt.labelSmall?.copyWith(
-                                fontFamily: 'monospace',
-                                fontWeight: FontWeight.w700,
-                                letterSpacing: 0.4,
-                                color: cs.onSurfaceVariant,
-                              ),
-                            ),
-                          ),
-                          Row(
-                            mainAxisSize: MainAxisSize.min,
-                            children: [
-                              IconButton.outlined(
-                                onPressed: () {
-                                  Clipboard.setData(
-                                      ClipboardData(text: shareText));
-                                  ScaffoldMessenger.of(context).showSnackBar(
-                                    const SnackBar(
-                                      content: Text('Daftar belanja disalin'),
-                                    ),
-                                  );
-                                },
-                                style: IconButton.styleFrom(
-                                  backgroundColor: Colors.white,
-                                  side: BorderSide(
-                                    color: JinawiColors.emeraldPrimary
-                                        .withValues(alpha: 0.35),
-                                  ),
-                                ),
-                                icon: const Icon(Icons.content_copy_rounded,
-                                    size: 18),
-                                tooltip: 'Salin Daftar',
-                              ),
-                              const SizedBox(width: 8),
-                              FilledButton.icon(
-                                onPressed: () => Share.share(shareText),
-                                style: FilledButton.styleFrom(
-                                  padding: const EdgeInsets.symmetric(
-                                    horizontal: 20,
-                                    vertical: 12,
-                                  ),
-                                ),
-                                icon: const Icon(Icons.share_rounded, size: 16),
-                                label: const Text('Bagikan'),
-                              ),
-                            ],
-                          ),
-                        ],
-                      ),
                     ],
+                  ),
+                );
+              }),
+            ],
+          ),
+        ),
+
+        if (isConfirmed && c.postOrderStatusNote != null) ...[
+          const SizedBox(height: 12),
+          Container(
+            padding: const EdgeInsets.all(13),
+            decoration: BoxDecoration(
+              color: c.liveAgentEventIsAlert
+                  ? cs.errorContainer.withValues(alpha: 0.7)
+                  : const Color(0xFFEFF8F2),
+              borderRadius: BorderRadius.circular(16),
+              border: Border.all(
+                color: c.liveAgentEventIsAlert
+                    ? cs.error.withValues(alpha: 0.35)
+                    : JinawiColors.emeraldPrimary.withValues(alpha: 0.25),
+              ),
+            ),
+            child: Row(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Icon(
+                  c.liveAgentEventIsAlert
+                      ? Icons.warning_amber_rounded
+                      : Icons.support_agent_rounded,
+                  size: 19,
+                  color: c.liveAgentEventIsAlert
+                      ? cs.error
+                      : JinawiColors.emeraldPrimary,
+                ),
+                const SizedBox(width: 10),
+                Expanded(
+                  child: Text(
+                    c.postOrderStatusNote!,
+                    style: tt.bodySmall?.copyWith(
+                      fontWeight: FontWeight.w600,
+                      height: 1.38,
+                    ),
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ],
+
+        const SizedBox(height: 12),
+        Container(
+          width: double.infinity,
+          padding: const EdgeInsets.all(14),
+          decoration: BoxDecoration(
+            color: const Color(0xFFF3F5F8),
+            borderRadius: BorderRadius.circular(16),
+          ),
+          child: Row(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Icon(
+                Icons.info_rounded,
+                size: 19,
+                color: cs.onSurfaceVariant.withValues(alpha: 0.8),
+              ),
+              const SizedBox(width: 10),
+              Expanded(
+                child: Text(
+                  'Konfirmasi penerimaan barang dilakukan setelah barang diterima di lokasi. SHA-256 #${run.cartHash.substring(0, 8)} • tidak pernah bayar otomatis.',
+                  style: tt.bodySmall?.copyWith(
+                    color: cs.onSurfaceVariant,
+                    height: 1.38,
                   ),
                 ),
               ),
-            ),
-          ],
-        ],
+            ],
+          ),
+        ),
+      ],
+    );
+  }
+
+  void _showPostOrderChatSheet(BuildContext context, JinawiController c) {
+    showModalBottomSheet<void>(
+      context: context,
+      useRootNavigator: true,
+      isScrollControlled: true,
+      useSafeArea: true,
+      backgroundColor: Theme.of(context).colorScheme.surface,
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(top: Radius.circular(26)),
       ),
+      builder: (sheetCtx) {
+        final cs = Theme.of(sheetCtx).colorScheme;
+        final tt = Theme.of(sheetCtx).textTheme;
+        final kb = MediaQuery.of(sheetCtx).viewInsets.bottom;
+        return Padding(
+          padding: EdgeInsets.fromLTRB(20, 12, 20, kb + 20),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Center(
+                child: Container(
+                  width: 40,
+                  height: 4,
+                  margin: const EdgeInsets.only(bottom: 14),
+                  decoration: BoxDecoration(
+                    color: cs.outline.withValues(alpha: 0.45),
+                    borderRadius: BorderRadius.circular(50),
+                  ),
+                ),
+              ),
+              Text(
+                'Chat & Instruksi ke Agen',
+                style: tt.titleMedium?.copyWith(fontWeight: FontWeight.w800),
+              ),
+              const SizedBox(height: 4),
+              Text(
+                'Ketik bebas (mis. "gak papa telat dikit", "susu kental pindah ke Toko Jaya aja", atau "apel kurang 0,5 kg"). Agen akan memahami maksud Anda & langsung menindaklanjuti.',
+                style: tt.bodySmall?.copyWith(
+                  color: cs.onSurfaceVariant,
+                  height: 1.4,
+                ),
+              ),
+              const SizedBox(height: 14),
+              Row(
+                children: [
+                  Expanded(
+                    child: TextField(
+                      controller: _postOrderReplyCtrl,
+                      autofocus: true,
+                      minLines: 1,
+                      maxLines: 3,
+                      textInputAction: TextInputAction.send,
+                      onSubmitted: (val) {
+                        final txt = val.trim();
+                        if (txt.isEmpty) return;
+                        _postOrderReplyCtrl.clear();
+                        Navigator.of(sheetCtx).pop();
+                        c.reportDeliveryIssueToStore(issueText: txt);
+                      },
+                      decoration: InputDecoration(
+                        hintText: tr('Tulis balasan / instruksi ke agen...'),
+                        filled: true,
+                        fillColor: const Color(0xFFF3F5F8),
+                        contentPadding: const EdgeInsets.symmetric(
+                          horizontal: 14,
+                          vertical: 12,
+                        ),
+                        border: OutlineInputBorder(
+                          borderRadius: BorderRadius.circular(18),
+                          borderSide: BorderSide.none,
+                        ),
+                      ),
+                    ),
+                  ),
+                  const SizedBox(width: 8),
+                  Material(
+                    color: JinawiColors.emeraldPrimary,
+                    shape: const CircleBorder(),
+                    child: IconButton(
+                      onPressed: () {
+                        final txt = _postOrderReplyCtrl.text.trim();
+                        if (txt.isEmpty) return;
+                        _postOrderReplyCtrl.clear();
+                        Navigator.of(sheetCtx).pop();
+                        c.reportDeliveryIssueToStore(issueText: txt);
+                      },
+                      icon: const Icon(
+                        Icons.send_rounded,
+                        color: Colors.white,
+                        size: 20,
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+            ],
+          ),
+        );
+      },
+    );
+  }
+
+  void _showQuickAddStoreSheet(BuildContext context, JinawiController c) {
+    final nameCtrl = TextEditingController();
+    final contactCtrl = TextEditingController();
+    final noteCtrl = TextEditingController();
+    showModalBottomSheet<void>(
+      context: context,
+      useRootNavigator: true,
+      isScrollControlled: true,
+      useSafeArea: true,
+      backgroundColor: Theme.of(context).colorScheme.surface,
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(top: Radius.circular(26)),
+      ),
+      builder: (sheetCtx) {
+        final kb = MediaQuery.of(sheetCtx).viewInsets.bottom;
+        return Padding(
+          padding: EdgeInsets.fromLTRB(20, 14, 20, kb + 20),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(
+                'Tambah Toko Langganan',
+                style: Theme.of(sheetCtx)
+                    .textTheme
+                    .titleMedium
+                    ?.copyWith(fontWeight: FontWeight.w800),
+              ),
+              const SizedBox(height: 12),
+              TextField(
+                controller: nameCtrl,
+                decoration: InputDecoration(
+                  labelText: tr('Nama Toko'),
+                  border: OutlineInputBorder(
+                    borderRadius: BorderRadius.circular(14),
+                  ),
+                ),
+              ),
+              const SizedBox(height: 10),
+              TextField(
+                controller: contactCtrl,
+                decoration: InputDecoration(
+                  labelText: tr('Telegram Chat ID / Nomor Kontak'),
+                  border: OutlineInputBorder(
+                    borderRadius: BorderRadius.circular(14),
+                  ),
+                ),
+              ),
+              const SizedBox(height: 10),
+              TextField(
+                controller: noteCtrl,
+                decoration: InputDecoration(
+                  labelText: tr('Catatan (opsional)'),
+                  border: OutlineInputBorder(
+                    borderRadius: BorderRadius.circular(14),
+                  ),
+                ),
+              ),
+              const SizedBox(height: 16),
+              SizedBox(
+                width: double.infinity,
+                height: 48,
+                child: FilledButton(
+                  style: FilledButton.styleFrom(
+                    backgroundColor: JinawiColors.emeraldPrimary,
+                    shape: const StadiumBorder(),
+                  ),
+                  onPressed: () async {
+                    final ok = await c.addSubscribedStore(
+                      name: nameCtrl.text,
+                      contact: contactCtrl.text,
+                      note: noteCtrl.text,
+                    );
+                    if (ok && sheetCtx.mounted) {
+                      Navigator.of(sheetCtx).pop();
+                    }
+                  },
+                  child: const Text('Tambah Toko'),
+                ),
+              ),
+            ],
+          ),
+        );
+      },
     );
   }
 
@@ -2647,57 +3194,6 @@ class _SectionCard extends StatelessWidget {
   }
 }
 
-class _StepHeader extends StatelessWidget {
-  final int number;
-  final String title;
-  final String subtitle;
-  final bool isError;
-  final Widget? trailing;
-
-  const _StepHeader({
-    required this.number,
-    required this.title,
-    required this.subtitle,
-    this.isError = false,
-    this.trailing,
-  });
-
-  @override
-  Widget build(BuildContext context) {
-    final cs = Theme.of(context).colorScheme;
-    final tt = Theme.of(context).textTheme;
-    return Row(
-      children: [
-        CircleAvatar(
-          radius: 14,
-          backgroundColor: isError ? cs.errorContainer : cs.primaryContainer,
-          child: Text(
-            '$number',
-            style: tt.labelLarge?.copyWith(
-              fontWeight: FontWeight.w800,
-              color: isError ? cs.error : cs.primary,
-            ),
-          ),
-        ),
-        const SizedBox(width: 10),
-        Expanded(
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Text(title,
-                  style: tt.titleMedium?.copyWith(fontWeight: FontWeight.w800)),
-              Text(subtitle, style: tt.bodySmall),
-            ],
-          ),
-        ),
-        if (trailing != null) ...[
-          const SizedBox(width: 8),
-          trailing!,
-        ],
-      ],
-    );
-  }
-}
 
 class _PillBadge extends StatelessWidget {
   final String text;
@@ -2818,32 +3314,3 @@ class _TraceStepTile extends StatelessWidget {
   }
 }
 
-class _DashedDivider extends StatelessWidget {
-  const _DashedDivider();
-
-  @override
-  Widget build(BuildContext context) {
-    return LayoutBuilder(
-      builder: (context, constraints) {
-        const dashWidth = 6.0;
-        const dashSpace = 4.0;
-        final dashCount =
-            (constraints.maxWidth / (dashWidth + dashSpace)).floor();
-        return Row(
-          mainAxisAlignment: MainAxisAlignment.spaceBetween,
-          children: List.generate(dashCount, (_) {
-            return SizedBox(
-              width: dashWidth,
-              height: 1.2,
-              child: DecoratedBox(
-                decoration: BoxDecoration(
-                  color: JinawiColors.emeraldPrimary.withValues(alpha: 0.25),
-                ),
-              ),
-            );
-          }),
-        );
-      },
-    );
-  }
-}
